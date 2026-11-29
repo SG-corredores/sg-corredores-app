@@ -560,6 +560,31 @@
     sheet.querySelector("h2").after(toolbar);
   }
 
+  function enableLongSelection(sheet,table) {
+    if(table.dataset.sgLongSelection)return;
+    table.dataset.sgLongSelection="1";
+    const chosen=new Set();
+    let active=false,timer,start,suppress=false;
+    const bar=document.createElement("div");
+    bar.className="sg-work-actions";
+    bar.style.cssText="position:sticky;bottom:0;z-index:20;padding:10px;background:var(--card,#fff);color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:8px";
+    bar.innerHTML='<strong data-total></strong><button type="button" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Asignar comprador…</option>'+memberOptions("",buyersSorted())+'</select><button type="button" data-clear>Retirar asignación</button><button type="button" data-cancel>Cancelar</button>';
+    table.after(bar);
+    const eligible=tr=>{const id=tr?.dataset.orderId;const row=id&&get("orders",id);return loaded&&row&&canEdit(id)&&(remaining(row)>0||currentAssignee(id));};
+    function paint(){bar.style.display=active?"flex":"none";bar.querySelector("[data-total]").textContent=chosen.size+" seleccionados";for(const tr of table.querySelectorAll("[data-order-id]")){tr.style.outline=chosen.has(tr.dataset.orderId)?"2px solid #26804c":"";tr.style.outlineOffset="-2px";tr.setAttribute("aria-selected",String(chosen.has(tr.dataset.orderId)));}}
+    function toggle(tr){if(!eligible(tr))return;const id=tr.dataset.orderId;chosen.has(id)?chosen.delete(id):chosen.add(id);paint();}
+    function cancel(){active=false;chosen.clear();paint();}
+    async function apply(target){if(!chosen.size)return;try{await assign([...chosen],target);cancel();toast("Asignación actualizada.");}catch(e){toast(err(e));}}
+    bar.querySelector("[data-mine]").onclick=()=>apply(ownBuyer());
+    bar.querySelector("[data-target]").onchange=e=>{if(e.target.value)apply(e.target.value);};
+    bar.querySelector("[data-clear]").onclick=()=>apply(null);
+    bar.querySelector("[data-cancel]").onclick=cancel;
+    table.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,input,select,a,textarea"))return;const tr=e.target.closest("[data-order-id]");if(!eligible(tr))return;suppress=false;start=[e.clientX,e.clientY];clearTimeout(timer);timer=setTimeout(()=>{active=true;suppress=true;toggle(tr);},550);});
+    table.addEventListener("pointermove",e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>10)clearTimeout(timer);});
+    for(const event of ["pointerup","pointercancel","pointerleave"])table.addEventListener(event,()=>{clearTimeout(timer);start=null;});
+    table.addEventListener("contextmenu",e=>{if(active||eligible(e.target.closest("[data-order-id]")))e.preventDefault();});
+    table.addEventListener("click",e=>{if(!active&&!suppress)return;const tr=e.target.closest("[data-order-id]");if(!tr)return;e.preventDefault();e.stopImmediatePropagation();if(suppress){suppress=false;return;}toggle(tr);},true);
+  }
   function decorateOrders() {
     const sheet = $("dailySheet");
     if (!sheet) return;
@@ -573,6 +598,7 @@
       if (!inAssignmentQueue()) table.before(buyerFilter());
       decorateSummaryAssignments(sheet, table, heading);
     }
+    enableLongSelection(sheet,table);
     if (!sheet.querySelector("[data-print-orders]")) {
       const section = document.createElement("div");
       section.className = "actions";
