@@ -603,8 +603,8 @@
     if (!sheet.querySelector("[data-print-orders]")) {
       const section = document.createElement("div");
       section.className = "actions";
-      section.innerHTML = '<button type="button" data-print-orders>Imprimir este cliente</button>'
-        + '<button type="button" data-print-all>Imprimir todos los clientes</button>';
+      section.innerHTML = '<button type="button" data-print-orders>Imprimir cliente</button>'
+        + '<button type="button" data-print-all>Imprimir todos</button>';
       table.after(section);
       section.querySelector("[data-print-orders]").onclick = () => printOrders($("dailyClient").value, sgClientDate(), summary);
       section.querySelector("[data-print-all]").onclick = () => printOrders("", sgClientDate(), summary);
