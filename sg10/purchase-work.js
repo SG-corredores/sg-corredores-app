@@ -441,8 +441,18 @@
       return panel;
     }
     const self = ownBuyer();
-    const own = {id:self,name:person(self)+" (yo)"};
-    const others = assigneesSorted().filter(row => row.id !== self);
+    const own = {id:self,name:(/^(virginia|virginis)$/i.test(person(self))?"Virginis":/^javi$/i.test(person(self))?"Javier":person(self))+" (yo)"};
+    const allowedNames = new Map([["ana","Ana"],["virginis","Virginis"],["virginia","Virginis"],["jonny","Jonny"],["javi","Javier"],["javier","Javier"],["hugo","Hugo"],["kevin","Kevin"],["santi","Santi"]]);
+    const labelFor = row => allowedNames.get(normalize(row.name));
+    const seen = new Set([labelFor({name:person(self)})].filter(Boolean));
+    const others = [];
+    for (const row of [...buyersSorted(), ...membersSorted().filter(m => !buyerByAccount.has(m.id))]) {
+      const label = labelFor(row);
+      if (!label || row.id === self || seen.has(label)) continue;
+      seen.add(label);
+      others.push({...row,name:label});
+    }
+    others.sort(byName);
     const owner = role === "owner";
     const entries = owner ? [own,...others,{id:"",name:"Sin asignar"}] : [own];
     panel.innerHTML = legend + entries.map(({id,name}) =>
