@@ -584,6 +584,25 @@
     }
   }
 
+  const loadKind = ({row,purchase}) => unit(row)==="pales" && purchase && !(Number(d(row).sgBoughtPallets)>0) && Number(d(row).boxes)>0 ? "cajas" : unit(row);
+  const loadProduct = (row,kind=unit(row)) => kind==="pales" ? productName(row).toLocaleUpperCase("es") : kind==="cajas" ? productName(row).toLocaleLowerCase("es") : productName(row);
+  function loadGroups(rows) {
+    const groups = new Map();
+    for(const line of rows) {
+      const id=d(line.row).clientId;
+      if(!groups.has(id)) groups.set(id,[]);
+      groups.get(id).push(line);
+    }
+    return [...groups.entries()].sort((a,b)=>name(a[0]).localeCompare(name(b[0]),"es")).map(([id,lines])=>{
+      const kinds=[...new Set(["pales","cajas","sacos","kg",...lines.map(loadKind)])];
+      return '<tr><th colspan="3" style="color:#17613c;font-size:1.15em">'+esc(name(id))+'</th></tr>'+kinds.map(kind=>{
+        const subset=lines.filter(line=>loadKind(line)===kind).sort((a,b)=>productName(a.row).localeCompare(productName(b.row),"es"));
+        if(!subset.length)return "";
+        const label=({pales:"PALÉS",cajas:"Cajas",sacos:"Sacos",kg:"Kilos"})[kind]||kind;
+        return '<tr><th colspan="3" style="background:#e5efe8;color:#183b27">'+esc(label)+'</th></tr>'+subset.map(line=>loadRow(line,false)).join("");
+      }).join("");
+    }).join("");
+  }
   function loads(day, purchases) {
     const orders = records.orders.filter(row => d(row).date === day && !cancelled.has(d(row).status));
     const purchasesByOrder = new Map();
@@ -627,13 +646,13 @@
       + '<button type="button" onclick="sgGo(\'pales\')">Palets por cliente</button>'
       + '<button type="button" onclick="sg10Ops(\'camera\')">Recuento con cámara</button></div></details>'
       + (rows.length ? '<table><thead><tr><th scope="col">Producto</th><th scope="col">Puesto</th><th scope="col">Recepción</th></tr></thead><tbody>'
-        + rows.map(line => loadRow(line, !client)).join("") + '</tbody></table>'
+        + loadGroups(rows) + '</tbody></table>'
         : '<p>Sin mercancía para esta selección.</p>') + '</section>';
   }
 
   function loadRow({ row, purchase, outstanding }, showClient) {
     const x = d(row);
-    const product = productName(row) || "Producto";
+    const product = loadProduct(row,loadKind({row,purchase})) || "Producto";
     const amount = purchase ? Number(x.boxes) : outstanding;
     const pallets = purchase && unit(row) === "pales";
     let quantity = amount > 0 ? amountLabel(row, amount) : "";
@@ -909,6 +928,7 @@
   window.sg10SummaryVisible = summaryVisible;
   window.sg10AssignmentQueueActive = inAssignmentQueue;
   window.sg10Reception = reception;
+  window.sg10PrintLoad = () => { const panel=$("sgReception"); if(!panel?.hasAttribute("data-loads")) return; const place=document.createElement("div"); const table=panel.querySelector("table"); if(!table)return toast("No hay mercancía para imprimir."); const clone=table.cloneNode(true); clone.querySelectorAll("tr").forEach(tr=>{if(tr.cells.length===3)tr.deleteCell(2);else if(tr.cells.length===1)tr.cells[0].colSpan=2;}); const groups=[]; let current; for(const tr of clone.tBodies[0].rows){if(tr.cells.length===1 && tr.cells[0].style.fontSize){current=document.createElement("section"); current.style.breakBefore=groups.length?"page":"auto"; const heading=document.createElement("h2");heading.textContent=tr.textContent;current.append(heading);const t=document.createElement("table");t.append(clone.tHead.cloneNode(true),document.createElement("tbody"));current.append(t);groups.push(current);}else if(current)current.querySelector("tbody").append(tr.cloneNode(true));} const target=$("sg-work-print")||document.body.appendChild(Object.assign(document.createElement("main"),{id:"sg-work-print"})); target.replaceChildren(...groups);document.body.classList.add("sg-work-print-active");window.print(); };
   window.sg10CreateEmployeePin = createEmployeePin;
   window.sg10PendingQuantity = remaining;
   window.sg10DecorateOrderAssignments = decorateOrders;
