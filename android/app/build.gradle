@@ -6,8 +6,8 @@ android {
   applicationId 'es.sgcorredores.mobile'
   minSdk 26
   targetSdk 34
-  versionCode 27
-  versionName '10.0.0-rc.27'
+  versionCode 28
+  versionName '10.0.0-rc.28'
  }
  signingConfigs {
   release {
