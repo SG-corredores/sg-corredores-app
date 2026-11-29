@@ -688,7 +688,7 @@
     const label = received ? "Recepción confirmada de " : "Confirmar recepción de ";
     const control = purchase
       ? '<button type="button" data-receipt="' + esc(row.id) + '" aria-label="' + esc(label + product) + '"'
-        + (received ? ' class="secondary" disabled>✓ OK' : ' class="primary">OK') + '</button>'
+        + (received ? ' class="primary" style="background:#208b49;color:white;opacity:1" disabled>✓ Recibido' : ' class="secondary" style="white-space:nowrap;min-height:40px">Recepción') + '</button>'
       : '<small>Pendiente</small>';
     return '<tr class="' + (received ? "done" : "pending") + '"><td><span class="sg-load-cell">'
       + (showClient ? '<small>' + esc(clientName(row)) + '</small>' : '')
@@ -700,7 +700,7 @@
     const day = sgClientDate();
     const purchases = records.purchases.filter(row => d(row).date === day && !cancelled.has(d(row).status));
     if (showLoads) return loads(day, purchases);
-    const visibleClients = records.clients.filter(row => purchases.some(purchase => d(purchase).clientId === row.id));
+    const visibleClients = records.clients.filter(row => purchases.some(purchase => d(purchase).clientId === row.id)).sort((a,b) => name(a.id).localeCompare(name(b.id),"es"));
     const client = visibleClients.some(row => row.id === sgNavClient) ? sgNavClient : visibleClients[0]?.id || "";
     const clientOptions = visibleClients.map(row => '<option value="' + esc(row.id) + '"' + (row.id === client ? " selected" : "") + ">" + esc(d(row).name) + "</option>").join("");
     const rows = purchases.filter(row => d(row).clientId === client).sort((a,b) =>
@@ -711,9 +711,7 @@
       + '<button type="button" data-reception-step="1" aria-label="Cliente siguiente">›</button>'
       + '<input type="date" aria-label="Fecha de recepción" id="sgReceptionDate" value="' + esc(day) + '"></div>'
       + '<table><thead><tr><th>Producto</th><th>Puesto</th><th>Recepción</th></tr></thead><tbody>'
-      + rows.map(row => '<tr class="' + (d(row).receivedAt ? "done" : "pending") + '"><td><b>' + esc(productName(row)) + '</b></td><td>'
-        + esc(d(row).supplier || "—") + '</td><td><button type="button" data-receipt="' + esc(row.id) + '"'
-        + (d(row).receivedAt ? ' disabled>Confirmado' : ' class="primary">Confirmar') + "</button></td></tr>").join("")
+      + loadGroups(rows.map(row => ({ row, purchase: true })))
       + '</tbody></table>' + (rows.length ? '<p class="muted">Desliza para cambiar de cliente.</p>' : '<p>Sin compras registradas para esta fecha.</p>') + "</section>";
   }
   function decorateReception() {
