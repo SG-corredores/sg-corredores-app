@@ -55,6 +55,7 @@ function openMore() {
 }
 function updateNav() {
   const santi = Boolean(window.sgIsSanti?.());
+  document.body.classList.toggle("sg-santi", santi);
   if (nav.dataset.santi !== String(santi)) {
     nav.dataset.santi = String(santi);
     const routes = santi ? [["Pedidos","hoja"],["Clientes","clientes"],["Consultar precio","consultarprecio"]] : primaryRoutes;
@@ -124,8 +125,8 @@ function decorateDaily() {
       window.sg10OpenNewOrder?.();
       requestAnimationFrame(() => $("dailyProduct")?.focus());
     });
-    addButton("Añadir por voz", () => { keepSelection(); dictateOrder(company.value, sgNavDate); });
-    addButton("Importar WhatsApp o foto", () => { keepSelection(); window.sgImportOpen(); });
+    addButton("🎙 Voz", () => { keepSelection(); dictateOrder(company.value, sgNavDate); });
+    addButton("Importar pedido", () => { keepSelection(); window.sgImportOpen(); });
   }
 
   const more = document.createElement("details");
