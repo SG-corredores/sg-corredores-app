@@ -63,6 +63,7 @@
   }
   const buyerKey = uid => buyerByAccount.get(uid) || uid || "";
   const ownBuyer = () => buyerKey(user?.id);
+  window.sgIsSanti = () => role !== "owner" && normalize(person(user?.id)) === "santi";
   const person = uid => buyers.get(buyerKey(uid))?.name || members.get(uid)?.name || "Sin asignar";
   function workVisible(orderId) {
     if (!loaded) return false;
