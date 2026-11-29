@@ -178,7 +178,7 @@ async function sgRequestPasswordReset(button){
   status.textContent='Solicitando enlace de recuperación…';
   try{
     if(!api)connect();
-    const {error}=await api.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:sgStaffLoginUrl});
+    const {error}=await api.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:sgStaffLoginUrl+'?recovery=1'});
     if(error && error.code!=='user_not_found')throw error;
     status.textContent='Si ese correo está registrado, recibirás un enlace para crear una nueva contraseña.';
   }catch(error){
@@ -197,9 +197,11 @@ async function sgOpenPasswordRecovery(callback,fragment){
   try{
     // Keep the recovery session separate from any existing login on this device.
     const client=sgCreateClient({
-      storageKey:'sg10-password-recovery',persistSession:false,autoRefreshToken:false,detectSessionInUrl:true,
+      storageKey:'sg10-password-recovery',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,
     });
-    const {data,error}=await client.auth.getSession();
+    const access_token=fragment.get('access_token'),refresh_token=fragment.get('refresh_token');
+    if(!access_token||!refresh_token)throw Error('Enlace de recuperación incompleto');
+    const {data,error}=await client.auth.setSession({access_token,refresh_token});
     if(error||!data.session?.user||data.session.user.is_anonymous
       ||data.session.access_token!==fragment.get('access_token'))throw Error('Invitación de recuperación inválida');
     sgRecoveryClient=client;
@@ -236,7 +238,7 @@ async function sgSaveRecoveredPassword(event){
     form.hidden=true;
     status.textContent='Contraseña actualizada. Ya puedes volver al inicio e iniciar sesión.';
     await client.auth.signOut({scope:'local'}).catch(()=>{});
-    location.replace('./Index.html');
+    $('sgPasswordRecoveryStatus').textContent='Contraseña actualizada. Abre SG Corredores desde el icono de tu teléfono e inicia sesión con tu nueva contraseña.';
   }catch(error){
     status.textContent=error.code==='same_password'
       ? 'Elige una contraseña diferente de la anterior.'
@@ -422,7 +424,7 @@ async function init(){
    $('sgStaffActivation').hidden=false;
    return;
  }
- if(fragment.get('type')==='recovery'){
+ if(fragment.get('type')==='recovery'||callback.searchParams.get('recovery')==='1'){
    await sgOpenPasswordRecovery(callback,fragment);
    return;
  }
