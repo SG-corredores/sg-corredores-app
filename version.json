@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.26",
+  "version": "10.0.0-rc.27",
   "news": [
+    "Ajuste de campana y menú inferior para pantallas móviles.",
     "El walkie conecta el canal general al entrar y vuelve a conectarlo si se corta. El primer toque activa la escucha.",
     "La liquidación diaria incluye a todos los clientes, el detalle de pedidos, compras y facturas, y los documentos sin cliente identificado.",
     "Comisiones concilia facturas y abonos de Gmail con las recepciones y separa las liquidaciones pendientes.",
