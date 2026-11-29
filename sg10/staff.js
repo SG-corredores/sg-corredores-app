@@ -54,7 +54,30 @@ function openMore() {
   dialog.querySelector("[data-content]").append(menu);
 }
 function updateNav() {
-  const current = ["hoja","pedidos"].includes(page) ? "hoja"
+  const santi = Boolean(window.sgIsSanti?.());
+  if (nav.dataset.santi !== String(santi)) {
+    nav.dataset.santi = String(santi);
+    const routes = santi ? [["Pedidos","hoja"],["Clientes","clientes"],["Consultar precio","consultarprecio"]] : primaryRoutes;
+    nav.replaceChildren(...routes.map(([label,route]) => {
+      const b = document.createElement("button");
+      b.type="button"; b.dataset.route=route; b.textContent=label;
+      if(santi) b.style.fontSize="1.15rem";
+      b.onclick=()=>route==="more"?openMore():go(route);
+      return b;
+    }));
+  }
+  if(santi && page==="inicio") {
+    $("content").innerHTML='<div class="sgtiles"><button class="sgtile" onclick="go(\'hoja\')"><b>Pedidos</b></button><button class="sgtile" onclick="go(\'clientes\')"><b>Clientes</b></button><button class="sgtile" onclick="go(\'consultarprecio\')"><b>Consultar precio</b></button></div>';
+  }
+  if(santi && page==="consultarprecio") {
+    $("content").innerHTML='<div class="card"><h2>Consultar precio</h2><input id="sgSantiPrice" type="search" placeholder="Buscar producto" style="font-size:1.15rem"><div id="sgSantiPrices"></div></div>';
+    const input=$("sgSantiPrice"), output=$("sgSantiPrices");
+    input.oninput=()=>{
+      const q=normalized(input.value.trim());
+      output.innerHTML=q?records.purchases.map(d).filter(x=>x.date===today() && normalized([x.product,x.variety,x.caliber||x.calibre].filter(Boolean).join(" ")).includes(q) && (x.price!=null||x.priceCents!=null) && !/anulado|cancelado/i.test(x.status||"")).map(x=>'<div class="item"><b>'+html(x.product)+' · '+html(fmt(price(x)))+'/'+html(x.priceUnit==="pale"?"palet":x.priceUnit||"kg")+'</b><p>'+html(x.supplier||"")+'</p></div>').join("")||"Sin precios registrados hoy.":"";
+    };
+  }
+  const current = santi && ["clientes","consultarprecio"].includes(page) ? page : ["hoja","pedidos"].includes(page) ? "hoja"
     : ["cargas","pales","recepcion"].includes(page) ? "cargas"
     : ["inicio","compras","resumenpedidos"].includes(page) ? page : "more";
   for (const button of nav.querySelectorAll("button")) {
@@ -629,6 +652,7 @@ sgGo = function (target) { newPurchase = false; return originalSection(target); 
 go = function (target) {
   newPurchase = false;
   purchaseReturn = null;
+  if(target==="consultarprecio" && window.sgIsSanti?.()){page=target;editing=null;updateNav();return;}
   if (target === "galeria" || target === "facturas" || target === "pales") {
     page = target;
     editing = null;
