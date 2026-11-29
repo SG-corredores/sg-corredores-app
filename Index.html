@@ -645,12 +645,12 @@ async function photo(file){
       source=new Image();
       await new Promise((resolve,reject)=>{source.onload=resolve;source.onerror=()=>reject(Error('Este navegador no puede leer '+file.name+'. Adjunta una foto JPEG, PNG o una captura.'));source.src=temporaryUrl;});
     }
-    const scale=Math.min(1,2000/Math.max(source.width,source.height)),canvas=document.createElement('canvas');
+    const scale=Math.min(1,2600/Math.max(source.width,source.height)),canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
     const context=canvas.getContext('2d');
     context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
     context.drawImage(source,0,0,canvas.width,canvas.height);
-    return canvas.toDataURL('image/jpeg',.8);
+    return canvas.toDataURL('image/jpeg',.9);
   }finally{source?.close?.();if(temporaryUrl)URL.revokeObjectURL(temporaryUrl)}
 }
 el('siParse').type='button';
@@ -669,7 +669,7 @@ el('siParse').onclick=async()=>{
   status.textContent='Interpretando con IA…';
   try{
     const fotos=await Promise.all(files.map(photo));
-    const {data,error}=await connection.functions.invoke('sg-interpretar',{body:{workspace:space,texto:files.length?(texto+'\nInterpreta exclusivamente las fotos y el texto de esta solicitud. No recuperes ni inventes líneas de otros pedidos. Conserva siempre nombre, variedad y calibre completos en producto o en sus campos respectivos. No omitas esos detalles.'):texto,fotos,correcciones:files.length?[]:learned(),...(lugoPhoto?{cliente:'Lugo',unidadPorDefecto:'cajas'}:{})}});
+    const {data,error}=await connection.functions.invoke('sg-interpretar',{body:{workspace:space,texto:files.length?(texto+'\nInterpreta exclusivamente las fotos y el texto de esta solicitud. No recuperes ni inventes líneas de otros pedidos. Conserva siempre nombre, variedad y calibre completos en producto o en sus campos respectivos. No omitas esos detalles. Lee cada foto como un pedido manuscrito independiente, línea por línea. Distingue cantidad de calibre, conserva unidades explícitas (cajas, sacos, kg, palés), interpreta fracciones como 1/2 palé, ignora líneas claramente tachadas y respeta correcciones legibles. No inventes texto ilegible: señala en duda exactamente qué dato requiere revisión. No elimines líneas repetidas legítimas.'):texto,fotos,correcciones:files.length?[]:learned(),...(lugoPhoto?{cliente:'Lugo',unidadPorDefecto:'cajas'}:{})}});
     if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.error||error.message)}
     if(uid!==user?.id||space!==workspace||importClient!==el('siClient').value)return;
     if(!data?.ok||!Array.isArray(data.lineas))throw Error('La IA no devolvió un pedido válido.');
@@ -683,16 +683,16 @@ el('siParse').onclick=async()=>{
       const parts=[x.producto,x.variedad,x.calibre].map(cleanImport).filter(Boolean);
       const product=parts.reduce((out,part)=>out.toLowerCase().includes(part.toLowerCase())?out:[out,part].filter(Boolean).join(' '),'');
       const explicitUnit=sgUnitValid(x.unidad);
-      const resolvedUnit=photoOrder?(isLugo()?'cajas':parseNum(x.cantidad)>5?'cajas':parseNum(x.cantidad)>0?'pales':''):(isLugo()?'cajas':explicitUnit?x.unidad:parseNum(x.cantidad)>5?'cajas':parseNum(x.cantidad)>0?'pales':'');
+      const resolvedUnit=photoOrder?(explicitUnit?x.unidad:isLugo()?'cajas':parseNum(x.cantidad)>5?'cajas':parseNum(x.cantidad)>0?'pales':''):(isLugo()?'cajas':explicitUnit?x.unidad:parseNum(x.cantidad)>5?'cajas':parseNum(x.cantidad)>0?'pales':'');
       add(product,x.cantidad??'',x.precio??'',resolvedUnit);
       const row=rows.lastElementChild;
-      if(photoOrder||isLugo())delete row.querySelector('.iu').dataset.manual;
+      if((photoOrder&&!explicitUnit)||isLugo())delete row.querySelector('.iu').dataset.manual;
       if(isLugo())row.querySelector('.iu').dataset.lugoDefault='1';
       if(!photoOrder&&!isLugo()&&/unidad sin configurar/i.test(String(x.duda||'')))row.dataset.unknownUnit='1';
       row.querySelector('.iv').value='';
       row.querySelector('.is').value=cleanImport(x.puesto);
       row.querySelector('.ipu').value=['kg','caja','pale'].includes(x.unidadPrecio)?x.unidadPrecio:'kg';
-      const doubt=cleanImport(x.duda); const genericDoubt=(files.length>0||isLugo())&&/^(cantidad, unidad o precio no confirmado|unidad sin configurar|unidad no confirmada|precio no confirmado)[.!]?$/i.test(doubt.trim()); if((doubt&&!genericDoubt)||!resolvedUnit||!(parseNum(x.cantidad)>0)||(x.precio!=null&&cleanImport(x.precio)!==''&&!x.unidadPrecio)){
+      const doubt=cleanImport(x.duda); const genericDoubt=(files.length>0||isLugo())&&/^(cantidad, unidad o precio no confirmado|unidad sin configurar|unidad no confirmada|precio no confirmado)[.!]?$/i.test(doubt.trim()); if((doubt&&(photoOrder||!genericDoubt))||!resolvedUnit||!(parseNum(x.cantidad)>0)||(x.precio!=null&&cleanImport(x.precio)!==''&&!x.unidadPrecio)){
         const note=document.createElement('p');
         note.style.color='#a04a00';note.textContent='Revisar: '+(x.duda||'Cantidad, unidad o precio no confirmado');row.prepend(note);
       }
