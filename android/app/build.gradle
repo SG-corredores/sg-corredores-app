@@ -1,2 +1,25 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'es.sgcorredores.mobile'; compileSdk 35; defaultConfig { applicationId 'es.sgcorredores.mobile'; minSdk 26; targetSdk 34; versionCode 27; versionName '10.0.0-rc.27' } }
+android {
+ namespace 'es.sgcorredores.mobile'
+ compileSdk 35
+ defaultConfig {
+  applicationId 'es.sgcorredores.mobile'
+  minSdk 26
+  targetSdk 34
+  versionCode 27
+  versionName '10.0.0-rc.27'
+ }
+ signingConfigs {
+  release {
+   if (System.getenv('SG_KEYSTORE_PATH')) {
+    storeFile file(System.getenv('SG_KEYSTORE_PATH'))
+    storePassword System.getenv('SG_STORE_PASSWORD')
+    keyAlias System.getenv('SG_KEY_ALIAS')
+    keyPassword System.getenv('SG_KEY_PASSWORD')
+   }
+  }
+ }
+ buildTypes {
+  release { signingConfig signingConfigs.release }
+ }
+}
