@@ -6,6 +6,8 @@ on:
       - 'android/**'
       - 'sg10/logo-premium.svg'
       - '.github/workflows/android.yml'
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,3 +32,27 @@ jobs:
         with:
           name: SG-Corredores-test
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build signed release when configured
+        if: github.ref == 'refs/heads/main'
+        env:
+          SG_KEYSTORE_BASE64: ${{ secrets.SG_KEYSTORE_BASE64 }}
+          SG_STORE_PASSWORD: ${{ secrets.SG_STORE_PASSWORD }}
+          SG_KEY_ALIAS: ${{ secrets.SG_KEY_ALIAS }}
+          SG_KEY_PASSWORD: ${{ secrets.SG_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$SG_KEYSTORE_BASE64" ]; then
+            echo "Permanent signing key not configured; skipping publication."
+            exit 0
+          fi
+          set -e
+          export SG_KEYSTORE_PATH="$RUNNER_TEMP/sg-release.jks"
+          trap 'rm -f "$SG_KEYSTORE_PATH"' EXIT
+          printf '%s' "$SG_KEYSTORE_BASE64" | base64 --decode > "$SG_KEYSTORE_PATH"
+          gradle -p android assembleRelease
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          VERSION=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" android/app/build.gradle)
+          test -n "$VERSION"
+          cp "$APK" "$RUNNER_TEMP/SG-Corredores.apk"
+          gh release create "android-$VERSION" "$RUNNER_TEMP/SG-Corredores.apk" --target "$GITHUB_SHA" --title "SG Corredores $VERSION" --notes "APK Android firmada"
