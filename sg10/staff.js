@@ -1,4 +1,4 @@
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.36";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.37";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.26";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -910,7 +910,7 @@ function compactDailyEditor() {
   row.style.setProperty("grid-template-columns","minmax(0,1fr) minmax(0,1fr)","important");
   product.style.gridColumn = "1/-1";
   q.placeholder = "Cantidad"; q.setAttribute("aria-label","Cantidad"); q.enterKeyHint = "next";
-  product.placeholder = "Producto, variedad y calibre"; product.enterKeyHint = "done";
+  product.placeholder = "Producto, variedad y calibre"; product.enterKeyHint = "next";
   if (unit.options[0]?.value === "") unit.options[0].textContent = "Auto";
   if (!customer.value && $("dailyClient")?.value) customer.value = $("dailyClient").value;
   let details = grid.querySelector("details");
@@ -934,7 +934,10 @@ function compactDailyEditor() {
   grid.classList.add("sg-order-main");
   grid.style.setProperty("grid-template-columns","minmax(0,1fr)","important");
   const customerLabel = customer.closest("label");
-  if (customerLabel) { customerLabel.classList.add("sg-order-client"); customerLabel.style.setProperty("grid-column","1/-1","important"); customerLabel.style.setProperty("width","100%","important"); customerLabel.style.setProperty("max-width","none","important"); customer.style.setProperty("width","100%","important"); customer.style.setProperty("max-width","none","important"); grid.insertBefore(customerLabel,details); }
+  const supplier = $("dailyEditSupplier");
+  const supplierLabel = supplier?.closest("label");
+  if (customerLabel) { customerLabel.classList.add("sg-order-client"); details.querySelector(".grid")?.prepend(customerLabel); }
+  if (supplierLabel) { supplierLabel.classList.add("sg-order-supplier"); supplierLabel.style.setProperty("grid-column","1/-1","important"); supplierLabel.style.setProperty("width","100%","important"); supplier.style.setProperty("width","100%","important"); supplier.placeholder="Puesto (opcional)"; supplier.enterKeyHint="done"; grid.insertBefore(supplierLabel,details); }
   details.classList.add("sg-order-extras");
   details.querySelector("summary").textContent = "Más opciones";
   details.open = false;
