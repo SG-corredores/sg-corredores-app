@@ -1,4 +1,4 @@
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.41";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.42";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.26";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -90,6 +90,52 @@ function updateNav() {
   $("sgBackBar")?.classList.toggle("sg10-back",Boolean(editing) || page !== "inicio");
 }
 
+
+// Read-only history: fetched only on explicit request; no notifications.
+window.sg10ShowOrderAudit = async function(orderIds,clientId,day) {
+  if(!api||!user||!workspace)return;
+  const connection=api,space=workspace,actor=user.id;
+  const ids=[...new Set(orderIds || records.orders.filter(r=>d(r).clientId===clientId && d(r).date===day).map(r=>r.id))];
+  const modal=document.createElement("dialog");
+  modal.className="sg-work-team";
+  modal.style.cssText="width:min(94vw,560px);max-height:85dvh;overflow:auto;padding:14px;box-sizing:border-box";
+  modal.innerHTML='<h2>Historial de cambios</h2><p data-context></p><button type="button" data-close>Cerrar</button><p role="status">Consultando historial…</p><div data-history></div><button type="button" data-more hidden>Ver más</button>';
+  const context=modal.querySelector("[data-context]"), status=modal.querySelector('[role="status"]'), history=modal.querySelector("[data-history]"), more=modal.querySelector("[data-more]");
+  context.textContent=[clientId?name(clientId):"",day||""].filter(Boolean).join(" · ");
+  modal.querySelector("[data-close]").onclick=()=>modal.close();
+  modal.onclose=()=>modal.remove();
+  document.body.append(modal);modal.showModal();
+  if(!ids.length){status.textContent="No hay pedidos para este cliente y fecha.";return;}
+  const chunks=[];for(let i=0;i<ids.length;i+=75)chunks.push(ids.slice(i,i+75));
+  const results=[];let shown=0;const limit=50;
+  function paint(){
+    for(const entry of results.slice(shown,shown+limit)){
+      const line=document.createElement("div");line.className="item";line.style.cssText="padding:8px 0;border-bottom:1px solid #d6e2d9";
+      const title=document.createElement("strong"), detail=document.createElement("div"), when=document.createElement("small");
+      const order=get("orders",entry.order_id);
+      title.textContent=entry.field+" · "+(entry.actor_name||"Usuario sin nombre registrado");
+      detail.textContent=[order?d(order).product:"Pedido "+entry.order_id,entry.source==="compra"?"Compra":entry.source==="asignacion"?"Asignación":"Pedido"].filter(Boolean).join(" · ");
+      when.textContent=new Date(entry.created_at).toLocaleString("es-ES",{timeZone:"Europe/Madrid"});
+      line.append(title,detail,when);history.append(line);
+    }
+    shown=Math.min(shown+limit,results.length);more.hidden=shown>=results.length;
+  }
+  more.onclick=paint;
+  try {
+    for(const chunk of chunks){
+      for(let offset=0;;offset+=500){
+        const result=await connection.from("sg10_order_audit").select("id,order_id,field,source,actor_name,created_at").eq("workspace_id",space).in("order_id",chunk).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+499);
+        if(!modal.open||workspace!==space||user?.id!==actor){if(modal.open)modal.close();return;}
+        if(result.error)throw result.error;
+        results.push(...result.data);if(result.data.length<500)break;
+      }
+    }
+    results.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id).localeCompare(String(a.id)));
+    status.textContent=results.length?results.length+" cambios registrados":"No hay cambios registrados todavía. Los cambios anteriores al historial no se pueden reconstruir por campo.";
+    paint();
+  } catch(error){if(modal.open)status.textContent="No se pudo consultar el historial: "+(error.message||String(error));}
+};
+
 function decorateDaily() {
   const sheet = $("dailySheet");
   if (!sheet || sheet.querySelector(".sg10-order-grid")) return;
@@ -139,6 +185,7 @@ function decorateDaily() {
   addButton("Cliente anterior", () => previous.click(), options);
   addButton("Cliente siguiente", () => next.click(), options);
   addButton("Imprimir / PDF", () => { keepSelection(); window.sgPrint82(); }, options);
+  addButton("Historial de cambios", () => window.sg10ShowOrderAudit(null,company.value,day.value), options);
   if (!summary) addButton("¿Quién pide hoy?", () => { sgNavDate = today(); go("resumenpedidos"); }, options);
   options.append($("dailyRefresh"),$("dailyAll").closest("label"));
   const instruction = [...sheet.children].find(node => node.classList.contains("muted") && node.textContent.includes("Desliza"));
