@@ -1,7 +1,8 @@
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.61";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.61";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.62";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.62";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.62";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.61";
+import { installOperations } from "./operations.js?v=10.0.0-rc.62";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -885,6 +886,17 @@ window.aguSend = async function () {
   if (!text || !workspace || !user) return legacySend?.();
   const query = normalized(text);
   if (busy || assignmentCommandBusy) return;
+  const historical=parseLoadQuestion(text,today());
+  if(historical){
+    const account=currentScope();busy=true;input.value="";
+    $("aguBubble").textContent="Consultando cargas confirmadas…";
+    try{
+      const response=await historicalLoad({api,workspace,today:today(),query:historical,clients:records.clients});
+      if(account===currentScope()) {answer(response);history=[...history,{role:"user",content:text},{role:"assistant",content:response}].slice(-6);}
+    }catch(error){if(account===currentScope())answer("No se pudieron consultar las cargas: "+error.message);}
+    finally{busy=false;}
+    return;
+  }
   assignmentCommandBusy = true;
   try {
     if (await window.sg10WorkVoice?.(text, answer)) {
@@ -897,7 +909,7 @@ window.aguSend = async function () {
   input.value = "";
   const account = currentScope();
   const mode = isOrderRequest(text) ? "pedido" : "consulta";
-  const date = window.sg10WorkDate?.(text,mode === "pedido" ? sgClientDate() : today()) || today();
+  const date = (mode==="consulta"?spokenDate(text,today()):null) || window.sg10WorkDate?.(text,mode === "pedido" ? sgClientDate() : today()) || today();
   $("aguBubble").textContent = mode === "pedido" ? "Preparando el borrador…" : "Consultando los datos…";
   try {
     const result = mode === "pedido"
