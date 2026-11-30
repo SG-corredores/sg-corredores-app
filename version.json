@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.54",
+  "version": "10.0.0-rc.55",
   "news": [
+    "Importación de pedidos: lectura directa de WhatsApp, recuperación automática cuando falla la IA y límite de espera sin perder el borrador.",
     "Lectura manuscrita: kiwis de 6 kg baratos y pera barata, sin confundirlos con kaki coixos o Barista.",
     "Doble revisión de fotos y pedidos complejos, transcripción de dudas y control de cantidades, calibres y precios.",
     "Clemenules, Chupis y Nadorcott se clasifican como Mandarinas automáticamente.",
