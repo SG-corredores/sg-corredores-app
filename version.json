@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.39",
+  "version": "10.0.0-rc.40",
   "news": [
+    "Lista compartida de Hugo, Javier, Virginis, Ana y Jonny; Kevin puede seleccionar y asignar a Santi.",
     "Al añadir un pedido, la página se desplaza directamente al formulario y abre el teclado en Cantidad.",
     "Nuevo pedido usa el cliente de la cabecera sin repetir selector; cantidad, unidad, producto y puesto visibles.",
     "Formulario: cantidad, unidad, producto y puesto visible; cliente en Más opciones.",

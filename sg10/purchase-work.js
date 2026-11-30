@@ -61,17 +61,25 @@
     const uid = assignments.get(id)?.assignee;
     return members.has(uid) || buyers.has(uid) ? uid : null;
   }
+  const buyerName = value => {const n=normalize(value);return n==="javi"?"javier":n==="virginia"?"virginis":n;};
+  const sharedNames = new Set(["hugo","javier","virginis","ana","jonny"]);
   const buyerKey = uid => buyerByAccount.get(uid) || uid || "";
   const ownBuyer = () => buyerKey(user?.id);
   window.sgIsSanti = () => role !== "owner" && normalize(person(user?.id)) === "santi";
   const person = uid => buyers.get(buyerKey(uid))?.name || members.get(uid)?.name || "Sin asignar";
+  const trustedBuyerName = uid => buyerName(buyers.get(buyerKey(uid))?.name || members.get(uid)?.trustedName || "");
+  const sameSharedGroup = (a,b) => sharedNames.has(trustedBuyerName(a)) && sharedNames.has(trustedBuyerName(b));
+  const ownVisible = uid => !!uid && (buyerKey(uid)===ownBuyer() || sameSharedGroup(user?.id,uid) || (trustedBuyerName(user?.id)==="kevin" && trustedBuyerName(uid)==="santi") || (trustedBuyerName(user?.id)!=="" && trustedBuyerName(user?.id)===trustedBuyerName(uid)));
+  const canChooseBuyer = uid => role==="owner" || ownVisible(uid);
+  const ownAssignmentTarget = () => { const key=ownBuyer(); const n=trustedBuyerName(user?.id); return [...buyers.values()].find(b=>n && buyerName(b.name)===n)?.id || key; };
   function workVisible(orderId) {
     if (!loaded) return false;
     const key = buyerKey(currentAssignee(orderId));
-    if (role !== "owner" || !buyerChecks) return key === ownBuyer();
-    return buyerChecks.has(key);
+    if (role !== "owner" || !buyerChecks) return ownVisible(key);
+    return [...buyerChecks].some(id=>id===key || (id && sameSharedGroup(id,key)) || (id===ownBuyer() && ownVisible(key)));
   }
-  const inAssignmentQueue = () => assignmentQueue && role === "owner" && page === "resumenpedidos";
+  const canAssignQueue = () => role==="owner" || sharedNames.has(trustedBuyerName(user?.id)) || ["kevin","santi"].includes(trustedBuyerName(user?.id));
+  const inAssignmentQueue = () => assignmentQueue && canAssignQueue() && page === "resumenpedidos";
   const needsBuyer = row => !currentAssignee(row.id) && remaining(row) > 0;
   function summaryVisible(row) {
     if (!loaded) return false;
@@ -87,10 +95,11 @@
     return uid ? '<span class="sg-work-person" style="--employee-colour:' + colour(uid) + '">' + esc(person(uid)) + "</span>" :
       '<span class="sg-work-unassigned">Sin asignar</span>';
   }
-  const canEdit = id => role === "owner" || !currentAssignee(id) || buyers.has(currentAssignee(id)) || currentAssignee(id) === user?.id;
+  const canEdit = id => role === "owner" || !currentAssignee(id) || currentAssignee(id) === user?.id || (buyers.has(currentAssignee(id)) && ownVisible(currentAssignee(id)));
   const byName = (a, b) => a.name.localeCompare(b.name, "es") || a.id.localeCompare(b.id);
   const membersSorted = () => [...members.values()].sort(byName);
   const buyersSorted = () => [...buyers.values()].sort(byName);
+  const assignmentBuyers = () => buyersSorted().filter(b=>canChooseBuyer(b.id));
   const assigneesSorted = () => [...membersSorted().filter(row => !buyerByAccount.has(row.id)),...buyers.values()].sort(byName);
   const memberOptions = (value, list = assigneesSorted()) => list.map(m =>
     '<option value="' + esc(m.id) + '"' + (m.id === value ? " selected" : "") + ">" + esc(m.name) + "</option>").join("");
@@ -127,6 +136,7 @@
       const displayNames = new Map(names.map(row => [row.user_id, row.display_name]));
       members = new Map(staff.map((row) => [row.user_id, {
         id: row.user_id,
+        trustedName: displayNames.get(row.user_id) || "",
         name: displayNames.get(row.user_id) || (row.user_id === user.id && String(user.user_metadata?.full_name || user.user_metadata?.username || "").trim()) || (row.role === "owner" ? "Administrador" : "Empleado " + row.user_id.slice(0, 6)),
       }]));
       buyers = new Map(directory.map(row => [row.id,{id:row.id,name:row.display_name,employeeId:row.employee_id}]));
@@ -189,6 +199,8 @@
   async function assign(ids, target) {
     if (assignmentBusy) throw Error("Hay un cambio de asignación en curso.");
     if (!loaded) throw Error("La lista de empleados aún no está sincronizada.");
+    if(target && !canChooseBuyer(target)) throw Error("Solo puedes asignar a tus compradores autorizados.");
+    if(ids.some(id=>!canEdit(id))) throw Error("Hay pedidos de otros compradores.");
     const account = scope();
     assignmentBusy = true;
     try {
@@ -216,7 +228,7 @@
     bar.innerHTML = '<label class="sg-work-select"><input type="checkbox" data-all> Seleccionar todo</label>'
       + (!summary ? '<button type="button" class="secondary" data-self>Asignarme</button>' : "")
       + (summary || role === "owner" ? '<select aria-label="' + (summary ? 'Comprador' : 'Empleado responsable') + '" data-employee>'
-        + (summary ? '<option value="">Elegir comprador</option>' : '') + memberOptions(summary ? '' : ownBuyer(), summary ? buyersSorted() : assigneesSorted())
+        + (summary ? '<option value="">Elegir comprador</option>' : '') + memberOptions(summary ? '' : ownAssignmentTarget(), summary ? assignmentBuyers() : assigneesSorted().filter(b=>canChooseBuyer(b.id)))
         + '</select><button type="button" class="secondary" data-assign>Asignar</button>' : "")
       + (!summary || role === "owner" ? '<button type="button" class="secondary" data-release>Retirar asignación</button>' : "")
       + '<span data-count role="status"></span>';
@@ -256,7 +268,7 @@
       } catch (error) { toast(err(error)); }
     };
     const self = bar.querySelector("[data-self]"), release = bar.querySelector("[data-release]");
-    if (self) self.onclick = () => run(ownBuyer());
+    if (self) self.onclick = () => run(ownAssignmentTarget());
     if (release) release.onclick = () => run(null);
     if (assignButton) {
       buyer.onchange = update;
@@ -455,16 +467,16 @@
     }
     others.sort(byName);
     const owner = role === "owner";
-    const entries = owner ? [own,...others,{id:"",name:"Sin asignar"}] : [own];
+    const entries = owner ? [own,...others,{id:"",name:"Sin asignar"}] : [own,...others.filter(b=>ownVisible(b.id))];
     panel.innerHTML = legend + entries.map(({id,name}) =>
       '<label><input type="checkbox" data-buyer-view value="' + esc(id) + '"'
-      + ((buyerChecks ? buyerChecks.has(id) : id === self) || !owner ? " checked" : "")
+      + ((buyerChecks ? buyerChecks.has(id) || [...buyerChecks].some(k=>k && sameSharedGroup(k,id)) : ownVisible(id)) || !owner ? " checked" : "")
       + (owner ? "" : " disabled") + '>' + esc(name) + '</label>').join("");
     if (owner) panel.onchange = ({target}) => {
       if (!target.matches("[data-buyer-view]")) return;
       buyerChecks ??= new Set([self]);
-      if (target.checked) buyerChecks.add(target.value);
-      else buyerChecks.delete(target.value);
+      const group = sharedNames.has(trustedBuyerName(target.value)) ? entries.filter(e=>sharedNames.has(trustedBuyerName(e.id))).map(e=>e.id) : [target.value];
+      for(const id of group) {if(target.checked) buyerChecks.add(id); else buyerChecks.delete(id);}
       render();
       $('content').querySelector('[data-buyer-view][value="'+CSS.escape(target.value)+'"]')?.focus({preventScroll:true});
     };
@@ -536,7 +548,7 @@
 
   function decorateAssignmentQueue(sheet) {
     sheet.querySelector(".sg-work-assign-queue")?.remove();
-    if (role !== "owner") return;
+    if (!canAssignQueue()) return;
     const toolbar = document.createElement("div");
     toolbar.className = "sg-work-assign-queue actions";
     const button = document.createElement("button");
@@ -569,14 +581,14 @@
     const bar=document.createElement("div");
     bar.className="sg-work-actions";
     bar.style.cssText="position:sticky;bottom:0;z-index:20;padding:10px;background:var(--card,#fff);color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:8px";
-    bar.innerHTML='<strong data-total></strong><button type="button" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Asignar comprador…</option>'+memberOptions("",buyersSorted())+'</select><button type="button" data-clear>Retirar asignación</button><button type="button" data-cancel>Cancelar</button>';
+    bar.innerHTML='<strong data-total></strong><button type="button" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Asignar comprador…</option>'+memberOptions("",assignmentBuyers())+'</select><button type="button" data-clear>Retirar asignación</button><button type="button" data-cancel>Cancelar</button>';
     table.after(bar);
     const eligible=tr=>{const id=tr?.dataset.orderId;const row=id&&get("orders",id);return loaded&&row&&canEdit(id)&&(remaining(row)>0||currentAssignee(id));};
     function paint(){bar.style.display=active?"flex":"none";bar.querySelector("[data-total]").textContent=chosen.size+" seleccionados";for(const tr of table.querySelectorAll("[data-order-id]")){tr.style.outline=chosen.has(tr.dataset.orderId)?"2px solid #26804c":"";tr.style.outlineOffset="-2px";tr.setAttribute("aria-selected",String(chosen.has(tr.dataset.orderId)));}}
     function toggle(tr){if(!eligible(tr))return;const id=tr.dataset.orderId;chosen.has(id)?chosen.delete(id):chosen.add(id);paint();}
     function cancel(){active=false;chosen.clear();paint();}
     async function apply(target){if(!chosen.size)return;try{await assign([...chosen],target);cancel();toast("Asignación actualizada.");}catch(e){toast(err(e));}}
-    bar.querySelector("[data-mine]").onclick=()=>apply(ownBuyer());
+    bar.querySelector("[data-mine]").onclick=()=>apply(ownAssignmentTarget());
     bar.querySelector("[data-target]").onchange=e=>{if(e.target.value)apply(e.target.value);};
     bar.querySelector("[data-clear]").onclick=()=>apply(null);
     bar.querySelector("[data-cancel]").onclick=cancel;
@@ -887,7 +899,7 @@
       const pending = pendingEmployee;
       pendingEmployee = null;
       if (pending.scope === scope() && pending.expires > Date.now()) {
-        const target = /^(mi|yo|a mi|para mi)$/.test(query) ? ownBuyer() : entity(query, assigneesSorted());
+        const target = /^(mi|yo|a mi|para mi)$/.test(query) ? ownAssignmentTarget() : entity(query, assigneesSorted());
         if (target) { confirmAssignment(pending.day, pending.filter, target, answer); return true; }
         if (/^(no|cancela)$/.test(query)) { answer("Asignación cancelada."); return true; }
       }
@@ -938,7 +950,7 @@
     const command = query.match(/^(?:asigna(?:le|me)?|reparte)\s+(.+?)(?:\s+(?:al|a)\s+(.+))?$/);
     if (command) {
       if (!loaded) { answer("Espera a que se sincronice la lista de empleados."); return true; }
-      const target = query.startsWith("asigname ") || /^(mi|yo)$/.test(command[2] || "") ? ownBuyer() : entity(command[2] || "", assigneesSorted());
+      const target = query.startsWith("asigname ") || /^(mi|yo)$/.test(command[2] || "") ? ownAssignmentTarget() : entity(command[2] || "", assigneesSorted());
       const filter = command[1].replace(/^(?:(?:todos?|todas?)\s+)?(?:(?:los|las)\s+)?(?:pedidos de\s+)?/, "")
         .replace(/\s+(?:(?:de|para)\s+)?(?:hoy|ayer|manana|pasado manana|20\d{2} \d{2} \d{2})$/, "");
       if (!target) {
