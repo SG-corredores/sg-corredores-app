@@ -209,24 +209,29 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
   }
 
   function cameraForm() {
-    const dialog = openDialog("Recuento de mercancía con cámara");
+    const dialog = openDialog("Recuento preciso de mercancía");
     const {records} = state();
     const context = scope();
     const content = dialog.querySelector("[data-content]");
     content.innerHTML = '<form><label>Cliente <select name="company" required><option value="">Seleccionar</option>'
       + renderOptions(records.clients) + '</select></label><label>Fecha <input name="date" type="date" required value="' + esc(date())
       + '"></label><label>Material a contar <select name="kind"><option>cajas</option><option>bultos</option><option value="pales">palés</option></select></label>'
+      + '<p>Fotografía toda la mercancía con buena luz, sin recortar los extremos. Si hay cajas ocultas, comprueba físicamente el total.</p>'
       + '<label>Foto <input name="photo" type="file" accept="image/*" capture="environment" required></label>'
-      + '<button type="button" data-analyze>Analizar foto</button><p data-vision role="status"></p>'
+      + '<a data-photo-link target="_blank" rel="noopener noreferrer" hidden><img class="sg10-photo-preview" data-preview alt="Foto del recuento"></a>'
+      + '<button type="button" data-analyze>Realizar doble recuento</button><div data-vision role="status" aria-live="polite"></div>'
       + '<label>Etiqueta o código <input name="labels" maxlength="300"></label>'
       + '<label>Esperado (confirmable) <input name="expected" inputmode="decimal"></label>'
-      + '<label>Recuento verificado <input name="counted" inputmode="decimal" required></label>'
-      + '<p data-difference></p><button>Confirmar y guardar recuento</button><p data-save role="status"></p></form>';
-    const form = content.querySelector("form");
-    let hash, analyzedFile;
-    const values = form.elements;
-    async function expectedCount() {
-      const client = values.company.value, day = values.date.value, kind = values.kind.value;
+      + '<label>Recuento físico verificado <input name="counted" inputmode="decimal" required></label>'
+      + '<p data-difference></p><label class="sg10-check"><input name="confirmed" type="checkbox" required> He comprobado físicamente el número total, incluidas las unidades ocultas, y confirmo este recuento.</label>'
+      + '<button data-submit>Confirmar y guardar recuento</button><p data-save role="status"></p></form>';
+    const form = content.querySelector("form"), values = form.elements;
+    const feedback=form.querySelector("[data-vision]"), analyze=form.querySelector("[data-analyze]");
+    let hash=null, analyzedFile=null, photoUrl=null, revision=0, analyzing=false;
+    const preview=form.querySelector("[data-preview]"), photoLink=form.querySelector("[data-photo-link]");
+    const amount=(value,kind)=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&(kind==="pales"?Number.isInteger(value*2):Number.isSafeInteger(value))?value:null;
+    async function expectedCount(client,day,kind) {
+      if (!client || !day) return null;
       if (kind === "pales") {
         const {api,workspace} = state();
         const result = await api.from("sg_pallets").select("data").eq("workspace_id",workspace).eq("data->>clientId",client).eq("data->>date",day);
@@ -234,66 +239,100 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
         return result.data.reduce((n,{data}) => n + (data.size === "half" ? .5 : 1),0);
       }
       return state().records.orders.filter(({data}) => data.clientId === client && data.date === day
-        && data.quantityUnit !== "pales" && !["Cancelado","Anulado"].includes(data.status))
-        .reduce((n,{data}) => n+(Number(data.boxes)||0),0);
+        && (kind==="cajas" ? (data.quantityUnit||"cajas")==="cajas" : ["cajas","sacos","bultos"].includes(data.quantityUnit||"cajas"))
+        && !["Cancelado","Anulado"].includes(data.status)).reduce((n,{data}) => n+(Number(data.boxes)||0),0);
     }
     function compare() {
       const a=validNumber(values.expected.value), b=validNumber(values.counted.value);
-      const difference=form.querySelector("[data-difference]");
-      difference.textContent = Number.isFinite(a) && Number.isFinite(b)
-        ? a===b ? "Coincide con el esperado." : Math.abs(a-b) + (a>b ? " faltantes." : " sobrantes.") : "";
+      form.querySelector("[data-difference]").textContent=Number.isFinite(a)&&Number.isFinite(b)
+        ? a===b ? "Coincide con el esperado (no garantiza que el recuento sea correcto)." : Math.abs(a-b) + (a>b ? " faltantes." : " sobrantes.") : "";
     }
-    form.oninput=compare;
-    values.photo.onchange=() => { hash=null; analyzedFile=null; values.labels.value=""; values.counted.value=""; compare(); };
-    form.querySelector("[data-analyze]").onclick=async ({currentTarget:button}) => {
-      const photo=values.photo.files[0];
-      const feedback=form.querySelector("[data-vision]");
-      if (!photo || photo.size>16_000_000) return feedback.textContent="Elige una foto de hasta 16 MB.";
-      button.disabled=true;
-      feedback.textContent="Analizando…";
-      try {
+    function invalidate(clearCount=true){
+      revision++;hash=null;analyzedFile=null;values.confirmed.checked=false;
+      if(clearCount){values.counted.value="";values.labels.value="";}
+      feedback.textContent="";compare();
+    }
+    form.oninput=(event)=>{if(event.target!==values.confirmed)values.confirmed.checked=false;compare();};
+    values.photo.onchange=()=>{
+      invalidate();
+      if(photoUrl)URL.revokeObjectURL(photoUrl);
+      const photo=values.photo.files[0];photoUrl=photo?URL.createObjectURL(photo):null;
+      photoLink.hidden=!photoUrl;
+      if(photoUrl){preview.src=photoUrl;photoLink.href=photoUrl;}else{preview.removeAttribute("src");photoLink.removeAttribute("href");}
+    };
+    values.kind.onchange=()=>{invalidate();values.expected.value="";compare();};
+    for(const field of [values.company,values.date])field.onchange=()=>{invalidate(false);values.expected.value="";compare();};
+    dialog.addEventListener("close",()=>{revision++;if(photoUrl)URL.revokeObjectURL(photoUrl);},{once:true});
+    function imageData(bitmap){
+      const canvas=document.createElement("canvas");
+      let factor=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
+      for(let attempt=0;attempt<7;attempt++){
+        canvas.width=Math.max(1,Math.round(bitmap.width*factor));canvas.height=Math.max(1,Math.round(bitmap.height*factor));
+        const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("No se pudo preparar la fotografía.");
+        ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+        for(const quality of [.94,.86,.75]){const data=canvas.toDataURL("image/jpeg",quality);if(data.length<2_450_000)return data;}
+        factor*=.8;
+      }
+      throw Error("No se pudo preparar la foto. Haz otra fotografía.");
+    }
+    analyze.onclick=async()=>{
+      const photo=values.photo.files[0], kind=values.kind.value;
+      if(!photo||photo.size>16_000_000){feedback.textContent="Elige una foto de hasta 16 MB.";return;}
+      if(analyzing)return;
+      invalidate();const current=revision,client=values.company.value,day=values.date.value;
+      const active=()=>current===revision&&dialog.open&&context===scope()&&photo===values.photo.files[0]&&kind===values.kind.value;
+      analyze.disabled=true;analyzing=true;feedback.textContent="Preparando fotografía de alta resolución…";
+      try{
         const bitmap=await createImageBitmap(photo);
-        try {
-          const canvas=document.createElement("canvas");
-          const factor=Math.min(1,1280/Math.max(bitmap.width,bitmap.height));
-          canvas.width=Math.max(1,Math.round(bitmap.width*factor)); canvas.height=Math.max(1,Math.round(bitmap.height*factor));
-          canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+        try{
+          const image=imageData(bitmap);
           const {api,workspace}=state();
-          const barcode = "BarcodeDetector" in window
-            ? new BarcodeDetector().detect(bitmap).catch(() => []) : Promise.resolve([]);
-          const result = await invoke(api,"sg10-aguacatin",{workspace,mode:"imagen",text:values.kind.value,image:canvas.toDataURL("image/jpeg",.8)});
-          if (photo !== values.photo.files[0] || context!==scope()) return;
-          const labels=await barcode;
-          hash=await digest(photo);
-          analyzedFile=photo;
-          values.labels.value=[...new Set([...labels.map(label=>label.rawValue),...(Array.isArray(result.etiquetas)?result.etiquetas:[])])]
-            .join(", ").slice(0,300);
-          feedback.textContent=result.respuesta+" Comprueba la imagen e introduce el recuento verificado.";
-          if (values.company.value && !values.expected.value) values.expected.value=await expectedCount();
-          compare();
-        } finally { bitmap.close(); }
-      } catch(error) { feedback.textContent=error.message+" Puedes introducir el recuento manualmente."; }
-      finally { button.disabled=false; }
+          const barcode="BarcodeDetector" in window?new BarcodeDetector().detect(bitmap).catch(()=>[]):Promise.resolve([]);
+          const request=async(method)=>invoke(api,"sg10-aguacatin",{workspace,mode:"imagen",text:"Cuenta exclusivamente "+kind+" visibles, "+method+". Cuenta cada objeto físico una sola vez. No cuentes etiquetas, huecos, listones ni caras distintas de la misma caja. No extrapoles cajas ocultas. Si no puedes distinguirlas, devuelve cantidad null y explica por qué. Detalla subtotales por filas o capas.",image});
+          feedback.textContent="Primer recuento: filas y capas…";
+          const a=await request("de arriba hacia abajo, separando las filas y capas");
+          if(!active())return;
+          feedback.textContent="Segundo recuento independiente: de derecha a izquierda…";
+          const b=await request("de abajo hacia arriba y de derecha a izquierda, agrupando sin solapamientos");
+          if(!active())return;
+          const labels=await barcode, photoHash=await digest(photo);
+          if(!active())return;
+          hash=photoHash;analyzedFile=photo;
+          const aCount=amount(a.cantidad,kind),bCount=amount(b.cantidad,kind);
+          values.labels.value=[...new Set([...labels.map(x=>x.rawValue),...(Array.isArray(a.etiquetas)?a.etiquetas:[]),...(Array.isArray(b.etiquetas)?b.etiquetas:[])].filter(x=>typeof x==="string"))].join(", ").slice(0,300);
+          const agreed=aCount!==null&&aCount===bCount;
+          const title=document.createElement("strong");
+          title.textContent=agreed?"Ambos análisis coinciden: "+aCount+" visibles. Estimación, no certificación.":"Recuento no fiable: "+(aCount??"indeterminado")+" / "+(bCount??"indeterminado")+". Revisa físicamente o toma otra foto.";
+          const detail=document.createElement("details"), summary=document.createElement("summary");summary.textContent="Ver los dos análisis";
+          const first=document.createElement("p"),second=document.createElement("p");first.textContent="Análisis 1: "+(a.respuesta||"Sin detalle");second.textContent="Análisis 2: "+(b.respuesta||"Sin detalle");detail.append(summary,first,second);
+          feedback.replaceChildren(title,detail);
+          if(agreed)values.counted.value=String(aCount);
+          if(client&&!values.expected.value){
+            try{const expected=await expectedCount(client,day,kind);if(active()&&expected!==null&&!values.expected.value)values.expected.value=String(expected);}catch{if(active()){const note=document.createElement("p");note.textContent="No se pudo consultar el esperado.";feedback.append(note);}}
+          }
+          if(active()){values.confirmed.checked=false;compare();}
+        }finally{bitmap.close();}
+      }catch(error){if(active())feedback.textContent=error.message+" Repite la foto o verifica físicamente el total antes de guardar.";}
+      finally{analyze.disabled=false;analyzing=false;}
     };
     form.onsubmit=async(event)=>{
       event.preventDefault();
-      if (context!==scope()) return;
-      const photo=values.photo.files[0];
-      const measured=validNumber(values.counted.value);
-      const expected=validNumber(values.expected.value);
+      if(context!==scope()||analyzing)return;
+      const photo=values.photo.files[0],kind=values.kind.value,measured=amount(validNumber(values.counted.value),kind),expected=validNumber(values.expected.value);
       const message=form.querySelector("[data-save]");
-      if (!photo || photo.size>16_000_000 || !Number.isFinite(measured)) return message.textContent="Revisa la foto y la cantidad verificada.";
+      if(!photo||photo.size>16_000_000||measured===null||!values.confirmed.checked)return message.textContent="Comprueba físicamente la mercancía, indica una cantidad válida y confirma la casilla.";
+      const current=revision,company=values.company.value,day=values.date.value,labels=[...new Set(values.labels.value.split(",").map(x=>x.trim()).filter(Boolean))];
       event.submitter.disabled=true;
-      try {
+      try{
         const {api,workspace}=state();
-        hash=analyzedFile===photo&&hash?hash:await digest(photo);
-        const {error}=await api.from("sg10_camera_counts").insert({workspace_id:workspace,client_id:values.company.value,day:values.date.value,kind:values.kind.value,
-          measured,expected:Number.isFinite(expected)?expected:null,image_hash:hash,barcode_labels:[...new Set(values.labels.value.split(",").map(x=>x.trim()).filter(Boolean))]});
-        if (error?.code==="23505") throw Error("Esta misma fotografía ya tiene un recuento confirmado para este cliente y fecha.");
-        if (error) throw error;
-        message.textContent="Recuento verificado y registrado.";
-      } catch(error) { message.textContent=error.message; }
-      finally { event.submitter.disabled=false; }
+        const photoHash=analyzedFile===photo&&hash?hash:await digest(photo);
+        if(current!==revision||!dialog.open||context!==scope()||photo!==values.photo.files[0]||company!==values.company.value||day!==values.date.value||kind!==values.kind.value||measured!==amount(validNumber(values.counted.value),kind)||!values.confirmed.checked)throw Error("El recuento cambió; vuelve a verificarlo.");
+        const {error}=await api.from("sg10_camera_counts").insert({workspace_id:workspace,client_id:company,day,kind,measured,expected:Number.isFinite(expected)?expected:null,image_hash:photoHash,barcode_labels:labels});
+        if(error?.code==="23505")throw Error("Esta misma fotografía ya tiene un recuento confirmado para este cliente y fecha.");
+        if(error)throw error;
+        values.confirmed.checked=false;message.textContent="Recuento verificado y registrado.";
+      }catch(error){message.textContent=error.message;}
+      finally{event.submitter.disabled=false;}
     };
   }
 
