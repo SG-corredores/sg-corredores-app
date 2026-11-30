@@ -1,4 +1,4 @@
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.34";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.35";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.26";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -931,7 +931,11 @@ function compactDailyEditor() {
     grid.append(details);
   }
   grid.prepend(line);
-  if (!customer.value) details.open = true;
+  const customerLabel = customer.closest("label");
+  if (customerLabel) { customerLabel.classList.add("sg-order-client"); grid.insertBefore(customerLabel,details); }
+  details.classList.add("sg-order-extras");
+  details.querySelector("summary").textContent = "Más opciones";
+  details.open = false;
   $("dailySave").textContent = "Guardar";
   sgUnitAuto(q,unit);
 }
