@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.45",
+  "version": "10.0.0-rc.46",
   "news": [
+    "Persimont y Persimon se convierten automáticamente en Kakis, conservando calibre y descripción.",
     "Reconocimiento automático de nueve variedades de manzana y cuatro de pera en pedidos escritos, fotos y dictados.",
     "IA de pedidos: lectura por foto, abreviaturas y calibres, unidades explícitas para Lugo, dudas y nuevas líneas sin sustituir el borrador.",
     "Importar pedido: formulario compacto, cliente y fecha arriba, fotos, interpretación IA y líneas de producto simplificadas.",
