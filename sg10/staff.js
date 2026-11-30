@@ -19,9 +19,10 @@ noticePanel.setAttribute("aria-label","Avisos");
 header.append(notices,noticePanel);
 
 const primaryRoutes = [
-  ["Inicio","inicio"], ["Pedidos","hoja"], ["Resumen","resumenpedidos"], ["Compras","compras"], ["Cargas","cargas"], ["Más","more"],
+  ["Inicio","inicio"], ["Pedidos","hoja"], ["Compras","compras"], ["Más","more"],
 ];
 const nav = $("nav");
+const compactNavStyle=document.createElement("style");compactNavStyle.textContent=`#app #nav{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible!important;gap:4px!important}#app #nav button{min-width:0!important;width:100%!important;max-width:100%!important;padding:12px 2px!important;font-size:clamp(11px,3.5vw,16px)!important;white-space:normal!important}body.sg-santi #app #nav{grid-template-columns:repeat(3,minmax(0,1fr))}body.sg-santi #app #nav button{font-size:clamp(13px,4vw,18px)!important}.sg10-more-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sg10-more-menu button{min-width:0;white-space:normal;min-height:48px}`;document.head.append(compactNavStyle);
 nav.replaceChildren(...primaryRoutes.map(([label,route]) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -35,7 +36,7 @@ function openMore() {
   const dialog = operations.dialog("Más");
   const menu = document.createElement("div");
   menu.className = "sg10-more-menu";
-  const sections = [["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Listas de compra","micompra"],
+  const sections = [["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Listas de compra","micompra"],
     ["Buscar producto","consultar"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Ajustes","ajustes"]];
   for (const [label,target] of sections) {
     if (target === "portal" && (role !== "owner" || user?.is_anonymous)) continue;
@@ -79,8 +80,8 @@ function updateNav() {
     };
   }
   const current = santi && ["clientes","consultarprecio"].includes(page) ? page : ["hoja","pedidos"].includes(page) ? "hoja"
-    : ["cargas","pales","recepcion"].includes(page) ? "cargas"
-    : ["inicio","compras","resumenpedidos"].includes(page) ? page : "more";
+    : ["cargas","pales","recepcion"].includes(page) ? "more"
+    : ["inicio","compras"].includes(page) ? page : "more";
   for (const button of nav.querySelectorAll("button")) {
     button.classList.remove("active");
     if (button.dataset.route === current) button.setAttribute("aria-current","page");
