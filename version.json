@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.43",
+  "version": "10.0.0-rc.44",
   "news": [
+    "IA de pedidos: lectura por foto, abreviaturas y calibres, unidades explícitas para Lugo, dudas y nuevas líneas sin sustituir el borrador.",
     "Importar pedido: formulario compacto, cliente y fecha arriba, fotos, interpretación IA y líneas de producto simplificadas.",
     "Historial de cambios consultable por cliente y pedido, con empleado, campo y fecha; sin avisos.",
     "Kevin y Santi tienen listas independientes; Kevin puede asignar a Santi. Pedidos conserva todas las líneas del cliente.",
