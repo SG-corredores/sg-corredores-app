@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.35",
+  "version": "10.0.0-rc.36",
   "news": [
+    "Selector de cliente a ancho completo después del producto; puesto en Más opciones.",
     "Añadir pedido: cantidad y unidad, producto completo, cliente visible y opciones secundarias cerradas.",
     "Solo los pedidos nuevos generan avisos sonoros; los demás avisos siguen visibles y silenciosos.",
     "Formulario compacto compatible con copias antiguas y botón de recarga web.",

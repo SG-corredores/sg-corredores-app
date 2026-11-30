@@ -1,4 +1,4 @@
-const VERSION = "10.0.0-rc.35";
+const VERSION = "10.0.0-rc.36";
 const CACHE = "sg10-shell-" + VERSION + "-nativefix2";
 const base = self.registration.scope;
 const url = (path) => new URL(path,base).href;

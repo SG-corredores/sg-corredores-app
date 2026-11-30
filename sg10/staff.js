@@ -1,4 +1,4 @@
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.35";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.36";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.26";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -931,8 +931,10 @@ function compactDailyEditor() {
     grid.append(details);
   }
   grid.prepend(line);
+  grid.classList.add("sg-order-main");
+  grid.style.setProperty("grid-template-columns","minmax(0,1fr)","important");
   const customerLabel = customer.closest("label");
-  if (customerLabel) { customerLabel.classList.add("sg-order-client"); grid.insertBefore(customerLabel,details); }
+  if (customerLabel) { customerLabel.classList.add("sg-order-client"); customerLabel.style.setProperty("grid-column","1/-1","important"); customerLabel.style.setProperty("width","100%","important"); customerLabel.style.setProperty("max-width","none","important"); customer.style.setProperty("width","100%","important"); customer.style.setProperty("max-width","none","important"); grid.insertBefore(customerLabel,details); }
   details.classList.add("sg-order-extras");
   details.querySelector("summary").textContent = "Más opciones";
   details.open = false;
