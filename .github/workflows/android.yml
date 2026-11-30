@@ -24,7 +24,7 @@ jobs:
           mkdir -p android/app/src/main/res/drawable
           sudo apt-get update
           sudo apt-get install -y librsvg2-bin
-          rsvg-convert -w 192 -h 192 sg10/logo-premium.svg -o android/app/src/main/res/drawable/sglogo.png
+          rsvg-convert -w 512 -h 512 sg10/logo-premium.svg -o android/app/src/main/res/drawable/sglogo.png
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           gradle -p android assembleDebug
