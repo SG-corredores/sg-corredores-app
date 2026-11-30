@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.52",
+  "version": "10.0.0-rc.53",
   "news": [
+    "Doble revisión de fotos y pedidos complejos, transcripción de dudas y control de cantidades, calibres y precios.",
     "Clemenules, Chupis y Nadorcott se clasifican como Mandarinas automáticamente.",
     "Importar pedidos: el precio opcional queda visualmente vacío si no hay precio indicado.",
     "Galería: selector visual de Android con hasta cuatro fotos y acceso secundario a otros archivos.",
