@@ -1,4 +1,4 @@
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.32";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.33";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.26";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -584,7 +584,7 @@ window.sg10InviteStaffWhatsApp = async (button) => {
 let availableVersion;
 const originalSettings = settings;
 settings = () => originalSettings() + '<div class="card"><h2>Voz de Aguacatín</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
-  + '</strong></p><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><p id="sg10ReleaseStatus" role="status"></p>'
+  + '</strong></p><button onclick="sg10ReloadWeb()">Recargar versión web</button><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><p id="sg10ReleaseStatus" role="status"></p>'
   + '<ul id="sg10ReleaseNews"></ul><button id="sg10Update" onclick="sg10ApplyRelease(this)" hidden>Actualizar aplicación</button></div>'
   + operations.settingsView();
 window.sg10CheckRelease = async (button) => {
@@ -888,3 +888,52 @@ window.sg10ValidatePurchase = (data) => {
   if (data.status !== "Cargado") return;
   if (!(kilos(data) > 0)) throw Error("Para confirmar la carga faltan los kilos netos o el peso fijo por caja.");
 };
+
+window.sg10ReloadWeb = function () {
+  if (!confirm("¿Recargar la aplicación? Guarda primero los pedidos en edición.")) return;
+  const target = new URL("./Index.html", location.href);
+  target.searchParams.set("v", version);
+  target.searchParams.set("refresh", String(Date.now()));
+  location.replace(target.href);
+};
+// Compact editor migration, also supports a cached older HTML shell.
+function compactDailyEditor() {
+  const box = $("dailyDialog");
+  const q = $("dailyQty"), unit = $("dailyUnit"), product = $("dailyProduct"), customer = $("dailyEditClient");
+  if (!box || box.hidden || !q || !unit || !product || !customer || q.dataset.compact33) return;
+  const grid = q.closest(".sg-order-line")?.parentElement;
+  const row = q.closest(".sg-order-fields");
+  if (!grid || !row) return;
+  q.dataset.compact33 = "1";
+  const line = row.parentElement;
+  line.querySelector(".sg-order-head")?.remove();
+  row.style.setProperty("grid-template-columns","minmax(0,1fr) minmax(0,1fr)","important");
+  product.style.gridColumn = "1/-1";
+  q.placeholder = "Cantidad"; q.setAttribute("aria-label","Cantidad"); q.enterKeyHint = "next";
+  product.placeholder = "Producto, variedad y calibre"; product.enterKeyHint = "done";
+  if (unit.options[0]?.value === "") unit.options[0].textContent = "Auto";
+  if (!customer.value && $("dailyClient")?.value) customer.value = $("dailyClient").value;
+  let details = grid.querySelector("details");
+  if (!details) {
+    details = document.createElement("details");
+    details.style.gridColumn = "1/-1";
+    const summary = document.createElement("summary"); summary.textContent = "+ Más opciones";
+    const inner = document.createElement("div"); inner.className = "grid";
+    details.append(summary,inner);
+    for (const id of ["dailyEditClient","dailyEditDate","dailyEditPrice","dailyEditPriceUnit","dailyEditSupplier"]) {
+      const field = $(id); const label = field?.closest("label");
+      if (label) inner.append(label);
+    }
+    const notes = $("dailyNotes");
+    if (notes) { const previous = notes.closest("details"); const label = document.createElement("label"); label.textContent = "Observaciones"; label.style.gridColumn = "1/-1"; label.append(notes); inner.append(label); previous?.remove(); }
+    const half = [...line.querySelectorAll("button")].find(b => b.textContent.includes("palet"));
+    if (half) inner.append(half);
+    grid.append(details);
+  }
+  grid.prepend(line);
+  if (!customer.value) details.open = true;
+  $("dailySave").textContent = "Guardar";
+  sgUnitAuto(q,unit);
+}
+new MutationObserver(compactDailyEditor).observe(document.body,{childList:true,subtree:true});
+compactDailyEditor();

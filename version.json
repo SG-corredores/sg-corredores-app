@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.32",
+  "version": "10.0.0-rc.33",
   "news": [
+    "Formulario compacto compatible con copias antiguas y botón de recarga web.",
     "Formulario de pedidos compacto: cantidad y unidad, producto en línea completa y más opciones desplegables.",
     "Nuevo pedido: empezar por cantidad y pasar directamente a producto; unidad automática.",
     "Menú inferior simplificado: Inicio, Pedidos, Compras y Más.",
