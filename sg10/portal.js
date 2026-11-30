@@ -1,6 +1,7 @@
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.61";
 import { installAguacatin } from "./portal-aguacatin.js?v=foco";
 import { installCarousel } from "./portal-carousel.js";
-import { openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.14";
+import { openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.61";
 
 const element = (id) => document.getElementById(id);
 const status = (message) => { element("status").textContent = message; };
@@ -452,6 +453,13 @@ setInterval(() => {
   if (!document.hidden && membership) Promise.all([refresh(),loadGallery()]).catch(error => status(error.message));
 },45_000);
 navigator.serviceWorker?.register("./sw.js").catch(() => {});
+if(!previewMode){
+ element("change-device").onclick=()=>openDeviceDialog(api,"clientes");
+ installDeviceReceiver({host:element("login"),getApi:()=>api,surface:"clientes",
+  pendingInvite:()=>Boolean(invitation?.token||directToken),
+  onSession:async()=>{await connect();if(element("portal").hidden)throw Error("No se pudo abrir la cuenta de cliente.");}
+ });
+}
 if (directToken) {
   const button = element("activate-client");
   element("login").hidden = true;
