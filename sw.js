@@ -1,4 +1,4 @@
-const VERSION = "10.0.0-rc.33";
+const VERSION = "10.0.0-rc.34";
 const CACHE = "sg10-shell-" + VERSION + "-nativefix2";
 const base = self.registration.scope;
 const url = (path) => new URL(path,base).href;
@@ -58,9 +58,13 @@ self.addEventListener("push", (event) => {
   try { data = event.data?.json() ?? {}; } catch { data = {body:event.data?.text()}; }
   const target = new URL(data.portal === true ? "portal.html" : "Index.html",base);
   if (Number.isSafeInteger(data.event) && data.event > 0) target.searchParams.set("sg_event",String(data.event));
+  // Older push workers send the event title rather than its kind.
+  const audible = typeof data.kind === "string"
+    ? ["nuevo_pedido","pedido_cliente"].includes(data.kind)
+    : ["Nuevo pedido","Pedido nuevo de cliente"].includes(data.title);
   event.waitUntil(self.registration.showNotification(
     typeof data.title === "string" ? data.title : "SG Corredores",
-    { body:typeof data.body === "string" ? data.body : "Tienes un aviso nuevo.", icon:url("icon-192.png"),
+    { silent:!audible, body:typeof data.body === "string" ? data.body : "Tienes un aviso nuevo.", icon:url("icon-192.png"),
       badge:url("icon-192.png"), tag:typeof data.tag === "string" ? data.tag : undefined, data:{url:target.href} },
   ));
 });

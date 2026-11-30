@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.14";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.34";
 
-export const version = "10.0.0-rc.33";
+export const version = "10.0.0-rc.34";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -125,7 +125,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     }
     if (!expanded) return;
     panel.innerHTML = '<div class="sg10-tools"><button data-mark>Marcar como leídos</button><button data-push>' + (pushReady ? "Avisos del dispositivo activos" : "Activar avisos en este dispositivo") + '</button><button data-unpush>Desactivar push</button><button data-close>Cerrar avisos</button></div>'
-      + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Avisos por voz</label><button type="button" data-test-voice>Probar sonido</button>' : '')
+      + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Voz solo para pedidos nuevos</label><button type="button" data-test-voice>Probar sonido</button>' : '')
       + '<details><summary>Preferencias de avisos push</summary>' + Object.entries(names).map(([kind,label]) =>
         '<label class="sg10-check"><input type="checkbox" data-kind="' + kind + '"' + (muted.includes(kind) ? '' : ' checked') + '> ' + esc(label) + '</label>').join('') + '</details>'
       + '<p data-message role="status"></p><ul class="sg10-notices">'

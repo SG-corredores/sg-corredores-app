@@ -1,11 +1,7 @@
 const batchOrder = /^(?:portal|agu):[a-f0-9-]{36}:[a-f0-9-]{36}:\d+$/i;
 
 const phrases = {
-  nuevo_pedido: "Pedido nuevo", pedido_cliente: "Pedido nuevo", nuevo_articulo: "Artículo añadido",
-  pedido_modificado: "Pedido modificado", pedido_eliminado: "Pedido eliminado",
-  precio: "Precio actualizado", puesto: "Puesto actualizado",
-  mensaje_cliente: "Mensaje de cliente", articulo_comprado: "Artículo comprado",
-  mercancia_cargada: "Mercancía cargada", nueva_foto: "Nueva foto",
+  nuevo_pedido: "Pedido nuevo", pedido_cliente: "Pedido nuevo",
 };
 
 export function createOrderVoice(space, user) {
@@ -69,11 +65,7 @@ export function createOrderVoice(space, user) {
       for (const row of [...rows].reverse()) {
         if (Number(row.id) <= previous || !Object.hasOwn(phrases,row.kind)) continue;
         const record = row.record_id ?? String(row.id);
-        const order = row.kind === "nuevo_pedido" || row.kind === "pedido_cliente";
-        const key = order
-          ? "order:" + (batchOrder.test(record) ? record.slice(0,record.lastIndexOf(":")) : record)
-          : "event:" + row.id;
-        if (row.kind === "nuevo_articulo" && rows.some(event => event.record_id === row.record_id && event.kind === "nuevo_pedido")) continue;
+        const key = "order:" + (batchOrder.test(record) ? record.slice(0,record.lastIndexOf(":")) : record);
         if (heard.has(key)) continue;
         heard.add(key);
         if (heard.size > 200) heard.delete(heard.values().next().value);
