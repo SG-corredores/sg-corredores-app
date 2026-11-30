@@ -1,4 +1,4 @@
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.44";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.45";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.26";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -754,7 +754,7 @@ function assistantDraft(rows, selectedClient, date, sourceMessage) {
       const field = name => row.querySelector('[name="' + name + '"]').value.trim();
       const quantityUnit = field("unit");
       return {
-        clientId, date, product: field("product"), variety: field("variety"), quantityUnit,
+        clientId, date, product: window.sgFruitProduct(field("product")), variety: field("variety"), quantityUnit,
         boxes: quantityUnit === "pales" ? readPallets(field("quantity")) : validNumber(field("quantity")),
         price: field("price") ? (/^\d+(?:[.,]\d{1,2})?$/.test(field("price")) ? validNumber(field("price")) : NaN) : null,
         priceUnit: field("priceUnit"), supplier: field("supplier"), sourceMessage, status: "Pendiente",
@@ -786,7 +786,7 @@ async function orderDraftLines(text) {
   if (result.truncado) throw Error("Puedes confirmar hasta 30 artículos por pedido. Dicta el pedido en dos partes.");
   if (!result.lineas?.length) throw Error("No he encontrado artículos. Indica el producto y su cantidad.");
   return result.lineas.map(line => ({
-    product: line.producto || "", variety: line.variedad || "", quantity: line.cantidad ?? "",
+    product: window.sgFruitProduct([line.producto,line.variedad,line.calibre].filter(Boolean).reduce((out,part)=>(" "+out.toLowerCase()+" ").includes(" "+part.toLowerCase()+" ")?out:[out,part].filter(Boolean).join(" "),"")), variety: "", quantity: line.cantidad ?? "",
     unit: line.unidad, price: line.precio, priceUnit: line.unidadPrecio, supplier: line.puesto, doubt: line.duda,
   }));
 }
