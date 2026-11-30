@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.57",
+  "version": "10.0.0-rc.58",
   "news": [
+    "Barra inferior y cabecera inmóviles; solo se desplaza el contenido. Actualizaciones APK únicamente desde Ajustes.",
     "Diseño adaptable a tablets: menús, cuadrículas, pedidos, compras, recepción y Zona Clientes se ajustan al ancho disponible y al girar la pantalla.",
     "Invitaciones WhatsApp con guía de instalación de iPhone y activación desde el icono de inicio; acceso diferenciado para empleados y clientes.",
     "Importación de pedidos: lectura directa de WhatsApp, recuperación automática cuando falla la IA y límite de espera sin perder el borrador.",
