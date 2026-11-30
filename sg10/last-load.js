@@ -18,10 +18,14 @@ export function parseLoadQuestion(text,today){
  const q=normalize(text),latest=q.match(latestPattern),weekday=q.match(weekdayPattern),relative=q.match(relativePattern),explicit=String(text).match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0];
  if(!latest&&!weekday&&!relative&&!explicit)return null;
  if(!latest&&!action.test(q))return null;
+ if(/\b(?:pidio|pidieron|pide[n]?|pedido[s]?|compro|compraron|compra[n]?)\b/.test(q)&&!action.test(q))return null;
+ if(relative?.[0]==="hoy"&&!latest&&!/\b(?:llevo|llevaron|cargo|cargaron|carga[n]?|ha[n]? llevado|ha[n]? cargado|salio|salieron|se envio|enviaron)\b/.test(q))return null;
  if(!who.test(q)&&! /\b(?:cuantos?|cuantas?|dime|consulta|resumen|que|cual)\b/.test(q))return null;
  if(/^(?:(?:oye )?aguacatin )?(?:registra|anota|apunta|confirma|modifica|cambia|elimina|anula|asigna|imprime)\b/.test(q))return null;
  let term=q.replace(latestPattern," ").replace(weekdayPattern," ").replace(relativePattern," ").replace(/\b20\d{2} \d{2} \d{2}\b/g," ").replace(who," ").replace(action," ").replace(/\b(?:oye|aguacatin|dime|por favor|consulta|resumen|quiero saber|me puedes decir)\b/g," ").replace(/\b(?:cuantos?|cuantas?|cantidad|total|clientes?|de|del|el|la|los|las|en|que|se|para|hubo|mercancia|productos?)\b/g," ").replace(/\s+/g," ").trim();
- return {term,day:latest?null:spokenDate(text,today),latest:Boolean(latest),previous:latest&&/\banterior\b/.test(q)};
+ const original=String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+ const displayTerm=term.split(" ").map(w=>original.find(o=>normalize(o)===w)||w).join(" ");
+ return {term,displayTerm,day:latest?null:spokenDate(text,today),latest:Boolean(latest),previous:Boolean(latest&&/\banterior\b/.test(q))};
 }
 function forms(w){const s=new Set([w]);if(w.endsWith("s"))s.add(w.slice(0,-1));if(w.endsWith("es"))s.add(w.slice(0,-2));if(w.endsWith("ces"))s.add(w.slice(0,-3)+"z");return s;}
 function matches(term,data){const words=normalize([data.product,data.variety].filter(Boolean).join(" ")).split(" ");return !term||term.split(" ").every(t=>words.some(w=>[...forms(t)].some(v=>forms(w).has(v))));}
@@ -29,10 +33,10 @@ const amount=v=>{if(v===null||v===undefined||v==="")return null;const n=Number(S
 const format=n=>n.toLocaleString("es-ES",{maximumFractionDigits:3});
 function units(map){return [...map.entries()].filter(([,n])=>n>0).map(([u,n])=>format(n)+" "+(({cajas:n===1?"caja":"cajas",sacos:n===1?"saco":"sacos",pales:n===1?"palet":"palets",kg:"kg",bultos:n===1?"bulto":"bultos"})[u]||u)).join(" y ")||"cantidad no registrada";}
 function sum(map,key,n){if(n!==null&&n>0)map.set(key,(map.get(key)||0)+n);}
-export function summarizeLoad(rows,clients,term,day){
+export function summarizeLoad(rows,clients,term,day,displayTerm=term){
  const selected=rows.map(r=>r.data||{}).filter(x=>x.date===day&&x.status==="Cargado"&&matches(term,x));
  const display=day.split("-").reverse().join("/");
- if(!selected.length)return "El "+display+" no hay cargas confirmadas"+(term?" de "+term:"")+".";
+ if(!selected.length)return "El "+display+" no hay cargas confirmadas"+(displayTerm?" de "+displayTerm:"")+".";
  const names=new Map(clients.map(r=>[r.id,r.data?.name||"Cliente sin nombre"])),groups=new Map(),total=new Map();let totalKg=0;
  for(const x of selected){
   const key=x.clientId||"",g=groups.get(key)||{name:names.get(key)||"Cliente sin identificar",units:new Map(),kg:0};let u=x.quantityUnit||"cajas",n=amount(x.boxes);
@@ -43,7 +47,7 @@ export function summarizeLoad(rows,clients,term,day){
   groups.set(key,g);
  }
  const list=[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,"es"));
- return "El "+display+", "+(term||"la mercancía")+" se cargó para "+list.length+" "+(list.length===1?"cliente":"clientes")+":\n"+list.map(g=>g.name+": "+units(g.units)+(g.kg?" ("+format(g.kg)+" kg adicionales de peso registrado)":"")).join("\n")+"\nTotal: "+units(total)+(totalKg?" ("+format(totalKg)+" kg de peso registrado en cajas, sacos o palets)":"")+". Solo cargas confirmadas.";
+ return "El "+display+", "+(displayTerm||"la mercancía")+" — carga confirmada para "+list.length+" "+(list.length===1?"cliente":"clientes")+":\n"+list.map(g=>g.name+": "+units(g.units)+(g.kg?" ("+format(g.kg)+" kg de peso registrado)":"")).join("\n")+"\nTotal: "+units(total)+(totalKg?" ("+format(totalKg)+" kg de peso registrado en cajas, sacos o palets)":"")+". Solo cargas confirmadas.";
 }
 export async function historicalLoad({api,workspace,today,query,clients}){
  let day=query.day;
@@ -60,5 +64,5 @@ export async function historicalLoad({api,workspace,today,query,clients}){
   const result=await api.from("sg_purchases").select("id,data").eq("workspace_id",workspace).eq("data->>date",day).eq("data->>status","Cargado").order("id",{ascending:true}).range(offset,offset+499);
   if(result.error)throw result.error;rows.push(...result.data);if(result.data.length<500)break;
  }
- return summarizeLoad(rows,clients,query.term,day);
+ return summarizeLoad(rows,clients,query.term,day,query.displayTerm);
 }
