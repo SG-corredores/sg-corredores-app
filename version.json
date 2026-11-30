@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.30",
+  "version": "10.0.0-rc.31",
   "news": [
+    "Nuevo pedido: empezar por cantidad y pasar directamente a producto; unidad automática.",
     "Menú inferior simplificado: Inicio, Pedidos, Compras y Más.",
     "Ajuste de campana y menú inferior para pantallas móviles.",
     "El walkie conecta el canal general al entrar y vuelve a conectarlo si se corta. El primer toque activa la escucha.",
