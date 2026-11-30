@@ -1,6 +1,6 @@
 import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.34";
 
-export const version = "10.0.0-rc.55";
+export const version = "10.0.0-rc.56";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -321,13 +321,14 @@ export async function prepareWhatsAppInvite(api, workspace, email, company, targ
     if (!/^[a-f0-9]{64}$/.test(token ?? "")) throw Error("No se pudo generar la invitación.");
     if (!target.isConnected) return;
 
-    const invitation = new URL(company === null ? "./Index.html" : "./portal.html", location.href);
+    const invitation = new URL("./instalar.html", location.href);
+    invitation.searchParams.set("zona", company === null ? "empleados" : "clientes");
     invitation.hash = (direct ? "sg-acceso=" : "sg-invitacion=") + token;
     const instructions = direct
       ? "Abre el enlace en tu móvil y pulsa Activar acceso. El enlace caduca en 7 días y solo se puede usar una vez."
       : "Abre el enlace y confirma tu correo electrónico. La invitación es válida durante 7 días.";
     const text = "SG Corredores te invita a " + (company === null ? "la app de empleados" : "la Zona Clientes")
-      + ".\n\n📲 Instala SG Corredores en tu móvil:\nAndroid: abre este enlace en Chrome, pulsa ⋮ y selecciona Instalar aplicación o Añadir a pantalla de inicio.\niPhone: abre este enlace en Safari, pulsa Compartir y selecciona Añadir a pantalla de inicio.\nSi WhatsApp abre su navegador interno, abre el enlace en Chrome o Safari antes de activar el acceso.\nAbre la aplicación desde el icono SG y completa la activación allí. No compartas tu invitación.\n\n" + instructions + "\n" + invitation.href;
+      + ".\n\n📲 Instala SG Corredores en tu móvil:\niPhone: abre el enlace en Safari y sigue la guía para instalar el icono antes de activar el acceso.\nAndroid: abre el enlace en Chrome y sigue las opciones de instalación.\nNo compartas tu invitación.\n\n" + instructions + "\n" + invitation.href;
 
     const share = document.createElement("a");
     share.href = "https://wa.me/?text=" + encodeURIComponent(text);
