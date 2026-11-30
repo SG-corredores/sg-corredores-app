@@ -1,6 +1,7 @@
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.60";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.61";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.61";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.60";
+import { installOperations } from "./operations.js?v=10.0.0-rc.61";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -628,8 +629,14 @@ window.sg10InviteStaffWhatsApp = async (button) => {
 };
 
 let availableVersion;
+window.sg10ChangeDevice = () => openDeviceDialog(api,"empleados");
+installDeviceReceiver({
+ host:document.querySelector("#login > .card"),getApi:()=>{if(!api)connect();return api;},surface:"empleados",
+ pendingInvite:()=>Boolean(localStorage.getItem("sg10-staff-invite")||localStorage.getItem("sg10-portal-invite")),
+ onSession:async(session)=>{user=session.user;try{await enter();if($("app").style.display!=="block")throw Error("No se pudo abrir la cuenta de empleado.");}catch(e){user=null;workspace=null;throw e;}}
+});
 const originalSettings = settings;
-settings = () => originalSettings() + '<div class="card"><h2>Voz de Aguacatín</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
+settings = () => originalSettings() + '<div class="card"><h2>Cambiar de dispositivo</h2><p>Utiliza tu misma cuenta en otro móvil o tablet.</p><button class="primary" type="button" onclick="sg10ChangeDevice()">Cambiar de dispositivo</button></div>' + '<div class="card"><h2>Voz de Aguacatín</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
   + '</strong></p><button onclick="sg10ReloadWeb()">Recargar versión web</button><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><p id="sg10ReleaseStatus" role="status"></p>'
   + '<ul id="sg10ReleaseNews"></ul><button id="sg10Update" onclick="sg10ApplyRelease(this)" hidden>Actualizar aplicación</button></div>'
   + operations.settingsView();
