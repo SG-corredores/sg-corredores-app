@@ -583,11 +583,12 @@ window.sg10InviteStaffWhatsApp = async (button) => {
 
 let availableVersion;
 const originalSettings = settings;
-settings = () => originalSettings() + '<div class="card"><h2>Voz de Aguacatín</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>Instalada: <strong>' + version
+settings = () => originalSettings() + '<div class="card"><h2>Voz de Aguacatín</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
   + '</strong></p><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><p id="sg10ReleaseStatus" role="status"></p>'
   + '<ul id="sg10ReleaseNews"></ul><button id="sg10Update" onclick="sg10ApplyRelease(this)" hidden>Actualizar aplicación</button></div>'
   + operations.settingsView();
 window.sg10CheckRelease = async (button) => {
+  if (navigator.userAgent.includes("SGCorredoresAndroid/")) { location.href = "./native-update"; return; }
   button.disabled = true;
   const result = $("sg10ReleaseStatus");
   try {
@@ -602,6 +603,7 @@ window.sg10CheckRelease = async (button) => {
   finally { button.disabled = false; }
 };
 window.sg10ApplyRelease = async (button) => {
+  if (navigator.userAgent.includes("SGCorredoresAndroid/")) { location.href = "./native-update"; return; }
   if (!availableVersion || availableVersion === version) return;
   button.disabled = true;
   if (!confirm("¿Actualizar ahora? Las ediciones sin guardar en esta ventana se perderán.")) {
