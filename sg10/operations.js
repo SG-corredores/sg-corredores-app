@@ -1,3 +1,4 @@
+import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.60";
 import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=whatsapp-directo";
 
 const formatting = new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"});
@@ -219,7 +220,8 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       + '<p>Fotografía toda la mercancía con buena luz, sin recortar los extremos. Si hay cajas ocultas, comprueba físicamente el total.</p>'
       + '<label>Foto <input name="photo" type="file" accept="image/*" capture="environment" required></label>'
       + '<a data-photo-link target="_blank" rel="noopener noreferrer" hidden><img class="sg10-photo-preview" data-preview alt="Foto del recuento"></a>'
-      + '<button type="button" data-analyze>Realizar doble recuento</button><div data-vision role="status" aria-live="polite"></div>'
+      + '<label>Método de recuento <select name="countMode"><option value="ia">Estimación IA (doble análisis)</option><option value="marcas">Numerar bultos sobre la foto</option><option value="serie">Escanear etiquetas únicas en directo</option></select></label>'
+      + '<div data-individual></div><div data-ai><button type="button" data-analyze>Realizar doble recuento</button><div data-vision role="status" aria-live="polite"></div></div>'
       + '<label>Etiqueta o código <input name="labels" maxlength="300"></label>'
       + '<label>Esperado (confirmable) <input name="expected" inputmode="decimal"></label>'
       + '<label>Recuento físico verificado <input name="counted" inputmode="decimal" required></label>'
@@ -242,6 +244,15 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
         && (kind==="cajas" ? (data.quantityUnit||"cajas")==="cajas" : ["cajas","sacos","bultos"].includes(data.quantityUnit||"cajas"))
         && !["Cancelado","Anulado"].includes(data.status)).reduce((n,{data}) => n+(Number(data.boxes)||0),0);
     }
+    const individual=installIndividualCount({form,dialog,changeTotal:n=>{values.counted.value=String(n);compare();},resetConfirmation:()=>{values.confirmed.checked=false;}});
+    const switchMode=individual.mode.onchange;
+    individual.mode.onchange=()=>{
+      if(analyzing){revision++;}
+      values.counted.value="";values.labels.value="";values.confirmed.checked=false;feedback.textContent="";
+      const ai=individual.mode.value==="ia";
+      values.counted.readOnly=!ai;form.querySelector("[data-ai]").hidden=!ai;
+      switchMode();compare();
+    };
     function compare() {
       const a=validNumber(values.expected.value), b=validNumber(values.counted.value);
       form.querySelector("[data-difference]").textContent=Number.isFinite(a)&&Number.isFinite(b)
@@ -254,14 +265,14 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     }
     form.oninput=(event)=>{if(event.target!==values.confirmed)values.confirmed.checked=false;compare();};
     values.photo.onchange=()=>{
-      invalidate();
+      invalidate();individual.reset();individual.photo(values.photo.files[0]);
       if(photoUrl)URL.revokeObjectURL(photoUrl);
       const photo=values.photo.files[0];photoUrl=photo?URL.createObjectURL(photo):null;
       photoLink.hidden=!photoUrl;
       if(photoUrl){preview.src=photoUrl;photoLink.href=photoUrl;}else{preview.removeAttribute("src");photoLink.removeAttribute("href");}
     };
-    values.kind.onchange=()=>{invalidate();values.expected.value="";compare();};
-    for(const field of [values.company,values.date])field.onchange=()=>{invalidate(false);values.expected.value="";compare();};
+    values.kind.onchange=()=>{invalidate();individual.reset();values.expected.value="";compare();};
+    for(const field of [values.company,values.date])field.onchange=()=>{invalidate(false);individual.reset();values.expected.value="";compare();};
     dialog.addEventListener("close",()=>{revision++;if(photoUrl)URL.revokeObjectURL(photoUrl);},{once:true});
     function imageData(bitmap){
       const canvas=document.createElement("canvas");
@@ -318,15 +329,21 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     form.onsubmit=async(event)=>{
       event.preventDefault();
       if(context!==scope()||analyzing)return;
+      individual.stop();
       const photo=values.photo.files[0],kind=values.kind.value,measured=amount(validNumber(values.counted.value),kind),expected=validNumber(values.expected.value);
       const message=form.querySelector("[data-save]");
+      const mode=individual.mode.value;
+      if(mode!=="ia"&&(!individual.valid||measured!==individual.count))return message.textContent="Completa el recuento individual antes de guardar.";
+      if(mode==="serie"&&kind==="pales")return message.textContent="El escaneo individual cuenta unidades completas. Para medio palet utiliza el recuento físico.";
+      if(mode!=="ia"&&kind==="pales"&&measured!==individual.count)return message.textContent="Para fracciones de palet utiliza el recuento físico.";
       if(!photo||photo.size>16_000_000||measured===null||!values.confirmed.checked)return message.textContent="Comprueba físicamente la mercancía, indica una cantidad válida y confirma la casilla.";
-      const current=revision,company=values.company.value,day=values.date.value,labels=[...new Set(values.labels.value.split(",").map(x=>x.trim()).filter(Boolean))];
+      const current=revision,company=values.company.value,day=values.date.value,labels=mode==="serie"?individual.labels:[...new Set(values.labels.value.split(",").map(x=>x.trim()).filter(Boolean))];
       event.submitter.disabled=true;
       try{
         const {api,workspace}=state();
-        const photoHash=analyzedFile===photo&&hash?hash:await digest(photo);
-        if(current!==revision||!dialog.open||context!==scope()||photo!==values.photo.files[0]||company!==values.company.value||day!==values.date.value||kind!==values.kind.value||measured!==amount(validNumber(values.counted.value),kind)||!values.confirmed.checked)throw Error("El recuento cambió; vuelve a verificarlo.");
+        const originalHash=analyzedFile===photo&&hash?hash:await digest(photo);
+        const photoHash=originalHash;
+        if(current!==revision||!dialog.open||context!==scope()||photo!==values.photo.files[0]||company!==values.company.value||day!==values.date.value||kind!==values.kind.value||measured!==amount(validNumber(values.counted.value),kind)||!values.confirmed.checked||mode!==individual.mode.value||(mode!=="ia"&&(!individual.valid||measured!==individual.count))||(mode==="serie"&&JSON.stringify(labels)!==JSON.stringify(individual.labels)))throw Error("El recuento cambió; vuelve a verificarlo.");
         const {error}=await api.from("sg10_camera_counts").insert({workspace_id:workspace,client_id:company,day,kind,measured,expected:Number.isFinite(expected)?expected:null,image_hash:photoHash,barcode_labels:labels});
         if(error?.code==="23505")throw Error("Esta misma fotografía ya tiene un recuento confirmado para este cliente y fecha.");
         if(error)throw error;
