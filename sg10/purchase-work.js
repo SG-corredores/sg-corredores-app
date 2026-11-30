@@ -69,8 +69,9 @@
   const person = uid => buyers.get(buyerKey(uid))?.name || members.get(uid)?.name || "Sin asignar";
   const trustedBuyerName = uid => buyerName(buyers.get(buyerKey(uid))?.name || members.get(uid)?.trustedName || "");
   const sameSharedGroup = (a,b) => sharedNames.has(trustedBuyerName(a)) && sharedNames.has(trustedBuyerName(b));
-  const ownVisible = uid => !!uid && (buyerKey(uid)===ownBuyer() || sameSharedGroup(user?.id,uid) || (trustedBuyerName(user?.id)==="kevin" && trustedBuyerName(uid)==="santi") || (trustedBuyerName(user?.id)!=="" && trustedBuyerName(user?.id)===trustedBuyerName(uid)));
-  const canChooseBuyer = uid => role==="owner" || ownVisible(uid);
+  const ownVisible = uid => !!uid && (buyerKey(uid)===ownBuyer() || sameSharedGroup(user?.id,uid) || (trustedBuyerName(user?.id)!=="" && trustedBuyerName(user?.id)===trustedBuyerName(uid)));
+  const kevinDelegation = uid => trustedBuyerName(user?.id)==="kevin" && trustedBuyerName(uid)==="santi";
+  const canChooseBuyer = uid => role==="owner" || ownVisible(uid) || kevinDelegation(uid);
   const ownAssignmentTarget = () => { const key=ownBuyer(); const n=trustedBuyerName(user?.id); return [...buyers.values()].find(b=>n && buyerName(b.name)===n)?.id || key; };
   function workVisible(orderId) {
     if (!loaded) return false;
@@ -95,7 +96,7 @@
     return uid ? '<span class="sg-work-person" style="--employee-colour:' + colour(uid) + '">' + esc(person(uid)) + "</span>" :
       '<span class="sg-work-unassigned">Sin asignar</span>';
   }
-  const canEdit = id => role === "owner" || !currentAssignee(id) || currentAssignee(id) === user?.id || (buyers.has(currentAssignee(id)) && ownVisible(currentAssignee(id)));
+  const canEdit = id => role === "owner" || !currentAssignee(id) || currentAssignee(id) === user?.id || (buyers.has(currentAssignee(id)) && (ownVisible(currentAssignee(id)) || kevinDelegation(currentAssignee(id))));
   const byName = (a, b) => a.name.localeCompare(b.name, "es") || a.id.localeCompare(b.id);
   const membersSorted = () => [...members.values()].sort(byName);
   const buyersSorted = () => [...buyers.values()].sort(byName);
