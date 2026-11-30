@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.59",
+  "version": "10.0.0-rc.60",
   "news": [
+    "Recuento individual: numeración manual de bultos en la foto y lectura en directo de etiquetas únicas con bloqueo de duplicados y verificación física.",
     "Recuento de mercancía por cámara: fotos de mayor resolución, dos análisis independientes, aviso de discrepancias y confirmación física obligatoria.",
     "Barra inferior y cabecera inmóviles; solo se desplaza el contenido. Actualizaciones APK únicamente desde Ajustes.",
     "Diseño adaptable a tablets: menús, cuadrículas, pedidos, compras, recepción y Zona Clientes se ajustan al ancho disponible y al girar la pantalla.",
