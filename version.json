@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.51",
+  "version": "10.0.0-rc.52",
   "news": [
+    "Clemenules, Chupis y Nadorcott se clasifican como Mandarinas automáticamente.",
     "Importar pedidos: el precio opcional queda visualmente vacío si no hay precio indicado.",
     "Galería: selector visual de Android con hasta cuatro fotos y acceso secundario a otros archivos.",
     "Botón Pegar WhatsApp desde Android, pegado manual y recarga de la página al abrir la APK.",
