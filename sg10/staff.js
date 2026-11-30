@@ -698,8 +698,9 @@ render = function (...args) {
 };
 const originalGo = go;
 const originalSection = sgGo;
-sgGo = function (target) { newPurchase = false; return originalSection(target); };
+sgGo = function (target) { if(target!==page) $("content").scrollTop=0; newPurchase = false; return originalSection(target); };
 go = function (target) {
+  if(target!==page) $("content").scrollTop=0;
   newPurchase = false;
   purchaseReturn = null;
   if(target==="consultarprecio" && window.sgIsSanti?.()){page=target;editing=null;updateNav();return;}
