@@ -288,3 +288,14 @@ footer { text-align: center; margin: 1.3rem 0; color: var(--muted); font-size: .
   #portal-agu-wave i:nth-child(3) { animation-delay: .24s; }
 }
 @keyframes portal-agu-wave { to { height: 23px; } }
+
+/* Tablet layout: responsive to available viewport, not device identification. */
+@media screen and (min-width:600px){
+ .portal-header,body>main{width:min(1480px,100%)}
+ .portal-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+ .portal-tile{min-height:145px}
+ .portal-tile strong{font-size:clamp(1.05rem,2vw,1.3rem)}
+ #gallery-track article{width:clamp(180px,23vw,250px)}
+ #portal :is(.sg10-tools,.actions):not([hidden]){grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+}
+@media screen and (min-width:960px){.line-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.portal-entry:has(#login:not([hidden])),.portal-entry:has(#client-invitation:not([hidden])){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
