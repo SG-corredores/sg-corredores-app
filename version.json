@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.37",
+  "version": "10.0.0-rc.38",
   "news": [
+    "Nuevo pedido usa el cliente de la cabecera sin repetir selector; cantidad, unidad, producto y puesto visibles.",
     "Formulario: cantidad, unidad, producto y puesto visible; cliente en Más opciones.",
     "Selector de cliente a ancho completo después del producto; puesto en Más opciones.",
     "Añadir pedido: cantidad y unidad, producto completo, cliente visible y opciones secundarias cerradas.",

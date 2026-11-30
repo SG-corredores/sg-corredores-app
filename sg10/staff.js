@@ -1,4 +1,4 @@
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.37";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.38";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.26";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -936,7 +936,7 @@ function compactDailyEditor() {
   const customerLabel = customer.closest("label");
   const supplier = $("dailyEditSupplier");
   const supplierLabel = supplier?.closest("label");
-  if (customerLabel) { customerLabel.classList.add("sg-order-client"); details.querySelector(".grid")?.prepend(customerLabel); }
+  if (customerLabel) { customerLabel.classList.add("sg-order-client"); details.querySelector(".grid")?.prepend(customerLabel); if(customer.value){customerLabel.hidden=true;customerLabel.style.setProperty("display","none","important");} }
   if (supplierLabel) { supplierLabel.classList.add("sg-order-supplier"); supplierLabel.style.setProperty("grid-column","1/-1","important"); supplierLabel.style.setProperty("width","100%","important"); supplier.style.setProperty("width","100%","important"); supplier.placeholder="Puesto (opcional)"; supplier.enterKeyHint="done"; grid.insertBefore(supplierLabel,details); }
   details.classList.add("sg-order-extras");
   details.querySelector("summary").textContent = "Más opciones";
