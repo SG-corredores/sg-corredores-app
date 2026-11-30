@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.38",
+  "version": "10.0.0-rc.39",
   "news": [
+    "Al añadir un pedido, la página se desplaza directamente al formulario y abre el teclado en Cantidad.",
     "Nuevo pedido usa el cliente de la cabecera sin repetir selector; cantidad, unidad, producto y puesto visibles.",
     "Formulario: cantidad, unidad, producto y puesto visible; cliente en Más opciones.",
     "Selector de cliente a ancho completo después del producto; puesto en Más opciones.",
