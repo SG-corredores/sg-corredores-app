@@ -584,16 +584,19 @@
 
   // Keep selection when periodic synchronization redraws the same client's sheet.
   let holdSelection=null;
+  let heldOrderClick=null;
+  document.addEventListener("pointerdown",()=>{heldOrderClick=null;},true);
+  document.addEventListener("click",e=>{if(heldOrderClick&&Date.now()<heldOrderClick.until&&e.target.closest("[data-order-id]")?.dataset.orderId===heldOrderClick.id){heldOrderClick=null;e.preventDefault();e.stopImmediatePropagation();}},true);
   function enableLongSelection(sheet,table) {
     const context=scope()+"|"+page+"|"+sgClientDate()+"|"+($("dailyClient")?.value||"");
     if(!holdSelection||holdSelection.context!==context)holdSelection={context,chosen:new Set(),active:false};
     const selection=holdSelection,chosen=selection.chosen;
     if(table.dataset.sgLongSelection){table.sgRefreshSelection?.();return;}
     table.dataset.sgLongSelection="1";
-    let timer,start,suppressUntil=0,suppressId="";
+    let timer,start;
     const bar=document.createElement("div");
     bar.className="sg-work-actions sg-long-selection";
-    bar.style.cssText="position:sticky;top:0;z-index:20;padding:9px;background:var(--card,#fff);color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:8px;align-items:center";
+    bar.style.cssText="position:fixed;left:8px;right:8px;bottom:80px;z-index:90;padding:8px;background:#fffdf7;color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:5px;align-items:center;box-shadow:0 4px 18px #092c2040;max-height:42dvh;overflow:auto";
     bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-cancel>Cancelar</button>';
     table.before(bar);
     const target=bar.querySelector("[data-target]"),assignButton=bar.querySelector("[data-assign]");
@@ -604,6 +607,9 @@
       if(loaded)for(const id of chosen)if(!visible.has(id))chosen.delete(id);
       const old=target.value;target.innerHTML='<option value="">Elegir comprador…</option>'+memberOptions("",assignmentBuyers());if([...target.options].some(o=>o.value===old))target.value=old;
       bar.style.display=selection.active?"flex":"none";
+      const nav=$("nav");if(nav){bar.style.bottom=Math.max(8,window.innerHeight-nav.getBoundingClientRect().top+8)+"px";}
+      for(const ctrl of bar.querySelectorAll("button,select")){ctrl.style.cssText="margin:0;min-height:36px;font-size:14px;padding:5px 8px;flex:0 1 auto;max-width:100%";}
+      bar.querySelector("[data-total]").style.flexBasis="100%";
       table.dataset.sgSelecting=selection.active?"1":"0";
       bar.querySelector("[data-total]").textContent=chosen.size+" seleccionados";
       assignButton.disabled=!chosen.size||!target.value||assignmentBusy;
@@ -634,12 +640,12 @@
     table.addEventListener("pointerdown",e=>{
       if(e.button!==0||!productOrRow(e)||selection.active)return;
       const tr=e.target.closest("[data-order-id]");if(!tr)return;
-      if(!loaded)return;
+      if(!loaded){toast("Sincronizando compradores. Vuelve a intentarlo.");return;}
       if(!eligible(tr))return;
-      suppressUntil=0;start=[e.clientX,e.clientY];clearTimeout(timer);
+      start=[e.clientX,e.clientY];clearTimeout(timer);
       timer=setTimeout(()=>{
         if(!table.isConnected||holdSelection!==selection||!start||!eligible(tr))return;
-        selection.active=true;suppressId=tr.dataset.orderId;suppressUntil=Date.now()+1500;toggle(tr);
+        selection.active=true;heldOrderClick={id:tr.dataset.orderId,until:Date.now()+10000};toggle(tr);
         try{navigator.vibrate?.(35);}catch{}
       },500);
     });
@@ -650,47 +656,9 @@
       if(!selection.active)return;
       const tr=e.target.closest("[data-order-id]");if(!tr)return;
       e.preventDefault();e.stopImmediatePropagation();
-      if(Date.now()<suppressUntil&&tr.dataset.orderId===suppressId){suppressUntil=0;return;}
       if(eligible(tr))toggle(tr);else toast("Este pedido no está disponible para asignar.");
     },true);
     table.sgRefreshSelection=paint;paint();
-  }
-  let todayHoldId="",todayHoldUntil=0;
-  function enableTodayHold(sheet,table){
-    for(const tr of table.querySelectorAll("[data-order-id]")){
-      const id=tr.dataset.orderId,assigned=currentAssignee(id),mine=!!assigned&&ownVisible(assigned);
-      tr.classList.toggle("sg-today-claimed",mine);
-      const product=tr.querySelector('[data-field="product"]');
-      if(product){product.style.userSelect="none";product.style.webkitTouchCallout="none";product.title=mine?"Reservado a tu grupo":"Mantén pulsado para reservar";}
-    }
-    if(table.dataset.sgTodayHold)return;
-    table.dataset.sgTodayHold="1";
-    const hint=document.createElement("small");
-    hint.className="sg-today-claim-hint";
-    hint.textContent="Mantén pulsado un producto para marcarlo. Verde: reservado a tu grupo.";
-    table.before(hint);
-    let timer,start;
-    const clear=()=>{clearTimeout(timer);start=null;};
-    const product=e=>e.target.closest('[data-field="product"]');
-    table.addEventListener("pointerdown",e=>{
-      if(e.button!==0||!product(e)||!loaded||assignmentBusy)return;
-      const id=e.target.closest("[data-order-id]")?.dataset.orderId;
-      if(!id||!canSeePendingOrder(id))return;
-      clear();start=[e.clientX,e.clientY];
-      timer=setTimeout(async()=>{
-        if(!table.isConnected||!start||page!=="quienpidehoy"||assignmentBusy||!canSeePendingOrder(id))return;
-        todayHoldId=id;todayHoldUntil=Date.now()+2000;
-        const assigned=assignments.get(id)?.assignee,mine=ownAssignmentTarget();
-        if(!mine)return toast("No tienes comprador asociado.");
-        if(assigned&&buyerKey(assigned)!==buyerKey(mine))return toast("Ya está reservado a tu grupo.");
-        try{navigator.vibrate?.(35);}catch{}
-        try{const count=await assign([id],assigned?null:mine);if(count!==null)toast(assigned?"Artículo liberado.":"Artículo reservado a tu grupo.");}catch(e){toast(err(e));}
-      },500);
-    });
-    table.addEventListener("pointermove",e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>12)clear();});
-    for(const event of ["pointerup","pointercancel","pointerleave"])table.addEventListener(event,clear);
-    table.addEventListener("contextmenu",e=>{if(product(e))e.preventDefault();});
-    table.addEventListener("click",e=>{if(product(e)&&Date.now()<todayHoldUntil&&e.target.closest("[data-order-id]")?.dataset.orderId===todayHoldId){e.preventDefault();e.stopImmediatePropagation();todayHoldUntil=0;}},true);
   }
   function decorateOrders() {
     const sheet = $("dailySheet");
@@ -705,7 +673,8 @@
       if (!inAssignmentQueue()) table.before(buyerFilter());
       decorateSummaryAssignments(sheet, table, heading);
     }
-    if(page==='quienpidehoy')enableTodayHold(sheet,table);else enableLongSelection(sheet,table);
+    if(page==="quienpidehoy"){for(const tr of table.querySelectorAll("[data-order-id]")){const assigned=currentAssignee(tr.dataset.orderId);tr.classList.toggle("sg-today-claimed",!!assigned&&ownVisible(assigned));}if(!sheet.querySelector(".sg-today-claim-hint")){const hint=document.createElement("small");hint.className="sg-today-claim-hint";hint.textContent="Mantén pulsado un producto para seleccionarlo. Marca varios y pulsa Asignarme. Verde: reservado a tu grupo.";table.before(hint);}}
+    enableLongSelection(sheet,table);
     if (!sheet.querySelector("[data-print-orders]")) {
       const section = document.createElement("div");
       section.className = "actions";
