@@ -453,6 +453,25 @@
     dialog.showModal();
   }
 
+  async function reissueEmployeePin() {
+    if(role!=="owner"||!scope()||user.is_anonymous)return;
+    const account=scope(), space=workspace, connection=api;
+    const dialog=document.createElement("dialog");dialog.className="sg-work-team";
+    dialog.innerHTML='<h2>Nuevo PIN · cambiar de dispositivo</h2><form><label>Empleado existente<select name="employee" required><option value="">Cargando empleados…</option></select></label><p>El nuevo PIN sustituye al anterior. Conserva la misma cuenta, permisos y compras. No cierra las sesiones ya abiertas.</p><div class="actions"><button type="submit" class="primary" disabled>Generar nuevo PIN</button><button type="button" data-close>Cerrar</button></div><p role="status" aria-live="polite"></p><div data-share hidden><label>Nuevo PIN<input name="pin" readonly></label><button type="button" data-copy>Copiar PIN</button><button type="button" data-link>Copiar enlace APK</button><button type="button" data-whatsapp>Compartir por WhatsApp</button><p class="muted">Si la tablet no tiene WhatsApp, abre el enlace en Chrome y escribe el PIN.</p></div></form>';
+    const form=dialog.querySelector("form"),status=form.querySelector("[role=status]"),select=form.elements.employee,submit=form.querySelector('[type=submit]');
+    const apk="https://github.com/SG-corredores/sg-corredores-app/releases/latest/download/SG-Corredores.apk";
+    const copy=async value=>{try{await navigator.clipboard.writeText(value);status.textContent="Copiado.";}catch{status.textContent="Mantén pulsado el texto para copiarlo.";if(value===form.elements.pin.value)form.elements.pin.select();else {const field=document.createElement("input");field.readOnly=true;field.value=value;form.querySelector("[data-share]").append(field);field.select();}}};
+    form.querySelector("[data-close]").onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    form.querySelector("[data-copy]").onclick=()=>copy(form.elements.pin.value);
+    form.querySelector("[data-link]").onclick=()=>copy(apk);
+    form.querySelector("[data-whatsapp]").onclick=()=>window.open("https://wa.me/?text="+encodeURIComponent("SG Corredores\nDescarga la APK: "+apk+"\nNuevo PIN personal: "+form.elements.pin.value+"\nNo compartas este PIN."),"_blank","noopener");
+    const request=async body=>{const r=await connection.functions.invoke("sg10-employee-pin",{body:{workspace:space,...body}});if(r.error){const detail=await r.error.context?.json?.().catch(()=>null);throw Error(detail?.error||r.error.message);}if(!r.data?.ok)throw Error("No se pudo completar la operación.");return r.data;};
+    form.onsubmit=async e=>{e.preventDefault();if(account!==scope()||!select.value||submit.disabled)return;submit.disabled=true;select.disabled=true;try{const data=await request({action:"reissue",employee_id:select.value});if(!/^\d{10}$/.test(data.pin))throw Error("No se ha recibido un PIN válido.");if(account!==scope()||!dialog.open)return;form.elements.pin.value=data.pin;form.querySelector("[data-share]").hidden=false;status.textContent="Nuevo PIN generado. El anterior ya no permite iniciar sesión.";}catch(error){status.textContent=err(error);submit.disabled=false;select.disabled=false;}};
+    document.body.append(dialog);dialog.showModal();
+    try{const data=await request({action:"list_existing"});if(account!==scope()||!dialog.open)return;select.innerHTML='<option value="">Seleccionar empleado</option>'+data.employees.map(m=>'<option value="'+esc(m.employee_id)+'">'+esc(m.display_name)+'</option>').join("");submit.disabled=!data.employees.length;if(!data.employees.length)status.textContent="No hay empleados con PIN individual.";}catch(error){status.textContent=err(error);}
+  }
+
   function buyerFilter() {
     const panel = document.createElement("fieldset");
     panel.className = "sg-work-buyer-filter";
@@ -1173,6 +1192,7 @@
     return window.sg10PrintPrepared(target,"SG Corredores · Hoja de carga");
   };
   window.sg10CreateEmployeePin = createEmployeePin;
+  window.sg10ReissueEmployeePin = reissueEmployeePin;
   window.sg10PendingQuantity = remaining;
   window.sg10DecorateOrderAssignments = decorateOrders;
   window.sg10ManageBuyers = manageBuyers;
