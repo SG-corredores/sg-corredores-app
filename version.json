@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.63",
+  "version": "10.0.0-rc.64",
   "news": [
+    "Importación de hasta 300 artículos de una vez; fotos de mayor resolución, tiempo de respuesta coordinado y contador de progreso. Los pedidos largos se guardan en una única operación.",
     "Selector de pedidos: todos los clientes disponibles, incluso sin pedidos previos; cambio de cliente estable y protección de pedidos sin guardar.",
     "Aguacatín consulta cargas confirmadas de la última jornada y de días naturales como el martes pasado, ayer o anteayer, mostrando fecha, clientes y totales por unidad.",
     "Cambio de dispositivo: QR privado y código de un solo uso, caducidad de dos minutos, misma cuenta y opción de cerrar las demás sesiones.",
