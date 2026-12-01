@@ -1,8 +1,8 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.68";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.68";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.68";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.69";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.68";
+import { installOperations } from "./operations.js?v=10.0.0-rc.69";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -599,23 +599,16 @@ function loadSheet() {
     if (remaining > 0) add(x,remaining,x.quantityUnit);
   }
   if (!companies.size) return toast("No hay mercancía en esa selección.");
-  const windowPrint = window.open("","_blank");
-  if (!windowPrint) return toast("Permite ventanas emergentes para imprimir.");
+  if ($('sgReception')?.hasAttribute('data-loads') && typeof nativeLoadPrint==='function') return nativeLoadPrint();
   const sections = [...companies].sort(([a],[b])=>name(a).localeCompare(name(b),"es")).map(([id, groups]) => '<section><h2>' + html(name(id)) + '</h2><div class="columns">'
     + [...groups].sort(([a],[b]) => sgCompareMerchandise({}, {}, a,b)).map(([unit,rows]) => '<div class="group"><h3>' + html(({pales:"PALETS",cajas:"cajas",sacos:"sacos",kg:"kg"})[unit]||unit)
     + '</h3><table><thead><tr><th>Cantidad</th><th>Producto</th><th>Puesto</th><th aria-label="Verificado"></th></tr></thead><tbody>'
     + rows.sort((a,b)=>sgCompareMerchandise(a.data,b.data,unit,unit)).map(({cells}) => '<tr>' + cells.map(cell => '<td>' + html(cell) + '</td>').join("") + '<td><span class="box"></span></td></tr>').join("")
     + '</tbody></table></div>').join("") + '</div></section>').join("");
-  windowPrint.document.write('<!doctype html><html lang="es"><meta charset="utf-8"><title>SG · Hoja de carga</title><style>'
-    + '@page{size:A4 landscape;margin:10mm}body{font:10pt Arial;margin:0}header{background:#123b27;color:white;padding:9px;print-color-adjust:exact}'
-    + 'h2,h3{break-after:avoid;margin:.5em 0}.columns{columns:2;column-gap:8mm}.group{break-inside:avoid-column;margin-bottom:12px}'
-    + 'table{width:100%;border-collapse:collapse}th,td{border:1px solid #aaa;padding:4px;text-align:left}tr{break-inside:avoid}'
-    + '.box{display:block;width:12px;height:12px;border:1px solid #222}</style><header><b>SG Corredores · Hoja de carga</b> · '
-    + html(day) + '</header>' + sections + '</html>');
-  windowPrint.document.close();
-  windowPrint.focus();
-  setTimeout(() => windowPrint.print(),300);
+  const target=$("sg-work-print")||document.body.appendChild(Object.assign(document.createElement("main"),{id:"sg-work-print"}));
+  target.innerHTML=sections;return window.sg10PrintPrepared(target,"SG Corredores · Hoja de carga");
 }
+const nativeLoadPrint=window.sg10PrintLoad;
 window.sg10PrintLoad = loadSheet;
 
 const originalExtra = window.sgExtra;
