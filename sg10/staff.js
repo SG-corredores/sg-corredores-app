@@ -1,8 +1,8 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.104";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.105";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.104";
+import { installOperations } from "./operations.js?v=10.0.0-rc.105";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -256,33 +256,47 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
   const el=sel=>content.querySelector(sel),output=el("[data-output]"),status=el("[data-status]");
   el("[data-day]").value=today();el("[data-day]").min="2000-01-01";el("[data-day]").max=today();
   if(!radarOnly)for(const row of records.clients){const opt=document.createElement("option");opt.value=row.id;opt.textContent=name(row.id);el("[data-client]").append(opt);}
-  let tab=(radarOnly?sgRadarItems:sgMarketHomeItems).some(x=>x[0]===initialTab)?initialTab:"prices",data=null,cacheKey="",orderSource,purchaseSource,marketBrief=null,marketBriefDay="",marketBriefLoading=false,marketBriefError="";
+  let tab=(radarOnly?sgRadarItems:sgMarketHomeItems).some(x=>x[0]===initialTab)?initialTab:"prices",data=null,cacheKey="",orderSource,purchaseSource,marketBrief=null,marketHistory=[],marketBriefDay="",marketBriefLoading=false,marketBriefError="",marketRequest=0;
   const e=html,number=v=>qty(Math.round(v*1000)/1000),money=v=>fmt(v),unit=u=>u==="pales"?"palets":u,pu=u=>u==="pale"?"palet":u;
   const active=()=>sgCanUseMarket()&&workspace+":"+user?.id===scope;
   const externalTab=()=>["compare","report","national","origin","international","market","season"].includes(tab);
   const match=product=>data.n(el("[data-query]").value).split(" ").every(word=>data.n(product).includes(word));
   async function loadMarketBrief(day,force=false){
     if(!active()||!dialog.open||(!force&&marketBriefDay===day))return;
-    marketBriefLoading=true;marketBriefDay=day;marketBrief=null;marketBriefError="";
+    marketBriefLoading=true;marketBriefDay=day;marketBrief=null;marketHistory=[];marketBriefError="";const request=++marketRequest;
     try{
-      const {data:brief,error}=await api.from("sg10_market_briefs").select("report_date,headline,report,updated_at").eq("workspace_id",workspace).eq("report_date",day).maybeSingle();
+      const start=new Date(day+"T12:00:00Z");start.setUTCDate(start.getUTCDate()-60);const {data:briefs,error}=await api.from("sg10_market_briefs").select("report_date,headline,report,updated_at").eq("workspace_id",workspace).gte("report_date",start.toISOString().slice(0,10)).lte("report_date",day).order("report_date",{ascending:false}).limit(61);
       if(error)throw error;
-      if(active()&&dialog.open&&marketBriefDay===day)marketBrief=brief;
-    }catch(error){if(marketBriefDay===day)marketBriefError="No se pudo consultar el informe externo.";}
-    finally{if(marketBriefDay===day){marketBriefLoading=false;if(active()&&dialog.open&&externalTab())paint();}}
+      if(active()&&dialog.open&&request===marketRequest){marketHistory=briefs||[];marketBrief=marketHistory.find(b=>b.report_date===day)||null;}
+    }catch(error){if(request===marketRequest)marketBriefError="No se pudo consultar el informe externo.";}
+    finally{if(request===marketRequest){marketBriefLoading=false;if(active()&&dialog.open&&externalTab())paint();}}
   }
   function renderMarketBrief(day){
     if(marketBriefLoading)return '<div class="card"><p>Consultando informe diario…</p></div>';
-    if(!marketBrief)return '<div class="card"><b>Cotizaciones del '+e(day)+'</b><p>'+e(marketBriefError||"No hay cotizaciones importadas para esta fecha.")+'</p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercamadrid.es/buscador-estadisticas/">Mercamadrid · histórico</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercabarna.es/serveis/estadistiques-productes.php/">Mercabarna · histórico</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://cultivot.com/precios-hortalizas-almeria/">Almería · histórico en origen</a></p></div>';
-    const brief=marketBrief,report=brief.report||{};
+    const brief=marketBrief||{report_date:day,headline:"Sin informe para la fecha elegida",report:{}},report=brief.report||{};
+    const sourceLinks='<details><summary>Consultar fuentes de mercados</summary><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercasa.es/red-de-mercas/">España · toda la red Mercasa</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercamadrid.es/buscador-estadisticas/">Mercamadrid</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.mercabarna.es/serveis/estadistiques-productes.php/">Mercabarna</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://rnm.franceagrimer.fr/rnm/">Francia · RNM / Rungis</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.boerenbond.be/markten/fruit/peren/peren-conference">Bélgica · pera Conferencia VBT</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.bmel-statistik.de/preise/obst-und-gemuese">Alemania · BLE</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.bmti.it/app-prezzi-ortofrutta-ingrosso/">Italia · BMTI</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://regsima.gpp.pt/regsima/consulta/mercados/consultamercados">Portugal · SIMA</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://agridata.ec.europa.eu/extensions/Dataportal/fruit-and-vegetables.html">Unión Europea · histórico de precios</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.gov.uk/government/statistical-data-sets/wholesale-fruit-and-vegetable-prices-weekly-average">Reino Unido · DEFRA</a></p></details>';
     const sources=Array.isArray(report.sources)?report.sources:[];
-    const safeSource=url=>{try{const u=new URL(url);return u.protocol==="https:"&&["mercamadrid.es","mercasa.es","mapa.gob.es","aemet.es","mercasevilla.com","mercalicante.com","mercabarna.es","mercabilbao.eus","mercavalencia.es","juntadeandalucia.es","hortoinfo.es","pizarraalmeria.es","cultivot.com","valenciafruits.com","agroponiente.com","agroejido.com","casi.es","launion.es","vegacaniada.com","agrupa2.com","europa.eu","vlaanderen.be","vbt.eu","belorta.be","boerenbond.be","franceagrimer.fr","rnm.franceagrimer.fr","rungisinternational.com","indexbox.io"].some(domain=>u.hostname===domain||u.hostname.endsWith("."+domain))?u.href:"";}catch{return "";}};
+    const safeSource=url=>{try{const u=new URL(url);return u.protocol==="https:"&&["mercamadrid.es","mercasa.es","mapa.gob.es","aemet.es","mercasevilla.com","mercalicante.com","mercabarna.es","mercabilbao.eus","mercavalencia.es","juntadeandalucia.es","hortoinfo.es","pizarraalmeria.es","cultivot.com","valenciafruits.com","agroponiente.com","agroejido.com","casi.es","launion.es","vegacaniada.com","agrupa2.com","europa.eu","vlaanderen.be","vbt.eu","belorta.be","boerenbond.be","franceagrimer.fr","rnm.franceagrimer.fr","rungisinternational.com","indexbox.io","data.gouv.fr","bmel-statistik.de","govdata.de","data.gov.de","bmti.it","prezzietariffe.it","gpp.pt","agricultura.gov.pt","gov.uk","datos.madrid.es"].some(domain=>u.hostname===domain||u.hostname.endsWith("."+domain))?u.href:"";}catch{return "";}};
     const signals=Array.isArray(report.signals)?report.signals:[];
-    const quotes=(Array.isArray(report.quotes)?report.quotes:[]).filter(q=>q&&typeof q.product==="string"&&typeof q.market==="string"&&typeof q.price==="number"&&Number.isFinite(q.price)&&q.price>=0&&typeof q.unit==="string"&&typeof q.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&q.date===day&&sgMarketQuoteCategory(q,tab)&&sgMarketProductMatch([q.product,q.market,q.country,q.origin].filter(Boolean).join(" "),el("[data-query]").value));
+    const filterQuote=q=>q&&typeof q.product==="string"&&typeof q.market==="string"&&typeof q.price==="number"&&Number.isFinite(q.price)&&q.price>=0&&typeof q.unit==="string"&&typeof q.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&q.date<=day&&sgMarketQuoteCategory(q,tab)&&sgMarketProductMatch([q.product,q.market,q.country,q.origin].filter(Boolean).join(" "),el("[data-query]").value);
+    let quotes=(Array.isArray(report.quotes)?report.quotes:[]).filter(q=>filterQuote(q)&&q.date===day);
+    let historyNotice="";
+    if(!quotes.length&&["compare","national","origin","international","report"].includes(tab)){
+      const previous=new Map();
+      for(const b of marketHistory)for(const q of Array.isArray(b.report?.quotes)?b.report.quotes:[]){
+        if(!filterQuote(q)||q.date>=day)continue;
+        const key=JSON.stringify([sgMarketNorm(q.product),sgMarketNorm(q.market),sgMarketNorm(q.country),sgMarketNorm(q.stage),sgMarketNorm(q.unit),sgMarketNorm(q.kind),q.period_type||""]);
+        if(!previous.has(key)||previous.get(key).date<q.date)previous.set(key,q);
+      }
+      quotes=[...previous.values()];
+      historyNotice='<p class="muted"><b>No hay datos del día seleccionado.</b> '+(quotes.length?'Últimas referencias anteriores encontradas (hasta 60 días). No son cotizaciones del '+e(day)+'.':'Tampoco hay referencias anteriores para esta búsqueda.')+'</p>'+sourceLinks;
+    }
+    if(marketBriefError)historyNotice='<p>'+e(marketBriefError)+'</p>'+sourceLinks;
+    
     if(tab==="compare"){
       const comparable=new Map();
       for(const q of quotes){
-        const key=JSON.stringify([sgMarketNorm(q.product),sgMarketNorm(q.stage),sgMarketNorm(q.unit),sgMarketNorm(q.kind),q.period_type||"",q.period_start||q.date,q.period_end||q.date]);
+        const key=JSON.stringify([sgMarketNorm(q.product),sgMarketNorm(q.stage),sgMarketNorm(q.unit),sgMarketNorm(q.kind),sgMarketNorm(q.origin),sgMarketNorm(q.grade||q.quality),sgMarketNorm(q.caliber||q.calibre),q.period_type||"",q.period_start||q.date,q.period_end||q.date]);
         if(!comparable.has(key))comparable.set(key,[]);
         comparable.get(key).push(q);
       }
@@ -294,7 +308,7 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
           return '<div class="item"><b>'+e(q.market)+' · '+e(money(q.price))+' '+e(q.unit)+'</b>'+(unique.size>1&&difference===0?' <span style="color:#17683a;font-weight:700">Más barato</span>':difference>0?'<p>+'+e(money(difference))+' '+e(q.unit)+' respecto al menor</p>':'')+'<p>'+e(sgMarketPeriodLabel(q))+'</p>'+(link?'<a target="_blank" rel="noopener noreferrer" href="'+e(link)+'">Fuente</a>':'')+'</div>';
         }).join("")+'</div>';
       }).join("");
-      return '<h3>Comparador de mercados · '+e(day)+'</h3><p class="muted">Misma variedad, fecha, unidad, tipo de precio y eslabón. Cotizaciones publicadas, no ofertas garantizadas. No incluyen transporte ni gastos.</p>'+(cards||'<p>No hay cotizaciones para ese producto y fecha.</p>');
+      return '<h3>Comparador de mercados · '+e(day)+'</h3>'+historyNotice+'<p class="muted">Misma variedad, fecha, unidad, tipo de precio y eslabón. Cotizaciones publicadas, no ofertas garantizadas. No incluyen transporte ni gastos.</p>'+(cards||'<p>No hay cotizaciones para ese producto y fecha.</p>');
     }
     const groups=new Map();
     for(const q of quotes){const key=JSON.stringify([q.product,q.stage||"Sin clasificar",q.unit]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(q);}
@@ -305,7 +319,7 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
         return '<tr><td>'+(url?'<a target="_blank" rel="noopener noreferrer" href="'+e(url)+'">'+e(q.market)+'</a>':e(q.market))+'</td><td><b>'+e(money(q.price))+'</b>'+(typeof q.volume_kg==="number"&&Number.isFinite(q.volume_kg)&&q.volume_kg>=0?'<br><small>'+e(number(q.volume_kg))+' kg</small>':'')+'</td><td>'+e(sgMarketPeriodLabel(q))+'</td><td>'+e(q.kind||"No indicado")+'</td><td>'+(previous===null?'—':e((previous>0?"+":"")+previous.toFixed(1)+" %")+'<br><small>'+e(q.previous_date)+'</small>')+'</td></tr>';
       }).join("")+'</tbody></table></div></div>';
     }).join("");
-    const quoteSection='<h3>Cotizaciones publicadas</h3><p class="muted">Separadas por eslabón y unidad. El precio de origen no es el precio de venta mayorista. Consulta fecha, tipo de precio y fuente antes de comparar.</p>'+(quoteCards||'<p>No hay cotizaciones verificadas para este informe o filtro.</p>');
+    const quoteSection='<h3>Cotizaciones publicadas</h3>'+historyNotice+'<p class="muted">Separadas por eslabón y unidad. El precio de origen no es el precio de venta mayorista. Consulta fecha, tipo de precio y fuente antes de comparar.</p>'+(quoteCards||'<p>No hay cotizaciones verificadas para este informe o filtro.</p>');
     if(tab==="season"){
       const rows=(Array.isArray(report.seasonality)?report.seasonality:[]).filter(x=>x&&sgMarketProductMatch([x.product,x.market].filter(Boolean).join(" "),el("[data-query]").value));
       return '<div class="card"><b>Histórico y climatología · '+e(brief.report_date)+'</b><p class="muted">Comparación de campañas anteriores. Datos insuficientes no equivalen a una previsión.</p>'+(rows.map(x=>'<div class="item"><b>'+e(x.product||"Producto")+' · '+e(x.market||"Mercado")+'</b><p>'+e(x.window||"Periodo no indicado")+' · '+e(x.stage||"")+' · '+e(x.unit||"")+'</p><p>Años: '+e(Array.isArray(x.years)?x.years.join(", "):x.years??"Sin dato")+' · Observaciones: '+e(x.observations??"Sin dato")+'</p>'+(typeof x.median_change_pct==="number"&&Number.isFinite(x.median_change_pct)?'<p>Variación mediana histórica: '+e(x.median_change_pct.toFixed(1))+' %</p>':'')+'<p>Alza: '+e(x.up_years??"—")+' · Baja: '+e(x.down_years??"—")+' · Estable: '+e(x.stable_years??"—")+'</p><p>'+e(x.weather_context||"Sin evidencia climática suficiente.")+'</p><p class="muted">'+e(Array.isArray(x.limitations)?x.limitations.join(" · "):x.limitations||"")+'</p>'+(safeSource(x.url)?'<p><a target="_blank" rel="noopener noreferrer" href="'+e(safeSource(x.url))+'">Fuente</a></p>':'')+'</div>').join("")||'<p>No hay series históricas verificadas disponibles para este filtro todavía.</p>')+'</div>';
