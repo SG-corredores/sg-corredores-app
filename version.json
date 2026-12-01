@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.105",
+  "version": "10.0.0-rc.106",
   "news": [
+    "Radar: precios diarios exactos por defecto; referencias históricas y semanales solo al activarlas, con fecha y tipo de cotización visibles. Se evita presentar precios antiguos como actuales.",
     "Radar nacional e internacional: si la fecha no tiene datos, últimas referencias anteriores identificadas con su fecha real y enlaces a fuentes oficiales. Comparación de periodos equivalentes.",
     "Radar: dónde está más barato, comparación de mercados por variedad y fecha exacta, precios ordenados y fuentes. Histórico con aviso cuando no haya datos.",
     "Radar de mercado en una sola tarjeta del inicio; menú privado de cotizaciones y tendencias, sin listados de clientes.",
