@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.97"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.98"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -609,10 +609,11 @@ const floating = document.getElementById("aguFloat");
 const avatar = document.getElementById("aguAvatar");
 const controls = document.getElementById("aguControls");
 const expanded = () => floating.classList.contains("aguExpanded");
-const key = "sg_aguacatin_position_v3";
+// RC98: restart once at the requested dock; only deliberate new drags persist.
+const key = "sg_aguacatin_position_v4";
 
 function locate(x,y) {
-  if (expanded()) return;
+  if (expanded() || !Number.isFinite(x) || !Number.isFinite(y)) return;
   const bound = (value, limit) => Math.max(8,Math.min(value,limit - 8));
   if (!floating.hasAttribute("data-sg-agu-custom")) floating.setAttribute("data-sg-agu-custom","");
   floating.style.left = bound(x,document.documentElement.clientWidth - (avatar.offsetWidth || 83)) + "px";
@@ -632,6 +633,7 @@ bindAvatarGesture(avatar,{
   drag:locate,
   save:() => {
     const {left:x,top:y} = floating.getBoundingClientRect();
+    if (!floating.hasAttribute("data-sg-agu-custom")) return;
     try { localStorage.setItem(key,JSON.stringify({x,y})); } catch {}
   },
 });
@@ -650,7 +652,7 @@ try {
   if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) locate(saved.x,saved.y);
 } catch {}
 function clampPosition() {
-  if (!expanded() && floating.style.left) locate(parseFloat(floating.style.left),parseFloat(floating.style.top));
+  if (!expanded() && floating.hasAttribute("data-sg-agu-custom")) locate(parseFloat(floating.style.left),parseFloat(floating.style.top));
 }
 window.addEventListener("resize",clampPosition);
 window.visualViewport?.addEventListener("resize",clampPosition);
@@ -1759,7 +1761,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.97"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.98"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -1786,7 +1788,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.97"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.98"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}
@@ -2004,8 +2006,9 @@ body.sg-santi #sgImport :is(label,button,input,select,textarea){font-size:18px!i
  .sg-supplier-history{position:fixed!important;z-index:11050!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px!important;padding:5px!important;margin:0!important;background:#fffdf7;border:1px solid #b99552;border-radius:9px;box-shadow:0 5px 16px #173a2950;overflow-y:auto!important;overscroll-behavior:contain;touch-action:pan-y}
  .sg-supplier-history[hidden]{display:none!important}
  .sg-supplier-history button{min-height:40px!important;font-size:14px!important;padding:7px!important;text-align:left;touch-action:pan-y}
- #aguFloat:not(.aguExpanded):not([data-sg-agu-custom]){right:.8rem!important;bottom:var(--sg-agu-dock,calc(3.8rem + env(safe-area-inset-bottom,0px)))!important;left:auto!important;top:auto!important;width:54px!important;max-width:54px!important}
- #aguFloat:not(.aguExpanded):not([data-sg-agu-custom]) #aguAvatar{width:54px!important;height:54px!important}
+ #aguFloat:not(.aguExpanded){width:56px!important;max-width:56px!important;align-items:center!important}
+ #aguFloat:not(.aguExpanded) #aguAvatar{width:56px!important;height:78px!important}
+ #aguFloat:not(.aguExpanded):not([data-sg-agu-custom]){right:.8rem!important;bottom:var(--sg-agu-dock,calc(3.2rem + env(safe-area-inset-bottom,0px)))!important;left:auto!important;top:auto!important}
  body.sg-edit-mobile #app[style*="block"]{height:var(--sg-edit-height,100dvh)!important;max-height:var(--sg-edit-height,100dvh)!important}
  body.sg-edit-mobile #app>#nav,body.sg-edit-mobile .sg10-walkie-shortcut,body.sg-edit-mobile #aguFloat:not(.aguExpanded){display:none!important}
  body.sg-edit-mobile #app>#content{scroll-padding-top:12px;scroll-padding-bottom:16px;padding-bottom:24px!important}
@@ -2019,12 +2022,14 @@ body.sg-santi #sgImport :is(label,button,input,select,textarea){font-size:18px!i
  let wasEditing=false,lastField=null,lastHeight=0,frame=0;
  function dock(){
   const walk=document.querySelector('.sg10-walkie-shortcut'),nav=document.getElementById('nav');
-  if(!walk?.getClientRects().length||!nav?.getClientRects().length)return;
-  const r=walk.getBoundingClientRect(),n=nav.getBoundingClientRect();
-  if(!r.height||!n.height)return;
-  const h=document.documentElement.clientHeight;
-  const bottom=Math.max(h-n.top+3,h-(r.top+r.height/2)-27);
-  body.style.setProperty('--sg-agu-dock',Math.max(0,bottom)+'px');
+  if(!nav?.getClientRects().length)return;
+  const n=nav.getBoundingClientRect(),r=walk?.getClientRects().length?walk.getBoundingClientRect():null;
+  if(!n.height)return;
+  const h=document.documentElement.clientHeight,avatarHeight=document.getElementById('aguAvatar')?.offsetHeight||78;
+  // Match the walkie centre; feet can reach the upper edge of the menu, never the menu labels.
+  const bottom=Math.max(0,h-n.top-10,r?.height?h-(r.top+r.height/2)-avatarHeight/2:0);
+  const value=Math.round(bottom)+'px';
+  if(body.style.getPropertyValue('--sg-agu-dock')!==value)body.style.setProperty('--sg-agu-dock',value);
  }
  function sync(reveal=false){
   const f=document.activeElement,editing=mobile()&&f?.matches?.(selector);
@@ -2048,7 +2053,9 @@ body.sg-santi #sgImport :is(label,button,input,select,textarea){font-size:18px!i
  document.addEventListener('focusout',()=>queue());
  window.visualViewport?.addEventListener('resize',()=>queue());
  window.addEventListener('resize',()=>queue());
- // Do not observe layout elements whose size this handler changes.
+ // Observe only app visibility, not dimensions changed by this handler.
+ new MutationObserver(()=>queue()).observe(app,{attributes:true,attributeFilter:['style']});
+ window.addEventListener('load',()=>queue(),{once:true});
  queue();
 })();
 </script>
