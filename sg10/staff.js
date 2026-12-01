@@ -1,6 +1,6 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.73";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.74";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.69";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -24,7 +24,7 @@ const primaryRoutes = [
   ["Inicio","inicio"], ["Pedidos","hoja"], ["Compras","compras"], ["Más","more"],
 ];
 const nav = $("nav");
-const compactNavStyle=document.createElement("style");compactNavStyle.textContent=`#app #nav{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible!important;gap:4px!important}#app #nav button{min-width:0!important;width:100%!important;max-width:100%!important;padding:12px 2px!important;font-size:clamp(11px,3.5vw,16px)!important;white-space:normal!important}body.sg-santi #app #nav{grid-template-columns:repeat(4,minmax(0,1fr))}body.sg-santi #app #nav button{font-size:clamp(11px,3.2vw,15px)!important;overflow-wrap:normal}.sg10-more-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sg10-more-menu button{min-width:0;white-space:normal;min-height:48px}`;document.head.append(compactNavStyle);
+const compactNavStyle=document.createElement("style");compactNavStyle.textContent=`#app #nav{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible!important;gap:4px!important}#app #nav button{min-width:0!important;width:100%!important;max-width:100%!important;padding:12px 2px!important;font-size:clamp(11px,3.5vw,16px)!important;white-space:normal!important}body.sg-santi #app #nav{grid-template-columns:repeat(3,minmax(0,1fr))}body.sg-santi #app #nav button{font-size:clamp(13px,4vw,18px)!important}.sg10-more-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sg10-more-menu button{min-width:0;white-space:normal;min-height:48px}`;document.head.append(compactNavStyle);
 nav.replaceChildren(...primaryRoutes.map(([label,route]) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -61,7 +61,7 @@ function updateNav() {
   document.body.classList.toggle("sg-santi", santi);
   if (nav.dataset.santi !== String(santi)) {
     nav.dataset.santi = String(santi);
-    const routes = santi ? [["Pedidos","hoja"],["Clientes","clientes"],["Compradores","micompra"],["Consultar precio","consultarprecio"]] : primaryRoutes;
+    const routes = santi ? [["Pedidos","hoja"],["Clientes","clientes"],["Consultar precio","consultarprecio"]] : primaryRoutes;
     nav.replaceChildren(...routes.map(([label,route]) => {
       const b = document.createElement("button");
       b.type="button"; b.dataset.route=route; b.textContent=label;
@@ -71,7 +71,7 @@ function updateNav() {
     }));
   }
   if(santi && page==="inicio") {
-    $("content").innerHTML='<div class="sgtiles"><button class="sgtile" onclick="go(\'hoja\')"><b>Pedidos</b></button><button class="sgtile" onclick="go(\'clientes\')"><b>Clientes</b></button><button class="sgtile" onclick="go(\'micompra\')"><b>Compradores</b></button><button class="sgtile" onclick="go(\'consultarprecio\')"><b>Consultar precio</b></button></div>';
+    $("content").innerHTML='<div class="sgtiles"><button class="sgtile" onclick="go(\'hoja\')"><b>Pedidos</b></button><button class="sgtile" onclick="go(\'clientes\')"><b>Clientes</b></button><button class="sgtile" onclick="go(\'consultarprecio\')"><b>Consultar precio</b></button></div>';
   }
   if(santi && page==="consultarprecio") {
     $("content").innerHTML='<div class="card"><h2>Consultar precio</h2><input id="sgSantiPrice" type="search" placeholder="Buscar producto" style="font-size:1.15rem"><div id="sgSantiPrices"></div></div>';
@@ -81,7 +81,7 @@ function updateNav() {
       output.innerHTML=q?records.purchases.map(d).filter(x=>x.date===today() && normalized([x.product,x.variety,x.caliber||x.calibre].filter(Boolean).join(" ")).includes(q) && (x.price!=null||x.priceCents!=null) && !/anulado|cancelado/i.test(x.status||"")).map(x=>'<div class="item"><b>'+html(x.product)+' · '+html(fmt(price(x)))+'/'+html(x.priceUnit==="pale"?"palet":x.priceUnit||"kg")+'</b><p>'+html(x.supplier||"")+'</p></div>').join("")||"Sin precios registrados hoy.":"";
     };
   }
-  const current = santi && ["clientes","consultarprecio","micompra"].includes(page) ? page : ["hoja","pedidos"].includes(page) ? "hoja"
+  const current = santi && ["clientes","consultarprecio"].includes(page) ? page : ["hoja","pedidos"].includes(page) ? "hoja"
     : ["cargas","pales","recepcion"].includes(page) ? "more"
     : ["inicio","compras"].includes(page) ? page : "more";
   for (const button of nav.querySelectorAll("button")) {
@@ -189,7 +189,7 @@ function decorateDaily() {
   addButton("Imprimir / PDF", () => { keepSelection(); window.sgPrint82(); }, options);
   addButton("Historial de cambios", () => window.sg10ShowOrderAudit(null,company.value,day.value), options);
   if (!summary) addButton("¿Quién pide hoy?", () => { sgNavDate = today(); go("resumenpedidos"); }, options);
-  options.append($("dailyRefresh")); if(summary)options.append($("dailyAll").closest("label"));else $("dailyAll").closest("label").hidden=true;
+  options.append($("dailyRefresh")); options.append($("dailyAll").closest("label"));
   const instruction = [...sheet.children].find(node => node.classList.contains("muted") && node.textContent.includes("Desliza"));
   if (instruction) instruction.hidden = true;
 
