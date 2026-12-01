@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.103",
+  "version": "10.0.0-rc.104",
   "news": [
+    "Radar: dónde está más barato, comparación de mercados por variedad y fecha exacta, precios ordenados y fuentes. Histórico con aviso cuando no haya datos.",
     "Radar de mercado en una sola tarjeta del inicio; menú privado de cotizaciones y tendencias, sin listados de clientes.",
     "Descarga permanente del instalador APK desde Ajustes y desde la pantalla de acceso, con enlace copiable para otros móviles o tablets.",
     "Nuevo PIN para empleados existentes sin cambiar su cuenta, con opción de copiar PIN y enlace APK para instalar en tablet.",
