@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.86",
+  "version": "10.0.0-rc.87",
   "news": [
+    "No se carga: observación opcional para el cliente, visible en su hoja de pedidos e impresión, editable posteriormente sin reactivar la mercancía.",
     "No se carga: selección múltiple y reversible; mercancía tachada en Pedidos y en la hoja de carga, excluida de compras pendientes y recepción.",
     "Invitaciones de empleados y clientes por WhatsApp: sin ventanas en blanco; botón de apertura directa y alternativa para copiar la invitación.",
     "Puestos: sugerencias del historial vinculadas directamente al campo de edición, desde la primera letra, con recuadros seleccionables y coincidencias sin distinguir tildes.",
