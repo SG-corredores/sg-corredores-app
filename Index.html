@@ -373,15 +373,29 @@ function sgDuplicateMatches(lines,orders,purchases,collection='orders',id=null){
   }
   return matches;
 }
-function sgConfirmDuplicateLines(lines,collection='orders',id=null){
-  const duplicates=sgDuplicateMatches(lines,records.orders,records.purchases,collection,id);
-  if(!duplicates.length)return true;
-  const summary=duplicates.slice(0,5).map(x=>{
+function sgShowDuplicateWarning(duplicates){
+  if(!duplicates.length)return;
+  let notice=document.getElementById('sgDuplicateNotice');
+  if(!notice){
+    notice=document.createElement('div');
+    notice.id='sgDuplicateNotice';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
+    notice.style.cssText='position:fixed;top:max(8px,env(safe-area-inset-top));left:12px;right:12px;max-width:560px;margin:0 auto;z-index:25000;padding:12px 14px;border:1px solid #d6aa54;border-radius:10px;background:#fff2d6;color:#60420d;font:600 14px/1.35 system-ui;box-shadow:0 3px 12px #0002;pointer-events:none;white-space:pre-line';
+    document.body.append(notice);
+  }
+  const summary=duplicates.slice(0,3).map(x=>{
     const amount=x.priceCents!=null?Number(x.priceCents)/100:Number(String(x.price).replace(',','.'));
     const quantity=x.quantityUnit==='pales'&&Number(x.sgBoughtPallets)>0?x.sgBoughtPallets:x.boxes;
     return '• '+name(x.clientId)+': '+quantity+' '+(x.quantityUnit==='pales'?'palets':x.quantityUnit||'cajas')+' de '+x.product+' · '+fmt(amount)+'/'+(x.priceUnit==='pale'?'palet':x.priceUnit||'kg')+' · '+x.supplier;
   }).join('\n');
-  return confirm('POSIBLE COMPRA DUPLICADA\n\nYa existe una línea con el mismo cliente, fecha, producto, cantidad, precio y puesto:\n'+summary+(duplicates.length>5?'\nY '+(duplicates.length-5)+' más.':'')+'\n\n¿Añadir igualmente? Pulsa Cancelar para revisar.');
+  notice.textContent='⚠ Posible compra repetida\n'+summary+(duplicates.length>3?'\nY '+(duplicates.length-3)+' más.':'')+'\nPuedes registrar partidas iguales.';
+  notice.hidden=false;
+  clearTimeout(sgShowDuplicateWarning.timer);
+  sgShowDuplicateWarning.timer=setTimeout(()=>{notice.hidden=true;},8000);
+}
+// Compatibility with earlier staff code: informational only; never rejects a save.
+function sgConfirmDuplicateLines(lines,collection='orders',id=null){
+  sgShowDuplicateWarning(sgDuplicateMatches(lines,records.orders,records.purchases,collection,id));
+  return true;
 }
 
 async function save(t,body,id,expectedStamp){
@@ -391,7 +405,7 @@ async function save(t,body,id,expectedStamp){
   if(window.sg10ValidatePurchase&&t==='purchases')window.sg10ValidatePurchase(row.data);
   const stamp=expectedStamp??(editing?.t===t&&editing.id===id?editing.stamp:get(t,id)?.updated_at);
   if(id&&!stamp)throw Error('Recarga el registro antes de editarlo.');
-  if(['orders','purchases'].includes(t)&&sgDuplicateSignature(body)!==sgDuplicateSignature(id?d(get(t,id)):null)&&!sgConfirmDuplicateLines([body],t,id))throw Error('Guardado cancelado. Revisa la posible compra duplicada.');
+  const duplicateLines=['orders','purchases'].includes(t)&&sgDuplicateSignature(body)!==sgDuplicateSignature(id?d(get(t,id)):null)?sgDuplicateMatches([body],records.orders,records.purchases,t,id):[];
   const result=id
     ? await api.from(TABLES[t]).update(row).eq('workspace_id',workspace).eq('id',id).eq('updated_at',stamp).select('id,data,updated_at')
     : await api.from(TABLES[t]).insert({...row,id:crypto.randomUUID()}).select('id,data,updated_at');
@@ -400,6 +414,7 @@ async function save(t,body,id,expectedStamp){
   const local=result.data[0];
   records[t]=[local,...records[t].filter(r=>r.id!==local.id)];
   sgSyncDirty=true;
+  sgShowDuplicateWarning(duplicateLines);
   return local.id;
 }
 async function remove(t,id){if(!confirm('¿Eliminar este registro?'))return;try{let {data,error}=await api.from(TABLES[t]).delete().eq('workspace_id',workspace).eq('id',id).select('id');if(error)throw error;if(!data?.length)throw Error('No se ha confirmado la eliminación.');records[t]=records[t].filter(row=>row.id!==id);sgSyncDirty=true;editing=null;await sync();render();toast('Eliminado')}catch(e){toast(err(e))}}
@@ -980,7 +995,7 @@ el('siSave').onclick=async()=>{
     status.textContent='Revisa las líneas marcadas antes de guardar. Hace falta cliente, producto, cantidad, unidad y precio válido si lo introduces.';return;
   }
   const lines=items.map(({row,...item})=>({...item,date,clientId,sourceMessage:el('siText').value.slice(0,5500)}));
-  if(!sgConfirmDuplicateLines(lines))return;
+  const duplicateLines=sgDuplicateMatches(lines,records.orders,records.purchases);
   if(!confirm('¿Añadir '+lines.length+' artículos al pedido de '+name(clientId)+' del '+date+'? Se conservarán los pedidos existentes.'))return;
   b.disabled=true;file.disabled=true;el('siText').readOnly=true;el('siClient').disabled=true;el('siDate').disabled=true;el('siAdd').disabled=true;
   try{
@@ -988,6 +1003,7 @@ el('siSave').onclick=async()=>{
     if(importRequest?.signature!==signature)importRequest={signature,id:crypto.randomUUID()};
     const {error}=await api.rpc('sg10_staff_order',{space:workspace,request:importRequest.id,lines});
     if(error)throw error;
+    sgShowDuplicateWarning(duplicateLines);
     for(const item of items){
       const previous=interpreted.find(value=>value.row===item.row);
       if(previous&&!previous.photo&&previous.initialProduct&&previous.initialProduct!==item.product){try{localStorage.setItem(learningKey(),JSON.stringify([...learned(),{antes:previous.initialProduct,despues:item.product}].slice(-50)))}catch{}}
