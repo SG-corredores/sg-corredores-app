@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.89",
+  "version": "10.0.0-rc.90",
   "news": [
+    "Compras parciales de palés: guardar desde un puesto, descontar lo comprado y mantener los palés restantes pendientes.",
     "Zona Clientes: pegar o seleccionar fotos de pedidos, con lectura de Aguacatín y revisión de artículos antes de confirmar.",
     "Zona Clientes: Compras de hoy, con mercancía anotada, pendientes y motivos de No se carga; incluye pedidos con puesto aunque no exista compra separada.",
     "No se carga: observación opcional para el cliente, visible en su hoja de pedidos e impresión, editable posteriormente sin reactivar la mercancía.",
