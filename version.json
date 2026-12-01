@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.83",
+  "version": "10.0.0-rc.84",
   "news": [
+    "Puestos: sugerencias del historial vinculadas directamente al campo de edición, desde la primera letra, con recuadros seleccionables y coincidencias sin distinguir tildes.",
     "Recepción: botón visible de recuento con cámara. Quién pide hoy: reintento de asignaciones, actualización manual y estado de carga diferenciado de lista vacía. Acceso: recuperación de la sesión guardada ante fallos transitorios.",
     "Autocompletado de puestos desde la primera letra: recuadros seleccionables con nombres del historial de pedidos y compras, también en reparto de palets.",
     "Avisos de pedidos nuevos: voz del servidor en APK, respaldo de voz del navegador y tono de emergencia, consulta de avisos cada 5 segundos mientras la app está visible. Precio y puesto permanecen silenciosos.",
