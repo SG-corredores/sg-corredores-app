@@ -1,8 +1,8 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.64";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.64";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.64";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.65";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.65";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.65";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.64";
+import { installOperations } from "./operations.js?v=10.0.0-rc.65";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -214,7 +214,7 @@ function bindSplitHold(cell,orderId) {
   cell.title = "Toca para editar. Mantén pulsado para repartir entre puestos.";
   let timer,x,y;
   cell.addEventListener("pointerdown",event=>{
-    if (event.button!==0) return;
+    if (event.button!==0||cell.closest("table")?.dataset.sgSelecting==="1") return;
     cell.dataset.sg10Held="0";
     x=event.clientX;y=event.clientY;clearTimeout(timer);
     timer=setTimeout(()=>{
