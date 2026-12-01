@@ -49,7 +49,7 @@ UNIDADES: cajas, pales, sacos y kg. Devuelve unidad null si no está escrita; el
 EJEMPLOS: "20 tom pera rama 4/5" => cantidad 20, producto tomate, variedad pera rama, calibre 4/5, unidad null. "cebolla morada 10 cj a 0,85 €/kg" => cantidad 10, unidad cajas, producto cebolla, variedad morada, precio 0.85, unidadPrecio kg. "1/2 palet iceberg" => cantidad 0.5, unidad pales, producto iceberg. "Lugo: 2 sacos patata" => cantidad 2, unidad sacos, producto patata. "aguacate calibre 18" sin otra cifra => cantidad null, calibre 18, duda cantidad no indicada.
 CORRECCIONES CONFIRMADAS DE LETRA MANUSCRITA: "½ kiwis 6 kilos baratos" significa cantidad 0.5, producto "Kiwis 6 kg baratos", peso del formato 6 kg, no precio ni cantidad pedida de 6 kg. No leas esa expresión como "kaki coixos baratos". Kiwi y kaki son frutas diferentes; no sustituyas los kakis reales. En la frase "¿Hay pera barata?" la palabra es barata, un adjetivo de precio, no "Barista" ni una variedad; conserva que es una consulta sin cantidad y no inventes un pedido. No mezcles el artículo posterior con la pera. Aplica estas correcciones como ejemplos de lectura, no como artículos que debas añadir.
 LECTURA DETALLADA: una cifra junto a una P, PL o una indicación clara de palé expresa palés; C o CJ expresa cajas cuando el contexto es inequívoco. Medio, 1/2 y ½ indican 0.5 solo si se refieren a cantidad; 1/2 como calibre escrito junto a una variedad no debe convertirse en medio palé. No deduzcas una unidad explícita a partir de la magnitud de la cantidad. Interpreta el punto o la coma decimal según el contexto. Una cifra sin indicador de precio no es automáticamente un precio. Conserva características como sin pipas, de rama, de pera, maduro, verde, nacional o importación cuando estén escritas. Si hay anotaciones marginales o columnas, determina a qué producto corresponden; si no es claro, marca duda. No uses conocimiento de pedidos anteriores para rellenar huecos. Para cada artículo incluye origen (texto o foto N) y una breve transcripción literal del renglón legible, no una reconstrucción. No inventes la transcripción si es ilegible.
-Devuelve exclusivamente JSON {lineas:[{producto:string,variedad:string,calibre:string,cantidad:number|null,unidad:string|null,precio:number|null,unidadPrecio:"kg"|"caja"|"pale"|null,puesto:string,duda:string|null,origen:string,lectura:string}]}. El límite de 100 se refiere a artículos reales, no renglones físicos. No resumas ni omitas artículos.`;
+Devuelve exclusivamente JSON {lineas:[{producto:string,variedad:string,calibre:string,cantidad:number|null,unidad:string|null,precio:number|null,unidadPrecio:"kg"|"caja"|"pale"|null,puesto:string,duda:string|null,origen:string,lectura:string}]}. Admite hasta 300 artículos reales, no renglones físicos. No resumas ni omitas artículos. Omite campos opcionales vacíos para reducir el tiempo de respuesta; conserva producto, cantidad, unidad y las dudas reales. La lectura literal debe ser breve. No inventes filas para rellenar el límite.`;
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -80,7 +80,8 @@ Deno.serve(async (request) => {
     if (staff.error) throw staff.error;
     if (staff.data.length !== 1) return reply({ error: "Acceso de empleado no autorizado para este espacio." }, 403);
 
-    const text = typeof body.texto === "string" ? body.texto.trim().slice(0, 30_000) : "";
+    const text = typeof body.texto === "string" ? body.texto.trim() : "";
+    if(text.length>100_000)return reply({error:"El texto supera el máximo de 100.000 caracteres."},400);
     const photos = body.fotos ?? [];
     if (!Array.isArray(photos) || photos.length > 4 || photos.some((photo) =>
       typeof photo !== "string" || photo.length > 2_000_000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(photo))) {
@@ -120,12 +121,12 @@ Deno.serve(async (request) => {
       if (!Array.isArray(parsed.lineas) || parsed.lineas.some((line: unknown)=>!line||typeof line!=="object"||Array.isArray(line))) throw Error("Respuesta inválida");
       return parsed;
     }
-    let parsed = await interpret(instructions, source, 80_000);
+    let parsed = await interpret(instructions, source, 100_000);
     let revision = "no_necesaria";
     const needsReview = photos.length > 0 || text.length > 350 || parsed.lineas.length >= 8 ||
       !parsed.lineas.length || parsed.lineas.some((line: Record<string,unknown>)=>!!line.duda||!line.producto||line.cantidad==null);
-    const remaining = Math.min(48_000, 120_000 - (Date.now() - started));
-    if (needsReview && parsed.lineas.length <= 100) {
+    const remaining = Math.min(24_000, 120_000 - (Date.now() - started));
+    if (needsReview && parsed.lineas.length <= 60) {
       revision = "pendiente";
       if (remaining >= 8_000) {
         try {
@@ -137,7 +138,8 @@ Deno.serve(async (request) => {
         } catch { console.warn("sg-interpretar revisión no completada"); }
       }
     }
-    const lines = parsed.lineas.slice(0, 100).filter((line: unknown) => line && typeof line === "object")
+    if(needsReview && parsed.lineas.length>60)revision="pendiente";
+    const lines = parsed.lineas.slice(0, 300).filter((line: unknown) => line && typeof line === "object")
       .map((line: Record<string, unknown>) => {
         const amount = typeof line.cantidad === "number" && Number.isFinite(line.cantidad) && line.cantidad > 0 ? line.cantidad : null;
         const unit = typeof line.unidad === "string" ? line.unidad.toLowerCase().trim().normalize("NFD").replace(/\p{M}/gu, "") : "";
@@ -165,7 +167,7 @@ Deno.serve(async (request) => {
         const doubt=[unit&&!normalized?"Unidad sin configurar: "+unit:"",line.duda,!amount?"Cantidad no confirmada":"",!product?"Producto no legible":""].filter(Boolean).join("; ");
         return { ...line, producto: product, variedad: variety, cantidad: amount, precio:price, unidad: normalized, unidadExplicita: !!unit, duda:doubt||null };
       });
-    return reply({ ok: true, lineas: lines, truncado: parsed.lineas.length > 100, revision });
+    return reply({ ok: true, lineas: lines, truncado: parsed.lineas.length > 300, revision });
   } catch (error) {
     console.error("sg-interpretar", error instanceof Error ? error.name : "error");
     if (error instanceof Error && error.name === "TimeoutError") return reply({ error: "La IA tardó demasiado. Puedes reintentar con el mismo pedido." }, 504);
