@@ -1,6 +1,8 @@
 {
-  "version": "10.0.0-rc.72",
+  "version": "10.0.0-rc.73",
   "news": [
+    "Santi: acceso directo a Compradores (listas de compra), sin ampliar sus permisos.",
+    "Impresión más compacta: texto de 8,5 puntos, cabeceras de 12 puntos y más líneas por columna, conservando el nombre del cliente.",
     "Compatibilidad con acceso individual de cuatro cifras autorizado por el administrador.",
     "Corrección del número de versión web y de la consulta de actualizaciones sin caché.",
     "Recuadros más compactos en listados y hojas impresas; cabecera con nombre de cliente y fecha repetida en cada columna o página, también en cargas.",
