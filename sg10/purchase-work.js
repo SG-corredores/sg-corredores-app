@@ -876,8 +876,8 @@
     let weight = 0;
     for (const item of lines) {
       const cost = Math.max(1, Math.ceil(item.product.length / 25), Math.ceil(item.buyers.length / 17),
-        Math.ceil(item.price.length / 14), Math.ceil(item.supplier.length / 13));
-      if (current.length && weight + cost > 17) {
+        Math.ceil(item.price.length / 10), Math.ceil(item.supplier.length / 12), Math.ceil(item.quantity.length / 8));
+      if (current.length && weight + cost > 22) {
         columns.push(current);
         current = [];
         weight = 0;
@@ -886,9 +886,9 @@
       weight += cost;
     }
     if (current.length) columns.push(current);
-    const renderColumn = column => column ? `<section><h2>${esc(title)}</h2><p>${esc(day)}</p><table>
+    const renderColumn = column => column ? `<section><table>
       <colgroup><col style="width:17mm"><col style="width:49mm"><col style="width:19mm"><col style="width:23mm"><col style="width:22mm"></colgroup>
-      <thead><tr><th>Cant.</th><th>Mercancía</th><th>Precio</th><th>Puesto</th><th>Empleado</th></tr></thead>
+      <thead><tr class="sg-print-client"><th colspan="5"><h2>${esc(title)}</h2><p>${esc(day)}</p></th></tr><tr><th>Cant.</th><th>Mercancía</th><th>Precio</th><th>Puesto</th><th>Empleado</th></tr></thead>
       <tbody>${column.map(item => '<tr' + (item.subtotal ? ' class="sg-work-print-group"' : "") + ">" + ["quantity","product","price","supplier","buyers"]
         .map(field => "<td>" + esc(item[field]) + "</td>").join("") + "</tr>").join("")}</tbody></table></section>` : "<section></section>";
     let html = "";
@@ -899,7 +899,7 @@
   }
   // Prepare a self-contained printable document; never send business data to an external service.
   let printDocument="";
-  const printStyle="@page{size:A4 landscape;margin:8mm 13.5mm}body{margin:0;color:#111;background:#fff;font:11pt/1.2 Arial,sans-serif}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:grid;grid-template-columns:130mm 130mm;gap:10mm}h2,p{margin:0 0 2mm;text-align:center}h2{font-size:15pt;color:#174b35}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{border:.2mm solid #888;padding:1mm;text-align:left;overflow-wrap:anywhere}td{min-height:8mm}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold}button,input,select{display:none!important}";
+  const printStyle="@page{size:A4 landscape;margin:8mm 13.5mm}body{margin:0;color:#111;background:#fff;font:10.5pt/1.12 Arial,sans-serif}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:grid;grid-template-columns:130mm 130mm;gap:10mm}h2,p{margin:0 0 2mm;text-align:center}h2{font-size:15pt;color:#174b35}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{border:.2mm solid #888;padding:.55mm;text-align:left;overflow-wrap:anywhere}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:1mm 0 2mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:130mm}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold}button,input,select{display:none!important}";
   window.sg10NativePrintDocument=()=>{const html=printDocument;printDocument="";return html;};
   window.sg10PrintPrepared=(target,title="SG Corredores")=>{
     if(!target||!target.children.length){toast("No hay mercancía para imprimir.");return false;}
@@ -1034,7 +1034,44 @@
   window.sg10SummaryVisible = summaryVisible;
   window.sg10AssignmentQueueActive = inAssignmentQueue;
   window.sg10Reception = reception;
-  window.sg10PrintLoad = () => { const panel=$("sgReception"); if(!panel?.hasAttribute("data-loads")) return; const place=document.createElement("div"); const table=panel.querySelector("table"); if(!table)return toast("No hay mercancía para imprimir."); const clone=table.cloneNode(true); clone.querySelectorAll("tr").forEach(tr=>{if(tr.cells.length===3)tr.deleteCell(2);else if(tr.cells.length===1)tr.cells[0].colSpan=2;}); const groups=[]; let current; for(const tr of clone.tBodies[0].rows){if(tr.cells.length===1 && tr.cells[0].style.fontSize){current=document.createElement("section"); current.style.breakBefore=groups.length?"page":"auto"; const heading=document.createElement("h2");heading.textContent=tr.textContent;current.append(heading);const t=document.createElement("table");t.append(clone.tHead.cloneNode(true),document.createElement("tbody"));current.append(t);groups.push(current);}else if(current)current.querySelector("tbody").append(tr.cloneNode(true));} const target=$("sg-work-print")||document.body.appendChild(Object.assign(document.createElement("main"),{id:"sg-work-print"})); target.replaceChildren(...groups);return window.sg10PrintPrepared(target,"SG Corredores · Hoja de carga"); };
+  window.sg10PrintLoad = () => {
+    const panel=$("sgReception");
+    if(!panel?.hasAttribute("data-loads")) return;
+    const table=panel.querySelector("table");
+    if(!table)return toast("No hay mercancía para imprimir.");
+    const groups=[];
+    let current=null, kind="", chunk=null, weight=0;
+    const day=$("sg10LoadDate")?.value||sgClientDate();
+    function newPage(){
+      const section=document.createElement("section");
+      const t=document.createElement("table");t.className="sg-load-print";
+      const head=t.createTHead();
+      const title=head.insertRow();title.className="sg-print-client";
+      const th=document.createElement("th");th.colSpan=2;
+      const h=document.createElement("h2");h.textContent=current;
+      const p=document.createElement("p");p.textContent=day;
+      th.append(h,p);title.append(th);
+      const labels=head.insertRow();
+      for(const label of ["Cantidad y producto","Puesto"]){const cell=document.createElement("th");cell.textContent=label;labels.append(cell);}
+      const colgroup=document.createElement("colgroup");
+      for(const width of ["72%","28%"]){const col=document.createElement("col");col.style.width=width;colgroup.append(col);}
+      t.prepend(colgroup);chunk=t.createTBody();section.append(t);groups.push(section);weight=0;
+      if(kind)addKind();
+    }
+    function addKind(){const tr=chunk.insertRow();const th=document.createElement("th");th.colSpan=2;th.textContent=kind;tr.append(th);weight++;}
+    for(const tr of table.tBodies[0].rows){
+      if(tr.cells.length===1 && tr.cells[0].style.fontSize){current=tr.textContent.trim();kind="";chunk=null;continue;}
+      if(!current)continue;
+      if(tr.cells.length===1){kind=tr.textContent.trim();if(chunk&&weight<25)addKind();else chunk=null;continue;}
+      const cost=Math.max(1,Math.ceil(tr.cells[0].textContent.length/45),Math.ceil(tr.cells[1].textContent.length/18));
+      if(!chunk||weight+cost>26)newPage();
+      const row=tr.cloneNode(true);while(row.cells.length>2)row.deleteCell(2);
+      chunk.append(row);weight+=cost;
+    }
+    const target=$("sg-work-print")||document.body.appendChild(Object.assign(document.createElement("main"),{id:"sg-work-print"}));
+    target.replaceChildren(...groups);
+    return window.sg10PrintPrepared(target,"SG Corredores · Hoja de carga");
+  };
   window.sg10CreateEmployeePin = createEmployeePin;
   window.sg10PendingQuantity = remaining;
   window.sg10DecorateOrderAssignments = decorateOrders;
