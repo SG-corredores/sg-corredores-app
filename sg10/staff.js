@@ -1,6 +1,6 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.74";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.75";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.69";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -38,7 +38,7 @@ function openMore() {
   const dialog = operations.dialog("Más");
   const menu = document.createElement("div");
   menu.className = "sg10-more-menu";
-  const sections = [["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Listas de compra","micompra"],
+  const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Listas de compra","micompra"],
     ["Buscar producto","consultar"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Ajustes","ajustes"]];
   for (const [label,target] of sections) {
     if (target === "portal" && (role !== "owner" || user?.is_anonymous)) continue;
@@ -152,7 +152,7 @@ function decorateDaily() {
     tile.append(control);
     filters.append(tile);
   }
-  const summary = page === "resumenpedidos";
+  const summary = page === "resumenpedidos", pendingToday = page === "quienpidehoy";
   const keepSelection = () => {
     sgNavDate = day.value || today();
     sgNavClient = company.value;
@@ -165,9 +165,9 @@ function decorateDaily() {
     button.onclick = action;
     parent.append(button);
   }
-  if (summary) {
+  if (summary || pendingToday) {
     addButton("Hoy", () => { sgNavDate = today(); render(); });
-    if (role === "owner" && !user?.is_anonymous) addButton("Gestionar compradores", () => window.sg10ManageBuyers?.());
+    if (summary && role === "owner" && !user?.is_anonymous) addButton("Gestionar compradores", () => window.sg10ManageBuyers?.());
   } else {
     addButton("+ Nuevo pedido", () => {
       keepSelection();
@@ -188,8 +188,9 @@ function decorateDaily() {
   addButton("Cliente siguiente", () => next.click(), options);
   addButton("Imprimir / PDF", () => { keepSelection(); window.sgPrint82(); }, options);
   addButton("Historial de cambios", () => window.sg10ShowOrderAudit(null,company.value,day.value), options);
-  if (!summary) addButton("¿Quién pide hoy?", () => { sgNavDate = today(); go("resumenpedidos"); }, options);
-  options.append($("dailyRefresh")); options.append($("dailyAll").closest("label"));
+  if (!pendingToday) addButton("¿Quién pide hoy?", () => { sgNavDate = today(); go("quienpidehoy"); }, options);
+  else addButton("Ver pedidos completos", () => {sgNavDate=today();go("hoja");}, options);
+  options.append($("dailyRefresh")); if(summary)options.append($("dailyAll").closest("label"));else $("dailyAll").closest("label").hidden=true;
   const instruction = [...sheet.children].find(node => node.classList.contains("muted") && node.textContent.includes("Desliza"));
   if (instruction) instruction.hidden = true;
 
@@ -710,6 +711,7 @@ const originalGo = go;
 const originalSection = sgGo;
 sgGo = function (target) { if(target!==page) $("content").scrollTop=0; newPurchase = false; return originalSection(target); };
 go = function (target) {
+  if(target==="quienpidehoy")sgNavDate=today();
   if(target!==page) $("content").scrollTop=0;
   newPurchase = false;
   purchaseReturn = null;
