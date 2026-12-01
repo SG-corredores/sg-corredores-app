@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.95",
+  "version": "10.0.0-rc.96",
   "news": [
+    "Enseñar capacidades de palets sin foto, por voz o formulario; agrupación mixta de bultos por ocupación, horquilla de un palet ante dudas de formato y referencia de espacios sin mezclar para transporte.",
     "Aguacatín: al consultar previsión de palets, pregunta qué formato corresponde cuando un producto tiene capacidades diferentes; admite repartir cantidades entre formatos, sin inventar el total.",
     "Previsión de transporte por cliente: palets completos, preparación estimada desde cantidades y formatos aprendidos, fracciones, recepción y formatos pendientes. Apartado propietario Enseñar a la IA con preguntas guiadas y recuentos físicos.",
     "Recargar versión web: sin confirmación bloqueante en la APK, consulta la versión publicada y renueva la caché con indicador de estado.",
