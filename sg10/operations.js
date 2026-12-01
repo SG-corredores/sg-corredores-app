@@ -209,8 +209,9 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     await loadGallery();
   }
 
-  function cameraForm() {
-    const dialog = openDialog("Recuento preciso de mercancía");
+  function cameraForm(training=false) {
+    if(training&&!roleOwner())throw Error("Apartado exclusivo del propietario.");
+    const dialog = openDialog(training?"Enseñar a la IA · formatos de palets":"Recuento preciso de mercancía");
     const {records} = state();
     const context = scope();
     const content = dialog.querySelector("[data-content]");
@@ -225,10 +226,20 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       + '<label>Etiqueta o código <input name="labels" maxlength="300"></label>'
       + '<label>Esperado (confirmable) <input name="expected" inputmode="decimal"></label>'
       + '<label>Recuento físico verificado <input name="counted" inputmode="decimal" required></label>'
-      + '<details><summary>Aprender formato del palet (opcional)</summary><p>Solo para un palet completo, homogéneo y físicamente comprobado. No uses fotos de palets a medio montar ni de mercancía mixta.</p><label class="sg10-check"><input type="checkbox" name="learnPallet"> Registrar este recuento como capacidad real de un palet completo</label><label>Producto exacto <input name="profileProduct" list="sg10ProfileProducts" maxlength="160" placeholder="Producto, variedad y calibre"></label><datalist id="sg10ProfileProducts">'+[...new Set(records.orders.concat(records.purchases).map(r=>String(r.data?.product||"").trim()).filter(Boolean))].sort().map(p=>'<option value="'+esc(p)+'"></option>').join("")+'</datalist><label>Puesto <input name="profileSupplier" maxlength="120" placeholder="Puesto (si se conoce)"></label><label>Unidad de embalaje <select name="profileUnit"><option value="cajas">Cajas</option><option value="sacos">Sacos</option></select></label><label>Base del palet <select name="profileBase"><option value="120x100">120 × 100</option><option value="120x80">Europalet 120 × 80</option></select></label></details>'
+      + '<details><summary>Aprender formato del palet (opcional)</summary><p>Solo para un palet completo, homogéneo y físicamente comprobado. No uses fotos de palets a medio montar ni de mercancía mixta.</p><label class="sg10-check"><input type="checkbox" name="learnPallet"> Registrar este recuento como capacidad real de un palet completo</label><label>Producto exacto <input name="profileProduct" list="sg10ProfileProducts" maxlength="160" placeholder="Producto, variedad y calibre"></label><datalist id="sg10ProfileProducts">'+[...new Set(records.orders.concat(records.purchases).map(r=>String(r.data?.product||"").trim()).filter(Boolean))].sort().map(p=>'<option value="'+esc(p)+'"></option>').join("")+'</datalist><label>Puesto <input name="profileSupplier" maxlength="120" placeholder="Puesto (si se conoce)"></label><label>Unidad de embalaje <select name="profileUnit"><option value="cajas">Cajas</option><option value="sacos">Sacos</option></select></label><label>Base del palet <select name="profileBase"><option value="120x100">120 × 100</option><option value="120x80">Europalet 120 × 80</option></select></label><label>Formato de caja o saco <input name="profilePackaging" maxlength="160" placeholder="Ej. cartón 40 × 30, 10 kg"></label><label>Cajas por capa (opcional) <input name="profileLayer" type="number" min="1" step="1"></label><label>Número de capas (opcional) <input name="profileLayers" type="number" min="1" step="1"></label></details>'
       + '<p data-difference></p><label class="sg10-check"><input name="confirmed" type="checkbox" required> He comprobado físicamente el número total, incluidas las unidades ocultas, y confirmo este recuento.</label>'
       + '<button data-submit>Confirmar y guardar recuento</button><p data-save role="status"></p></form>';
     const form = content.querySelector("form"), values = form.elements;
+    if(training){
+      values.learnPallet.checked=true;
+      values.learnPallet.disabled=true;
+      values.learnPallet.closest("details").open=true;
+      values.profileProduct.required=true;
+      values.kind.value="cajas";
+      const tip=document.createElement("p");tip.className="sgnotice";tip.textContent="Fotografía un palet homogéneo completo. Selecciona un cliente de referencia, identifica el producto y formato, y confirma el total real. Cada ejemplo mejora el historial compartido.";
+      form.prepend(tip);
+      form.querySelector("[data-submit]").textContent="Guardar ejemplo de aprendizaje";
+    }
     const feedback=form.querySelector("[data-vision]"), analyze=form.querySelector("[data-analyze]");
     let hash=null, analyzedFile=null, photoUrl=null, revision=0, analyzing=false;
     const preview=form.querySelector("[data-preview]"), photoLink=form.querySelector("[data-photo-link]");
@@ -339,9 +350,11 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       if(mode!=="ia"&&kind==="pales"&&measured!==individual.count)return message.textContent="Para fracciones de palet utiliza el recuento físico.";
       if(!photo||photo.size>16_000_000||measured===null||!values.confirmed.checked)return message.textContent="Comprueba físicamente la mercancía, indica una cantidad válida y confirma la casilla.";
       const current=revision,company=values.company.value,day=values.date.value,labels=mode==="serie"?individual.labels:[...new Set(values.labels.value.split(",").map(x=>x.trim()).filter(Boolean))];
-      const readProfile=()=>values.learnPallet.checked?{product:values.profileProduct.value.trim(),supplier:values.profileSupplier.value.trim(),unit:values.profileUnit.value,base:values.profileBase.value,capacity:measured}:null;
+      const readProfile=()=>values.learnPallet.checked?{product:values.profileProduct.value.trim(),supplier:values.profileSupplier.value.trim(),unit:values.profileUnit.value,base:values.profileBase.value,capacity:measured,packaging:values.profilePackaging.value.trim(),perLayer:Number(values.profileLayer.value)||null,layers:Number(values.profileLayers.value)||null}:null;
       const profile=readProfile();
       if(profile&&(!profile.product||!Number.isSafeInteger(measured)||measured<1||kind==="pales"||(kind==="cajas"&&profile.unit!=="cajas")))return message.textContent="Para aprender indica el producto y cuenta las cajas o sacos de un único palet completo.";
+      if(profile?.perLayer&&profile?.layers&&profile.perLayer*profile.layers!==measured)return message.textContent="Las cajas por capa × capas deben coincidir con el recuento real; corrige o deja estos campos vacíos.";
+      if(training&&!roleOwner())return message.textContent="Acceso exclusivo del propietario.";
       const profileSnapshot=JSON.stringify(profile);
       event.submitter.disabled=true;
       try{
@@ -354,6 +367,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
         if(error?.code==="23505")throw Error("Esta misma fotografía ya tiene un recuento confirmado para este cliente y fecha.");
         if(error)throw error;
         values.confirmed.checked=false;message.textContent=profile?"Recuento guardado. Capacidad aprendida: "+measured+" "+profile.unit+" por palet "+profile.base+".":"Recuento verificado y registrado.";
+        if(profile)window.sgTransportInvalidate?.();
       }catch(error){message.textContent=error.message;}
       finally{event.submitter.disabled=false;}
     };
@@ -640,7 +654,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
 
   function settingsView() {
     return '<div class="card"><h2>Zona Clientes</h2><div class="sg10-tools"><button onclick="go(\'galeria\')">Gestionar fotografías</button>'
-      + (roleOwner()?'<button onclick="sg10Ops(\'previewClients\')">Ver Zona Clientes</button><button onclick="sg10Ops(\'clients\')">Gestionar accesos por empresa</button><button onclick="sg10Ops(\'rules\')">Tarifas, pesos e identificación fiscal</button>':'')
+      + (roleOwner()?'<button onclick="sg10Ops(\'previewClients\')">Ver Zona Clientes</button><button onclick="sg10Ops(\'clients\')">Gestionar accesos por empresa</button><button onclick="sg10Ops(\'rules\')">Tarifas, pesos e identificación fiscal</button><button onclick="sg10Ops(\'trainPallet\')">📷 Enseñar a la IA · palets</button>':'')
       + '</div></div>';
   }
 
@@ -972,7 +986,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       }
     }
   }
-  const actions={editPhoto:photoForm,removePhoto,camera:cameraForm,loadInvoices,invoiceDate:setInvoiceDate,importInvoices,reviewInvoice,clients:clientForm,previewClients,rules:ruleForm,splitPurchase};
+  const actions={editPhoto:photoForm,removePhoto,camera:()=>cameraForm(false),trainPallet:()=>cameraForm(true),loadInvoices,invoiceDate:setInvoiceDate,importInvoices,reviewInvoice,clients:clientForm,previewClients,rules:ruleForm,splitPurchase};
   window.sg10Ops=(action,...args)=>Promise.resolve().then(()=>actions[action]?.(...args)).catch(error=>toast(error.message));
   return {dialog:openDialog,splitPalletsRemaining,previewClients,settingsView,invoiceView,galleryView,commissionStatus,configureRate,decoratePurchase,afterRender,setTarget};
 }
