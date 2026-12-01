@@ -50,6 +50,7 @@
   let assignmentBusy = false;
   let buyerChecks = null;
   let assignmentQueue = false;
+  let todayUnassigned = false;
   let productFilter = "";
   let grouped = true;
   let live;
@@ -83,7 +84,7 @@
   function canSeePendingOrder(orderId){
     if(!loaded)return false;
     const assigned=assignments.get(orderId)?.assignee;
-    return !assigned||ownVisible(assigned);
+    return todayUnassigned ? !assigned : ownVisible(assigned);
   }
   window.sg10CanSeePendingOrder=canSeePendingOrder;
   const canAssignQueue = () => role==="owner" || sharedNames.has(trustedBuyerName(user?.id)) || ["kevin","santi"].includes(trustedBuyerName(user?.id));
@@ -179,6 +180,7 @@
     buyerByAccount.clear();
     buyerChecks = null;
     assignmentQueue = false;
+    todayUnassigned = false;
     assignments.clear();
     selected.clear();
     opened.clear();
@@ -631,7 +633,7 @@
       if(!chosen.size||assignmentBusy||holdSelection!==selection)return;
       if(buyer&&!canChooseBuyer(buyer))return toast("Comprador no autorizado.");
       if(!buyer&&!confirm("¿Retirar la asignación de los pedidos seleccionados?"))return;
-      try{const count=await assign([...chosen],buyer);cancel();if(count!==null)toast("Asignación actualizada.");}
+      try{const count=await assign([...chosen],buyer);cancel();if(count!==null){if(page==="quienpidehoy"&&todayUnassigned&&buyer){todayUnassigned=false;render();}toast("Asignación actualizada.");}}
       catch(e){toast(err(e));paint();}
     }
     bar.querySelector("[data-mine]").onclick=()=>{const mine=ownAssignmentTarget();if(mine)void apply(mine);else toast("No tienes comprador asociado.");};
@@ -677,7 +679,7 @@
       if (!inAssignmentQueue()) table.before(buyerFilter());
       decorateSummaryAssignments(sheet, table, heading);
     }
-    if(page==="quienpidehoy"){for(const tr of table.querySelectorAll("[data-order-id]")){const assigned=currentAssignee(tr.dataset.orderId);tr.classList.toggle("sg-today-claimed",!!assigned&&ownVisible(assigned));}if(!sheet.querySelector(".sg-today-claim-hint")){const hint=document.createElement("small");hint.className="sg-today-claim-hint";hint.textContent="Mantén pulsado un producto para seleccionarlo. Marca varios y pulsa Asignarme. Verde: reservado a tu grupo.";table.before(hint);}}
+    if(page==="quienpidehoy"){if(!sheet.querySelector(".sg-today-list-mode")){const modes=document.createElement("div");modes.className="sg-today-list-mode";modes.style.cssText="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0";for(const [flag,label] of [[false,"Mi lista"],[true,"Sin asignar"]]){const btn=document.createElement("button");btn.type="button";btn.className=flag===todayUnassigned?"primary":"secondary";btn.textContent=label;btn.setAttribute("aria-pressed",String(flag===todayUnassigned));btn.onclick=()=>{if(flag===todayUnassigned)return;todayUnassigned=flag;holdSelection=null;render();};modes.append(btn);}sheet.querySelector("h2").after(modes);}for(const tr of table.querySelectorAll("[data-order-id]")){const assigned=currentAssignee(tr.dataset.orderId);tr.classList.toggle("sg-today-claimed",!!assigned&&ownVisible(assigned));}if(!sheet.querySelector(".sg-today-claim-hint")){const hint=document.createElement("small");hint.className="sg-today-claim-hint";hint.textContent=todayUnassigned?"Selecciona varios productos y pulsa Asignarme.":"Solo productos asignados a ti o a tu grupo. Para añadir más, abre Sin asignar.";table.before(hint);}}
     enableLongSelection(sheet,table);
     if (!sheet.querySelector("[data-print-orders]")) {
       const section = document.createElement("div");
@@ -1105,6 +1107,7 @@
   render = function (...args) {
     connect();
     if (page !== "resumenpedidos") assignmentQueue = false;
+    if (page !== "quienpidehoy") todayUnassigned = false;
     if(!["hoja","pedidos","resumenpedidos","quienpidehoy"].includes(page)){holdSelection=null;document.getElementById("sg-buyer-selection-dock")?.remove();}
     if (page !== "micompra") {
       const result = baseRender.apply(this,args);
