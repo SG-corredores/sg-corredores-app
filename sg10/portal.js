@@ -305,7 +305,7 @@ async function prepareOrder(text, file=null) {
       request = null;
     }
     result.articulos.forEach(addLine);
-    if(file&&file===orderPhoto)setOrderPhoto(null);
+    if(file&&file===orderPhoto){setOrderPhoto(null);if(element("source").value.trim()===text)element("source").value="";}
     const message = result.articulos.length === 1 ? "He preparado un artículo. Revísalo y confirma para guardarlo."
       : "He preparado " + result.articulos.length + " artículos. Revísalos y confirma para guardarlos.";
     orderStatus(message);
