@@ -73,13 +73,16 @@ Deno.serve(async (request) => {
       }
       return reply({ ok: true, pin });
     }
-    if (body?.action !== "login" || typeof body.pin !== "string" || !/^\d{10}$/.test(body.pin)) {
-      return reply({ error: "Introduce el PIN individual de diez cifras." }, 400);
+    if (body?.action !== "login" || typeof body.pin !== "string" || !/^(?:\d{4}|\d{10})$/.test(body.pin)) {
+      return reply({ error: "Introduce tu PIN individual." }, 400);
     }
-    const attempts = await admin.rpc("sg10_employee_pin_attempt", { p_bucket: "all-pin", p_limit: 45 });
+    const shortPin = body.pin.length === 4;
+    const attempts = await admin.rpc("sg10_employee_pin_attempt", { p_bucket: shortPin ? "short-pin-global" : "all-pin", p_limit: shortPin ? 3 : 45 });
     if (attempts.error) throw attempts.error;
     if (!attempts.data) return reply({ error: "Demasiados intentos. Vuelve a probar en unos minutos." }, 429);
-    const lookup = await admin.rpc("sg10_find_employee_pin", { p_digest: await digest("code", body.pin) });
+    const lookup = shortPin
+      ? await admin.rpc("sg10_find_short_employee_pin", { p_pin: body.pin })
+      : await admin.rpc("sg10_find_employee_pin", { p_digest: await digest("code", body.pin) });
     if (lookup.error) throw lookup.error;
     if (!lookup.data) return reply({ error: "PIN no válido o acceso retirado." }, 403);
     const profile = await admin.auth.admin.getUserById(lookup.data);
