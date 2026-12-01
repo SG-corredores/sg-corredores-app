@@ -96,49 +96,65 @@ function sgMarketForecast(prices,day){
   const groups=new Map();
   for(const p of prices){
     const t=dayNum(p.date);
-    if(!Number.isFinite(t)||t>asOf||t<asOf-90||!(p.price>0))continue;
+    if(!Number.isFinite(t)||t>asOf||t<asOf-90||!Number.isFinite(p.price)||p.price<=0)continue;
     const k=JSON.stringify([p.key,p.priceUnit]);
-    if(!groups.has(k))groups.set(k,{key:p.key,product:p.product,priceUnit:p.priceUnit,days:new Map()});
+    if(!groups.has(k))groups.set(k,{key:p.key,product:p.product,priceUnit:p.priceUnit,unitLabel:p.unitLabel,market:p.market||"Compras SG",details:p.details||"",source:p.source||"",days:new Map()});
     const g=groups.get(k);
     if(!g.days.has(t))g.days.set(t,new Map());
     const suppliers=g.days.get(t),supplier=p.supplierKey||p.supplier;
     if(!suppliers.has(supplier))suppliers.set(supplier,[]);
     suppliers.get(supplier).push(p.price);
   }
-  function fit(series,at){
-    const recent=series.filter(p=>p.t<=at&&p.t>=at-30);
-    const last=recent[recent.length-1];
-    if(recent.length<4||!last||at-last.t>4||last.t-recent[0].t<5)return null;
+  function fit(series,at,horizon){
+    const recent=series.filter(p=>p.t<=at&&p.t>=at-30),last=recent.at(-1);
+    if(recent.length<5||!last||at-last.t>3||last.t-recent[0].t<5)return null;
     const slopes=[];
     for(let i=0;i<recent.length;i++)for(let j=i+1;j<recent.length;j++)slopes.push((Math.log(recent[j].value)-Math.log(recent[i].value))/(recent[j].t-recent[i].t));
-    const slope=sgCommercialMedian(slopes),change=Math.exp(slope*3)-1;
-    if(!Number.isFinite(change))return null;
-    const direction=Math.abs(change)<0.035?"Estable":change>0?"Subida":"Bajada";
-    return {last:last.value,latest:last.t,count:recent.length,change,direction,estimated:last.value*Math.exp(slope*3)};
+    const slope=sgCommercialMedian(slopes),trend=last.value*Math.exp(slope*(at+horizon-last.t));
+    if(!Number.isFinite(trend)||trend<=0)return null;
+    return {last:last.value,latest:last.t,count:recent.length,trend,flat:last.value};
   }
   const output=[];
   for(const g of groups.values()){
     const series=[...g.days].map(([t,suppliers])=>({t,value:sgCommercialMedian([...suppliers.values()].map(sgCommercialMedian))})).sort((a,b)=>a.t-b.t);
-    const forecast=fit(series,asOf);
-    if(!forecast){output.push({...g,days:undefined,available:false,count:series.length,latest:series.at(-1)?.t});continue;}
-    let checks=0,hits=0;const errors=[];
-    for(const point of series){
-      if(point.t<asOf-60||point.t>asOf-3)continue;
-      const historical=fit(series,point.t);
-      const actual=series.find(p=>p.t>=point.t+2&&p.t<=point.t+4&&p.t<=asOf);
-      if(!historical||!actual)continue;
-      const actualChange=actual.value/historical.last-1;
-      const direction=Math.abs(actualChange)<0.035?"Estable":actualChange>0?"Subida":"Bajada";
-      checks++;if(direction===historical.direction)hits++;
-      errors.push(Math.abs(actualChange-historical.change)*100);
+    const byDate=new Map(series.map(p=>[p.t,p.value]));
+    const horizons=[];
+    for(const h of [1,2,3]){
+      const current=fit(series,asOf,h);if(!current)continue;
+      const trials=[];
+      for(const point of series){
+        if(point.t<asOf-60||point.t+h>asOf||!byDate.has(point.t+h))continue;
+        const past=fit(series,point.t,h);if(!past)continue;
+        const actual=byDate.get(point.t+h);
+        trials.push({actual,trend:past.trend,flat:past.flat,last:past.last});
+      }
+      // Choose between trend and no change on older trials only; assess on later unseen trials.
+      const split=Math.floor(trials.length*0.6),train=trials.slice(0,split),test=trials.slice(split);
+      const mae=(rows,k)=>rows.length?rows.reduce((sum,r)=>sum+Math.abs(r.actual-r[k]),0)/rows.length:null;
+      const method=train.length>=5&&mae(train,"trend")<mae(train,"flat")?"trend":"flat";
+      const estimated=current[method],errors=test.map(r=>Math.abs(r.actual-r[method])/r[method]).sort((a,b)=>a-b);
+      const radius=errors.length>=8?errors[Math.min(errors.length-1,Math.ceil(errors.length*0.9)-1)]:null;
+      const change=estimated/current.last-1;
+      const direction=x=>Math.abs(x)<0.035?"Estable":x>0?"Subida":"Bajada";
+      const hits=test.filter(r=>direction(r[method]/r.last-1)===direction(r.actual/r.last-1)).length;
+      horizons.push({h,estimated,change,direction:direction(change),method,checks:test.length,hits,mae:mae(test,method),relativeError:test.length?test.reduce((sum,r)=>sum+Math.abs(r.actual-r[method])/r.actual,0)/test.length:null,low:radius===null?null:Math.max(0,estimated*(1-radius)),high:radius===null?null:estimated*(1+radius),last:current.last,latest:current.latest,count:current.count});
     }
-    const accuracy=checks?hits/checks:null;
-    const confidence=checks>=6&&accuracy>=0.65&&forecast.count>=8?"Historial favorable":checks>=3&&accuracy>=0.5?"Señal moderada":"Señal débil";
-    output.push({...g,days:undefined,available:true,...forecast,checks,hits,accuracy,confidence,error:sgCommercialMedian(errors)});
+    output.push({...g,days:undefined,available:horizons.length>0,horizons,count:series.length,latest:series.at(-1)?.t});
   }
-  return output.sort((a,b)=>Number(b.available)-Number(a.available)||Math.abs(b.change||0)-Math.abs(a.change||0)||a.product.localeCompare(b.product,"es"));
+  return output.sort((a,b)=>Number(b.available)-Number(a.available)||a.product.localeCompare(b.product,"es")||a.market.localeCompare(b.market,"es"));
 }
 
+function sgExternalForecastPrices(briefs,day){
+  const seen=new Set(),out=[];
+  for(const brief of briefs)for(const q of Array.isArray(brief.report?.quotes)?brief.report.quotes:[]){
+    if(!q||typeof q.product!=="string"||typeof q.market!=="string"||!q.market.trim()||typeof q.price!=="number"||!Number.isFinite(q.price)||q.price<=0||q.period_type!=="daily"||!/^\d{4}-\d{2}-\d{2}$/.test(q.date||"")||q.date>day||q.date>brief.report_date||(q.period_start&&q.period_start!==q.date)||(q.period_end&&q.period_end!==q.date)||typeof q.unit!=="string"||!q.unit.trim()||q.unit_confirmed===false||/no indicada|sin unidad|desconocida/i.test(q.unit)||!q.kind||!q.stage||typeof q.url!=="string"||!/^https:\/\//i.test(q.url))continue;
+    const dims=[sgMarketIdentity(q),q.market,q.country,q.stage,q.unit,q.kind,q.origin,q.caliber||q.calibre,q.grade||q.quality].map(sgMarketNorm);
+    const key=JSON.stringify(dims),dedup=JSON.stringify([key,q.date,q.price]);
+    if(seen.has(dedup))continue;seen.add(dedup);
+    out.push({key,product:sgMarketQuoteLabel(q),market:q.market,details:[sgMarketQuoteDetails(q),q.stage,q.kind].filter(Boolean).join(" · "),priceUnit:q.unit,unitLabel:q.unit,price:q.price,date:q.date,supplierKey:q.market,source:q.url});
+  }
+  return out;
+}
 
 function sgCanUseMarket(){return Boolean(user&&!user.is_anonymous&&workspace&&(role==="owner"||user.id==="f6254109-e393-4a01-9bc1-5f39a0230367"));}
 function sgMarketNorm(v){return String(v??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();}
@@ -285,7 +301,7 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
     if(!active()||!dialog.open||(!force&&marketBriefDay===day))return;
     marketBriefLoading=true;marketBriefDay=day;marketBrief=null;marketHistory=[];marketBriefError="";const request=++marketRequest;
     try{
-      const start=new Date(day+"T12:00:00Z");start.setUTCDate(start.getUTCDate()-60);const {data:briefs,error}=await api.from("sg10_market_briefs").select("report_date,headline,report,updated_at").eq("workspace_id",workspace).gte("report_date",start.toISOString().slice(0,10)).lte("report_date",day).order("report_date",{ascending:false}).limit(61);
+      const start=new Date(day+"T12:00:00Z");start.setUTCDate(start.getUTCDate()-90);const {data:briefs,error}=await api.from("sg10_market_briefs").select("report_date,headline,report,updated_at").eq("workspace_id",workspace).gte("report_date",start.toISOString().slice(0,10)).lte("report_date",day).order("report_date",{ascending:false}).limit(91);
       if(error)throw error;
       if(active()&&dialog.open&&request===marketRequest){marketHistory=briefs||[];marketBrief=marketHistory.find(b=>b.report_date===day)||null;}
     }catch(error){if(request===marketRequest)marketBriefError="No se pudo consultar el informe externo.";}
@@ -388,20 +404,37 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
     }
     if(tab==="market"){
       if(marketBriefDay!==day)void loadMarketBrief(day);
-      const all=sgMarketForecast(data.prices,day),rows=all.filter(g=>match(g.product));
-      const usable=rows.filter(g=>g.available);
-      status.textContent="Previsión estadística a 72 horas · precios registrados en SG · no es una cotización futura garantizada.";
-      const dateLabel=t=>new Date(t*86400000).toISOString().slice(0,10);
-      const cards=usable.slice(0,80).map(g=>{
-        const demand=data.groups.filter(x=>x.product===g.product);
-        const pending=radarOnly?"":demand.map(x=>number(x.quantity)+" "+unit(x.unit)).join(" · ");
-        const decision=radarOnly?(g.direction==="Subida"?"Posible subida de precio. Contrastar con cotizaciones actuales.":g.direction==="Bajada"?"Posible bajada de precio. Contrastar con cotizaciones actuales.":"Sin señal clara de cambio."):g.confidence==="Señal débil"?"Contrastar con los puestos antes de decidir.":g.direction==="Subida"?"Valorar adelantar solo mercancía con demanda confirmada.":g.direction==="Bajada"?"Valorar esperar si la entrega y calidad lo permiten.":"Sin señal clara para adelantar compras.";
-        const color=g.direction==="Subida"?"#a13131":g.direction==="Bajada"?"#17683a":"#655719";
-        const change=(g.change>=0?"+":"")+(g.change*100).toFixed(1)+" %";
-        return '<div class="card"><b>'+e(g.product)+' · €/'+e(pu(g.priceUnit))+'</b><p style="font-weight:700;color:'+color+'">'+e(g.direction)+' · '+e(change)+'</p><p>Referencia última '+e(money(g.last))+' · Proyección '+e(money(g.estimated))+'<br>Último registro: '+e(dateLabel(g.latest))+' · '+g.count+' jornadas en 30 días</p><p>'+e(g.confidence)+(g.checks?' · '+g.hits+' de '+g.checks+' direcciones acertadas en pruebas históricas':' · sin pruebas retrospectivas suficientes')+'</p>'+(pending?'<p>Pendiente registrado: '+e(pending)+'</p>':'')+'<p>'+e(decision)+'</p></div>';
+      const internal=sgCommercialStats(records.orders,records.purchases,day,90).prices;
+      const external=sgExternalForecastPrices(marketHistory,day);
+      const all=[...sgMarketForecast(internal,day),...sgMarketForecast(external,day)];
+      const query=el("[data-query]").value,matching=all.filter(g=>sgMarketProductMatch([g.product,g.market,g.details].join(" "),query));
+      const select=el("[data-variety]"),chosen=select.value,options=new Map();
+      const varietyKey=g=>sgMarketNorm(g.product);
+      for(const g of matching)options.set(varietyKey(g),g.product);
+      select.replaceChildren(new Option("Todos los productos y variedades",""));
+      for(const [key,label] of [...options].sort((a,b)=>a[1].localeCompare(b[1],"es")))select.add(new Option(label,key));
+      if(options.has(chosen))select.value=chosen;
+      const rows=matching.filter(g=>!select.value||varietyKey(g)===select.value),usable=rows.filter(g=>g.available);
+      status.textContent="Previsión a 24, 48 y 72 horas · series diarias comparables · precios estimados, no garantizados.";
+      const dateLabel=t=>new Date(t*86400000).toISOString().slice(0,10),asOf=Date.parse(day+"T00:00:00Z")/86400000;
+      const amount=(v,u)=>e(money(v))+" "+e(u);
+      const cards=usable.slice(0,100).map(g=>{
+        const u=g.unitLabel||"€/"+pu(g.priceUnit),first=g.horizons[0],sourceLabel=g.source?"Cotizaciones publicadas":"Compras registradas en SG";
+        const head='<div class="card"><b>'+e(g.product)+' · '+e(g.market)+'</b><p>'+e(g.details||sourceLabel)+'</p><p>Último precio registrado: <b>'+amount(first.last,u)+'</b> · '+e(dateLabel(first.latest))+' · '+first.count+' jornadas recientes</p>';
+        const forecasts=g.horizons.map(p=>{
+          const color=p.direction==="Subida"?"#a13131":p.direction==="Bajada"?"#17683a":"#655719",change=(p.change>=0?"+":"")+(p.change*100).toFixed(1)+" %";
+          const reliable=p.checks>=8&&p.relativeError!==null&&p.relativeError<=0.05;
+          const range=p.low===null?"Intervalo no calculable: faltan pruebas históricas.":"Rango histórico orientativo: "+amount(p.low,u)+" – "+amount(p.high,u);
+          return '<div class="item"><b>'+p.h*24+' h · '+e(dateLabel(asOf+p.h))+' — '+amount(p.estimated,u)+'</b><p style="color:'+color+';font-weight:700">'+e(p.direction)+' · '+e(change)+'</p><p>'+range+'</p><small>'+e(reliable?"Error histórico bajo":"Fiabilidad limitada")+' · '+p.checks+' pruebas posteriores al ajuste'+(p.mae!==null?' · Error medio '+amount(p.mae,u)+' ('+e((p.relativeError*100).toFixed(1))+' %)':'')+(p.checks?' · Dirección acertada '+p.hits+'/'+p.checks:'')+' · '+e(p.method==="trend"?"Tendencia":"Último precio como referencia")+'</small></div>';
+        }).join("");
+        return head+forecasts+'<p class="muted">'+e(sourceLabel)+' · No incorpora ajustes climáticos sin validar.</p></div>';
       }).join("");
       const missing=rows.filter(g=>!g.available);
-      output.innerHTML=renderMarketBrief(day)+(cards||"<p>No hay suficientes jornadas recientes comparables para proyectar precios. No se inventan previsiones.</p>")+(missing.length?'<details><summary>Sin datos suficientes ('+missing.length+')</summary>'+missing.slice(0,100).map(g=>'<p>'+e(g.product)+' · €/'+e(pu(g.priceUnit))+' · '+g.count+' jornadas</p>').join("")+'</details>':'')+'<div class="card"><b>Contraste con fuentes oficiales</b><p>Estas fuentes se abren para consulta; aún no se incorporan automáticamente a la proyección interna.</p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercamadrid.es/buscador-estadisticas/">Mercamadrid · precio y volumen</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mapa.gob.es/en/agricultura/temas/producciones-agricolas/frutas-y-hortalizas/boletin_semanal_precios">MAPA · precios en origen</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.aemet.es/es/eltiempo/prediccion">AEMET · meteorología</a></p></div>';
+      output.innerHTML=(marketBriefLoading?'<p>Consultando series externas…</p>':marketBriefError?'<p>'+e(marketBriefError)+'</p>':"")+
+        '<p class="muted">No se mezclan mercados, variedades, calibres, unidades ni tipos de precio externos. Se compara la tendencia con el último precio y se mide el error en fechas posteriores al ajuste. Los rangos no garantizan la cotización futura.</p>'+
+        (cards||'<p>No hay suficientes cotizaciones diarias recientes para una previsión numérica verificable. Se necesitan al menos cinco jornadas comparables y una referencia de los últimos tres días.</p>')+
+        (missing.length?'<details><summary>Series sin datos suficientes ('+missing.length+')</summary>'+missing.slice(0,100).map(g=>'<p>'+e(g.product)+' · '+e(g.market)+' · '+g.count+' jornadas</p>').join("")+'</details>':'')+
+        '<div class="card"><b>Datos utilizados</b><p>'+internal.length+' registros internos · '+external.length+' cotizaciones diarias externas comparables. Los precios semanales y las referencias sin fecha diaria no se convierten artificialmente en previsiones a 24 horas.</p></div>';
       return;
     }
     if(tab==="groups"){
