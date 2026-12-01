@@ -98,13 +98,15 @@ body{background:#faf8f1!important;color:#202b25}
 const $=id=>document.getElementById(id), TABLES={clients:'sg_clients',orders:'sg_orders',purchases:'sg_purchases'}, CONFIG='sg_config_v7';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let config={url:'https://zyzcnosaavvcijsmcowq.supabase.co',key:'sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7'};try{config={...config,...JSON.parse(localStorage.getItem(CONFIG)||'{}')}}catch{};if(!config.key)config.key='sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7';
+const sgRecordLookup=new WeakMap();
 let api,user,workspace,role,page='inicio',editing=null,syncing=false,lastSync=null,timer=null,records={clients:[],orders:[],purchases:[]};
-const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const sgMadridDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});
+const today=()=>sgMadridDate.format(new Date());
 function parseNum(v){let s=String(v??'').trim().replace(/\s/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');if(!s)return NaN;let n=Number(s);return Number.isFinite(n)?n:NaN}
 function fmt(n){return Number(n||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
 function qty(n){return Number(n||0).toLocaleString('es-ES',{maximumFractionDigits:3})}
 function norm(s){return String(s||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
-function val(id){return $(id)?.value?.trim()||''}function d(r){return r?.data||{}}function get(t,id){return records[t].find(r=>r.id===id)}
+function val(id){return $(id)?.value?.trim()||''}function d(r){return r?.data||{}}function get(t,id){const rows=records[t];let entry=sgRecordLookup.get(rows);if(!entry||entry.size!==rows.length){entry=new Map(rows.map(row=>[row.id,row]));sgRecordLookup.set(rows,entry)}return entry.get(id)}
 function name(id){return d(get('clients',id)).name||'Cliente no encontrado'}
 function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.display='none',6000)}
 function err(e){if(/email rate limit exceeded|over_email_send_rate_limit/i.test(String(e?.message||e)))return "Demasiadas solicitudes de correo. Espera antes de solicitar otro enlace.";if(/invalid login credentials/i.test(String(e?.message||e)))return "Correo o contraseña incorrectos. Comprueba los datos.";return e?.message||String(e)}
@@ -259,8 +261,9 @@ async function enter(){
  }
  let {data,error}=await api.from('sg_members').select('workspace_id,role').eq('user_id',user.id);if(error)throw error;if(!data?.length)throw Error('Este usuario no está registrado como miembro de SG Corredores.');workspace=data[0].workspace_id;role=data[0].role;await sync();$('login').style.display='none';$('app').style.display='block';go('inicio');clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)void sync(true)},12000)}
 async function logout(){clearInterval(timer);if(api)await api.auth.signOut({scope:'local'});user=null;workspace=null;records={clients:[],orders:[],purchases:[]};$('app').style.display='none';$('login').style.display='block'}
-let sgSyncScope=null,sgSyncDirty=false;
-async function sgReadSyncRows(connection,table,space,previous,initial){
+let sgSyncScope=null,sgSyncDirty=false,sgSyncRevision=0;
+let sgSyncTiming=null,sgManifestUnavailable=null;
+async function sgReadSyncRows(connection,table,space,previous,initial,sharedManifest=null){
   async function pages(columns){
     const rows=[];
     let cursor=null;
@@ -276,7 +279,8 @@ async function sgReadSyncRows(connection,table,space,previous,initial){
   }
   if(initial)return pages('id,data,updated_at');
   // A lightweight complete manifest also detects deletes and permission changes.
-  const manifest=await pages('id,updated_at');
+  const manifest=sharedManifest??await pages('id,updated_at');
+  if(manifest.some(row=>typeof row.id!=='string'||typeof row.updated_at!=='string'))throw Error('Listado de cambios no válido.');
   const existing=new Map(previous.map(row=>[row.id,row]));
   const changed=manifest.filter(row=>existing.get(row.id)?.updated_at!==row.updated_at);
   const updated=new Map();
@@ -291,26 +295,36 @@ async function sgReadSyncRows(connection,table,space,previous,initial){
 async function sync(silent=false){
   if(!api||!workspace||syncing)return;
   syncing=true;
+  const started=performance.now();
   const connection=api,space=workspace,uid=user?.id;
   try{
     const keys=Object.keys(TABLES);
     const snapshot=records;
     const previous=keys.map(key=>records[key]);
     const initial=sgSyncScope?.connection!==connection||sgSyncScope?.space!==space||sgSyncScope?.uid!==uid||sgSyncScope?.records!==snapshot;
-    const rows=await Promise.all(keys.map((key,index)=>sgReadSyncRows(connection,TABLES[key],space,previous[index],initial)));
+    let manifest=null;
+    if(!initial&&sgManifestUnavailable!==connection){
+      const response=await connection.rpc('sg10_sync_manifest',{p_workspace:space});
+      if(response.error){
+        if(['PGRST202','42883'].includes(response.error.code))sgManifestUnavailable=connection;
+        else throw response.error;
+      }else if(response.data&&keys.every(key=>Array.isArray(response.data[key])))manifest=response.data;
+      else throw Error('Respuesta de sincronización incompleta.');
+    }
+    const rows=await Promise.all(keys.map((key,index)=>sgReadSyncRows(connection,TABLES[key],space,previous[index],initial,manifest?.[key])));
     if(connection!==api||space!==workspace||uid!==user?.id||records!==snapshot)return;
     // Do not overwrite a purchase/order saved while the network request was running.
     if(keys.some((key,index)=>records[key]!==previous[index])){
       setTimeout(()=>{if(connection===api&&space===workspace&&uid===user?.id)void sync(silent)},0);
       return;
     }
-    const changed=initial||sgSyncDirty||keys.some((key,index)=>{
+    const changed=initial||sgSyncDirty||keys.some((key,index)=>sgSyncScope?.arrays?.[index]!==previous[index])||keys.some((key,index)=>{
       if(rows[index].length!==previous[index].length)return true;
       const known=new Set(previous[index]);
       return rows[index].some(row=>!known.has(row));
     });
-    sgSyncScope={connection,space,uid,records:snapshot};
-    if(changed)keys.forEach((key,index)=>{records[key]=rows[index]});
+    if(changed){keys.forEach((key,index)=>{records[key]=rows[index]});sgSyncRevision++;}
+    sgSyncScope={connection,space,uid,records:snapshot,arrays:keys.map(key=>records[key])};
     sgSyncDirty=false;
     // Alphabetical display order; leave dates, IDs and stored records unchanged.
     if(changed){
@@ -322,9 +336,11 @@ async function sync(silent=false){
       records[key].sort((a,b)=>alphabet.compare(clientNames.get(a.data?.clientId)||'',clientNames.get(b.data?.clientId)||'')||alphabet.compare(field(a,'product'),field(b,'product'))||alphabet.compare(field(a,'variety'),field(b,'variety'))||alphabet.compare(field(a,'caliber'),field(b,'caliber')));
     }
     }
+    sgSyncTiming={ms:Math.round(performance.now()-started),mode:initial?'Inicial':manifest?'Agrupada':'Compatible'};
     lastSync=new Date();
     $('status').textContent='● Sincronizado · '+lastSync.toLocaleTimeString('es-ES');
     if(!editing&&!silent)render();
+    return changed;
   }catch(error){
     if(space!==workspace||uid!==user?.id)return;
     $('status').textContent='⚠ Error de sincronización';
@@ -450,7 +466,7 @@ function sgExportLoads(){
  const blob=new Blob(['\ufeff'+lines.map(row=>row.map(csvCell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='SG_Cargas_'+today()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-function settings(){return `<div class="card"><h2>Ajustes</h2><p><b>Cuenta:</b> ${esc(user?.email||'')}</p><p><b>Rol:</b> ${esc(role||'')}</p><p><b>Espacio:</b> ${esc(workspace||'')}</p><p><b>Última sincronización:</b> ${esc(lastSync?.toLocaleString('es-ES')||'Pendiente')}</p><div class="actions"><button class="primary" onclick="sync()">Sincronizar ahora</button><button class="secondary" onclick="exportData()">Exportar copia JSON</button><button class="danger" onclick="logout()">Cerrar sesión</button></div></div><div class="card"><p class="muted">Sincronización por consulta cada 12 segundos. Los permisos y usuarios se gestionan en Supabase. Las equivalencias de peso fijo se introducen por compra hasta definirlas por producto.</p></div>`}
+function settings(){return `<div class="card"><h2>Ajustes</h2><p><b>Cuenta:</b> ${esc(user?.email||'')}</p><p><b>Rol:</b> ${esc(role||'')}</p><p><b>Espacio:</b> ${esc(workspace||'')}</p><p><b>Última sincronización:</b> ${esc(lastSync?.toLocaleString('es-ES')||'Pendiente')}</p>${role==='owner'&&sgSyncTiming?`<p class="muted">Rendimiento de sincronización: ${sgSyncTiming.ms} ms · ${sgSyncTiming.mode}</p>`:''}<div class="actions"><button class="primary" onclick="sync()">Sincronizar ahora</button><button class="secondary" onclick="exportData()">Exportar copia JSON</button><button class="danger" onclick="logout()">Cerrar sesión</button></div></div><div class="card"><p class="muted">Sincronización por consulta cada 12 segundos. Los permisos y usuarios se gestionan en Supabase. Las equivalencias de peso fijo se introducen por compra hasta definirlas por producto.</p></div>`}
 function exportData(){let blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),workspace,records},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='SG_Corredores_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 const greetings=['¡Hola, equipo! ¡Que no se nos escape ni un tomate!','¡Aguacatín al habla! ¡Hoy repartimos frescura!','¡Vamos, equipo! ¡Las sandías no se venden solas!','¡Buenos días! ¡A por una jornada de fruta y verdura!','¡Que hoy salgan las cajas como churros!'];
 function dance(){let a=$('avo');if(!a)return;a.classList.remove('dance');void a.offsetWidth;a.classList.add('dance')}
