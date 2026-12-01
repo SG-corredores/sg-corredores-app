@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.101",
+  "version": "10.0.0-rc.102",
   "news": [
+    "Descarga permanente del instalador APK desde Ajustes y desde la pantalla de acceso, con enlace copiable para otros móviles o tablets.",
     "Nuevo PIN para empleados existentes sin cambiar su cuenta, con opción de copiar PIN y enlace APK para instalar en tablet.",
     "Sonido de pedidos nuevos de clientes y empleados con pantalla apagada mediante avisos push compatibles. Activación desde la campana; los demás cambios permanecen solo en la aplicación.",
     "Avisos de empleados únicamente en la campana interna, con voz para pedidos nuevos mientras la app está abierta. Sin notificaciones de Chrome ni avisos emergentes de cambios de precio o puesto.",
