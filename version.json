@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.102",
+  "version": "10.0.0-rc.103",
   "news": [
+    "Radar de mercado en una sola tarjeta del inicio; menú privado de cotizaciones y tendencias, sin listados de clientes.",
     "Descarga permanente del instalador APK desde Ajustes y desde la pantalla de acceso, con enlace copiable para otros móviles o tablets.",
     "Nuevo PIN para empleados existentes sin cambiar su cuenta, con opción de copiar PIN y enlace APK para instalar en tablet.",
     "Sonido de pedidos nuevos de clientes y empleados con pantalla apagada mediante avisos push compatibles. Activación desde la campana; los demás cambios permanecen solo en la aplicación.",
