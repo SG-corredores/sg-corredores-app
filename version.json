@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.70",
+  "version": "10.0.0-rc.71",
   "news": [
+    "Corrección del número de versión web y de la consulta de actualizaciones sin caché.",
     "Recuadros más compactos en listados y hojas impresas; cabecera con nombre de cliente y fecha repetida en cada columna o página, también en cargas.",
     "Impresión nativa Android: pedidos, compras y hojas de carga mediante el selector de impresora o Guardar como PDF; requiere APK RC54. Impresión web compatible.",
     "Compras: solo clientes con pedidos pendientes en la fecha elegida; cantidades pendientes tras descontar compras confirmadas, sin mostrar compras completadas.",
