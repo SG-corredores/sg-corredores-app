@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./sg10/ui.css">
   <link rel="stylesheet" href="./sg10/portal.css?v=10.0.0-rc.57">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
-  <script type="module" src="./sg10/portal.js?v=10.0.0-rc.88"></script>
+  <script type="module" src="./sg10/portal.js?v=10.0.0-rc.89"></script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="SG Clientes"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script></head>
 <body>
 <header>
@@ -82,10 +82,15 @@
       <label>Fecha de entrega <input type="date" id="order-date" required></label>
       <label>Texto del pedido <textarea id="source" rows="3" maxlength="5500" placeholder="10 cajas de tomates, 2 palets de manzanas y 3 sacos de cebollas"></textarea></label>
       <div class="sg10-tools portal-order-actions">
-        <button type="button" id="interpret">Interpretar texto con Aguacatín</button>
+        <button type="button" id="paste-order-photo">📋 Pegar foto</button>
+        <button type="button" id="select-order-photo">📷 Seleccionar foto</button>
+        <input id="order-photo-file" type="file" accept="image/*" hidden>
+        <button type="button" id="interpret">Interpretar pedido con Aguacatín</button>
         <button type="button" id="dictate">Dictar pedido</button>
         <button type="button" id="add-line">Añadir artículo</button>
       </div>
+      <div id="order-photo-preview" aria-live="polite"></div><button id="clear-order-photo" type="button" hidden>Quitar foto</button>
+      <p class="muted">Puedes copiar una foto de WhatsApp, pegarla aquí o elegirla de la galería. Revisa las cantidades y unidades antes de confirmar.</p>
       <form id="order-form">
         <div id="lines"></div>
         <button type="submit">Confirmar y guardar</button>
