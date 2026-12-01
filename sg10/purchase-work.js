@@ -80,6 +80,12 @@
     if (role !== "owner" || !buyerChecks) return ownVisible(key);
     return [...buyerChecks].some(id=>id===key || (id && sameSharedGroup(id,key)) || (id===ownBuyer() && ownVisible(key)));
   }
+  function canSeePendingOrder(orderId){
+    if(!loaded)return false;
+    const assigned=assignments.get(orderId)?.assignee;
+    return !assigned||ownVisible(assigned);
+  }
+  window.sg10CanSeePendingOrder=canSeePendingOrder;
   const canAssignQueue = () => role==="owner" || sharedNames.has(trustedBuyerName(user?.id)) || ["kevin","santi"].includes(trustedBuyerName(user?.id));
   const inAssignmentQueue = () => assignmentQueue && canAssignQueue() && page === "resumenpedidos";
   const needsBuyer = row => !currentAssignee(row.id) && remaining(row) > 0;
@@ -119,7 +125,7 @@
   function refreshView() {
     if (page === "micompra") {
       if (!$("content").contains(document.activeElement) || !document.activeElement.matches("input:not([type=checkbox]),select,textarea")) draw();
-    } else if (page === "resumenpedidos") render();
+    } else if (page === "resumenpedidos" || page === "quienpidehoy" || (page === "compras" && window.sg10PurchaseListActive?.()) || page === "inicio") render();
     else if (page === "hoja") decorateOrders();
   }
 
@@ -649,6 +655,43 @@
     },true);
     table.sgRefreshSelection=paint;paint();
   }
+  let todayHoldId="",todayHoldUntil=0;
+  function enableTodayHold(sheet,table){
+    for(const tr of table.querySelectorAll("[data-order-id]")){
+      const id=tr.dataset.orderId,assigned=currentAssignee(id),mine=!!assigned&&ownVisible(assigned);
+      tr.classList.toggle("sg-today-claimed",mine);
+      const product=tr.querySelector('[data-field="product"]');
+      if(product){product.style.userSelect="none";product.style.webkitTouchCallout="none";product.title=mine?"Reservado a tu grupo":"Mantén pulsado para reservar";}
+    }
+    if(table.dataset.sgTodayHold)return;
+    table.dataset.sgTodayHold="1";
+    const hint=document.createElement("small");
+    hint.className="sg-today-claim-hint";
+    hint.textContent="Mantén pulsado un producto para marcarlo. Verde: reservado a tu grupo.";
+    table.before(hint);
+    let timer,start;
+    const clear=()=>{clearTimeout(timer);start=null;};
+    const product=e=>e.target.closest('[data-field="product"]');
+    table.addEventListener("pointerdown",e=>{
+      if(e.button!==0||!product(e)||!loaded||assignmentBusy)return;
+      const id=e.target.closest("[data-order-id]")?.dataset.orderId;
+      if(!id||!canSeePendingOrder(id))return;
+      clear();start=[e.clientX,e.clientY];
+      timer=setTimeout(async()=>{
+        if(!table.isConnected||!start||page!=="quienpidehoy"||assignmentBusy||!canSeePendingOrder(id))return;
+        todayHoldId=id;todayHoldUntil=Date.now()+2000;
+        const assigned=assignments.get(id)?.assignee,mine=ownAssignmentTarget();
+        if(!mine)return toast("No tienes comprador asociado.");
+        if(assigned&&buyerKey(assigned)!==buyerKey(mine))return toast("Ya está reservado a tu grupo.");
+        try{navigator.vibrate?.(35);}catch{}
+        try{const count=await assign([id],assigned?null:mine);if(count!==null)toast(assigned?"Artículo liberado.":"Artículo reservado a tu grupo.");}catch(e){toast(err(e));}
+      },500);
+    });
+    table.addEventListener("pointermove",e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>12)clear();});
+    for(const event of ["pointerup","pointercancel","pointerleave"])table.addEventListener(event,clear);
+    table.addEventListener("contextmenu",e=>{if(product(e))e.preventDefault();});
+    table.addEventListener("click",e=>{if(product(e)&&Date.now()<todayHoldUntil&&e.target.closest("[data-order-id]")?.dataset.orderId===todayHoldId){e.preventDefault();e.stopImmediatePropagation();todayHoldUntil=0;}},true);
+  }
   function decorateOrders() {
     const sheet = $("dailySheet");
     if (!sheet) {holdSelection=null;return;}
@@ -662,7 +705,7 @@
       if (!inAssignmentQueue()) table.before(buyerFilter());
       decorateSummaryAssignments(sheet, table, heading);
     }
-    enableLongSelection(sheet,table);
+    if(page==='quienpidehoy')enableTodayHold(sheet,table);else enableLongSelection(sheet,table);
     if (!sheet.querySelector("[data-print-orders]")) {
       const section = document.createElement("div");
       section.className = "actions";
@@ -846,7 +889,7 @@
     if (!loaded) { toast("Sincroniza la lista de empleados para imprimir."); return false; }
     const groups = new Map();
     for (const row of ordersOn(day, client).sort((a,b)=>sgCompareMerchandise(d(a),d(b)))) {
-      if (summary === "today" ? !window.sg10OrderNeedsPriceOrSupplier?.(row) : summary && !summaryVisible(row)) continue;
+      if (summary === "today" ? !window.sg10WhoTodayVisible?.(row) : summary && !summaryVisible(row)) continue;
       const clientId = d(row).clientId;
       if (!groups.has(clientId)) groups.set(clientId, { company: clientName(row), lines: [] });
       groups.get(clientId).lines.push(printLine(row, Number(d(row).boxes) || 0));
