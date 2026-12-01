@@ -311,6 +311,7 @@ async function goToNotice(row) {
   if (row.kind === "pedido_eliminado") toast("Este pedido fue eliminado.");
 }
 
+let sgRenderedRevision=-1;
 function connectScope() {
   const key = currentScope();
   if (key === scope) return;
@@ -329,12 +330,16 @@ function connectScope() {
   });
   liveApi = api;
   liveChannel = api.channel("sg10-staff-" + crypto.randomUUID());
+  let pendingPalletRender=false;
   for (const table of ["sg_orders","sg_purchases","sg_clients","sg_pallets"]) {
     liveChannel.on("postgres_changes",{event:"*",schema:"public",table,filter:"workspace_id=eq."+workspace},() => {
+      if(table==="sg_pallets")pendingPalletRender=true;
       clearTimeout(syncTimer);
       syncTimer = setTimeout(async () => {
         if (key !== scope || document.hidden) return;
-        await sync(true);
+        const palletChanged=pendingPalletRender;pendingPalletRender=false;
+        const changed=await sync(true);
+        if(changed===false&&!palletChanged&&typeof sgSyncRevision!=="undefined"&&sgRenderedRevision===sgSyncRevision)return;
         const active = document.activeElement;
         if (!editing && !document.querySelector("dialog[open], #dailyDialog:not([hidden])") &&
             !active?.matches("input:not([type=checkbox]),select,textarea") && ["inicio","pedidos","hoja","compras","cargas","consultar","micompra","recepcion","resumenpedidos","quienpidehoy"].includes(page) &&
@@ -707,6 +712,7 @@ render = function (...args) {
   simpleOrderForm();
   updateNav();
   operations.afterRender(page);
+  if(typeof sgSyncRevision!=="undefined")sgRenderedRevision=sgSyncRevision;
   if (page === "comisiones") void dailyCommissions.load();
   return result;
 };
