@@ -1,4 +1,4 @@
-const VERSION = "10.0.0-rc.70";
+const VERSION = "10.0.0-rc.71";
 const CACHE = "sg10-shell-" + VERSION + "-nativefix2";
 const base = self.registration.scope;
 const url = (path) => new URL(path,base).href;
@@ -41,6 +41,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.method !== "GET" || target.origin !== new URL(base).origin || !allowed.has(target.pathname)) return;
+  if (target.pathname === new URL("version.json",base).pathname) {
+    event.respondWith(fetch(request,{cache:"no-store"}));
+    return;
+  }
   event.respondWith((async () => {
     try {
       const response = await fetch(request, {cache:"no-cache"});
