@@ -259,16 +259,19 @@ async function enter(){
  }
  let {data,error}=await api.from('sg_members').select('workspace_id,role').eq('user_id',user.id);if(error)throw error;if(!data?.length)throw Error('Este usuario no está registrado como miembro de SG Corredores.');workspace=data[0].workspace_id;role=data[0].role;await sync();$('login').style.display='none';$('app').style.display='block';go('inicio');clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)void sync(true)},12000)}
 async function logout(){clearInterval(timer);if(api)await api.auth.signOut({scope:'local'});user=null;workspace=null;records={clients:[],orders:[],purchases:[]};$('app').style.display='none';$('login').style.display='block'}
-let sgSyncScope=null;
+let sgSyncScope=null,sgSyncDirty=false;
 async function sgReadSyncRows(connection,table,space,previous,initial){
   async function pages(columns){
     const rows=[];
-    for(let offset=0;;offset+=500){
-      const result=await connection.from(table).select(columns).eq('workspace_id',space)
-        .order('id',{ascending:true}).range(offset,offset+499);
+    let cursor=null;
+    for(;;){
+      let query=connection.from(table).select(columns).eq('workspace_id',space).order('id',{ascending:true}).limit(500);
+      if(cursor!==null)query=query.gt('id',cursor);
+      const result=await query;
       if(result.error)throw result.error;
       rows.push(...result.data);
       if(result.data.length<500)return rows;
+      cursor=result.data[result.data.length-1].id;
     }
   }
   if(initial)return pages('id,data,updated_at');
@@ -301,9 +304,14 @@ async function sync(silent=false){
       setTimeout(()=>{if(connection===api&&space===workspace&&uid===user?.id)void sync(silent)},0);
       return;
     }
-    const changed=initial||keys.some((key,index)=>rows[index].length!==previous[index].length||rows[index].some(row=>!previous[index].includes(row)));
+    const changed=initial||sgSyncDirty||keys.some((key,index)=>{
+      if(rows[index].length!==previous[index].length)return true;
+      const known=new Set(previous[index]);
+      return rows[index].some(row=>!known.has(row));
+    });
     sgSyncScope={connection,space,uid,records:snapshot};
     if(changed)keys.forEach((key,index)=>{records[key]=rows[index]});
+    sgSyncDirty=false;
     // Alphabetical display order; leave dates, IDs and stored records unchanged.
     if(changed){
     const alphabet=new Intl.Collator('es',{sensitivity:'base',numeric:true});
@@ -337,9 +345,10 @@ async function save(t,body,id,expectedStamp){
   if(!result.data?.length)throw Error('El registro cambió en otro dispositivo o ya no tienes acceso. Recarga la vista y revisa los datos.');
   const local=result.data[0];
   records[t]=[local,...records[t].filter(r=>r.id!==local.id)];
+  sgSyncDirty=true;
   return local.id;
 }
-async function remove(t,id){if(!confirm('¿Eliminar este registro?'))return;try{let {data,error}=await api.from(TABLES[t]).delete().eq('workspace_id',workspace).eq('id',id).select('id');if(error)throw error;if(!data?.length)throw Error('No se ha confirmado la eliminación.');records[t]=records[t].filter(row=>row.id!==id);editing=null;await sync();render();toast('Eliminado')}catch(e){toast(err(e))}}
+async function remove(t,id){if(!confirm('¿Eliminar este registro?'))return;try{let {data,error}=await api.from(TABLES[t]).delete().eq('workspace_id',workspace).eq('id',id).select('id');if(error)throw error;if(!data?.length)throw Error('No se ha confirmado la eliminación.');records[t]=records[t].filter(row=>row.id!==id);sgSyncDirty=true;editing=null;await sync();render();toast('Eliminado')}catch(e){toast(err(e))}}
 function go(p){page=p;editing=null;render()}function edit(t,id){editing={t,id,stamp:get(t,id)?.updated_at};render();$('content').scrollTop=0}function cancel(){editing=null;render()}
 function options(selected){return records.clients.map(r=>`<option value="${esc(r.id)}" ${r.id===selected?'selected':''}>${esc(d(r).name)}</option>`).join('')}
 function render(){if($('app').style.display==='none')return;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.textContent.toLowerCase()===page));$('content').innerHTML=({inicio:home,clientes:clients,pedidos:orders,compras:purchases,comisiones:commissions,cargas:sgLoadReports,ajustes:settings}[page]||home)();if(page==='compras')toggleWeight()}
