@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.34";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.81";
 
-export const version = "10.0.0-rc.80";
+export const version = "10.0.0-rc.81";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -86,7 +86,7 @@ export async function detachPush(api, user) {
 }
 
 export function attachInbox({ api, space, user, button, panel, onOpen, onChange, onNew, portal }) {
-  const voice = portal ? null : createOrderVoice(space,user);
+  const voice = portal ? null : createOrderVoice(space,user,api);
   let eventRows = [];
   let readThrough = 0;
   let unreadCount = 0;
@@ -217,7 +217,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
   const channel = api.channel("sg10-events-" + crypto.randomUUID()).on("postgres_changes",{
     schema:"public",table:"sg10_events",event:"INSERT",filter:"workspace_id=eq."+space,
   }, () => { refresh().catch(errorMessage); onChange?.(); }).subscribe();
-  const timer = setInterval(() => { if (!document.hidden) refresh().catch(errorMessage); }, 30_000);
+  const timer = setInterval(() => { if (!document.hidden) refresh().catch(errorMessage); }, 5_000);
   restorePush().catch(errorMessage);
   refresh().then(async () => {
     if (!active) return;
