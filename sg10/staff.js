@@ -1,8 +1,8 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.92";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.93";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.92";
+import { installOperations } from "./operations.js?v=10.0.0-rc.93";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -642,7 +642,7 @@ installDeviceReceiver({
 });
 const originalSettings = settings;
 settings = () => originalSettings() + '<div class="card"><h2>Cambiar de dispositivo</h2><p>Utiliza tu misma cuenta en otro móvil o tablet.</p><button class="primary" type="button" onclick="sg10ChangeDevice()">Cambiar de dispositivo</button></div>' + '<div class="card"><h2>Voz de Aguacatín</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
-  + '</strong></p><button onclick="sg10ReloadWeb()">Recargar versión web</button><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><p id="sg10ReleaseStatus" role="status"></p>'
+  + '</strong></p><button type="button" onclick="sg10ReloadWeb(this)">Recargar versión web</button><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><p id="sg10ReleaseStatus" role="status"></p>'
   + '<ul id="sg10ReleaseNews"></ul><button id="sg10Update" onclick="sg10ApplyRelease(this)" hidden>Actualizar aplicación</button></div>'
   + operations.settingsView();
 window.sg10CheckRelease = async (button) => {
@@ -961,12 +961,32 @@ window.sg10ValidatePurchase = (data) => {
   if (!(kilos(data) > 0)) throw Error("Para confirmar la carga faltan los kilos netos o el peso fijo por caja.");
 };
 
-window.sg10ReloadWeb = function () {
-  if (!confirm("¿Recargar la aplicación? Guarda primero los pedidos en edición.")) return;
-  const target = new URL("./Index.html", location.href);
-  target.searchParams.set("v", version);
-  target.searchParams.set("refresh", String(Date.now()));
-  location.replace(target.href);
+window.sg10ReloadWeb = async function (button) {
+  const status = $("sg10ReleaseStatus");
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  if (status) status.textContent = "Buscando la última versión web…";
+  const timeout = (promise,ms) => Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(Error("Tiempo de espera agotado")),ms))]);
+  try {
+    let latest = version;
+    try { latest = (await timeout(readRelease(),3500)).version; } catch {}
+    try {
+      const registration = await timeout(navigator.serviceWorker?.getRegistration(),1200);
+      if (registration) {
+        await timeout(registration.update(),2500);
+        registration.waiting?.postMessage({type:"SG_SKIP_WAITING"});
+      }
+    } catch {}
+    const target = new URL("./Index.html",location.href);
+    target.searchParams.set("v",latest);
+    target.searchParams.set("refresh",String(Date.now()));
+    if (status) status.textContent = "Recargando versión web " + latest + "…";
+    location.replace(target.href);
+    setTimeout(()=>{if(button)button.disabled=false;if(status?.isConnected)status.textContent="Si no se ha recargado, pulsa de nuevo o cierra y abre la aplicación.";},8000);
+  } catch(error) {
+    if(status)status.textContent="No se pudo recargar: "+error.message;
+    if(button)button.disabled=false;
+  }
 };
 // Compact editor migration, also supports a cached older HTML shell.
 function compactDailyEditor() {
