@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.99";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.100";
 
-export const version = "10.0.0-rc.99";
+export const version = "10.0.0-rc.100";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -124,10 +124,10 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       button.textContent = "🔔 Avisos" + (unreadCount ? " (" + unreadCount + ")" : "");
     }
     if (!expanded) return;
-    panel.innerHTML = '<div class="sg10-tools"><button data-mark>Marcar como leídos</button>' + (portal ? '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : "Activar avisos en este dispositivo") + '</button><button data-unpush>Desactivar push</button>' : '') + '<button data-close>Cerrar avisos</button></div>'
+    panel.innerHTML = '<div class="sg10-tools"><button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
       + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Voz solo para pedidos nuevos</label><button type="button" data-test-voice>Probar sonido</button>' : '')
       + (portal ? '<details><summary>Preferencias de avisos push</summary>' + Object.entries(names).map(([kind,label]) =>
-        '<label class="sg10-check"><input type="checkbox" data-kind="' + kind + '"' + (muted.includes(kind) ? '' : ' checked') + '> ' + esc(label) + '</label>').join('') + '</details>' : '<p class="muted">Avisos en la campana de la aplicación. Solo los pedidos nuevos tienen sonido mientras la aplicación está abierta.</p>')
+        '<label class="sg10-check"><input type="checkbox" data-kind="' + kind + '"' + (muted.includes(kind) ? '' : ' checked') + '> ' + esc(label) + '</label>').join('') + '</details>' : '<p class="muted">Avisos en la campana. Solo los pedidos nuevos tienen voz dentro de la app. Activa el sonido con pantalla apagada para recibir un aviso del sistema por pedido nuevo (Chrome compatible).</p>')
       + '<p data-message role="status"></p><ul class="sg10-notices">'
       + eventRows.map(row => '<li><button data-id="' + row.id + '"><strong>' + esc(names[row.kind] ?? row.kind) + '</strong> '
         + esc([row.client_name,row.kind === "mensaje_cliente" ? String(row.article).slice(0,100) : row.article,row.actor_name].filter(Boolean).join(" · ")) + '<small>'
@@ -183,14 +183,14 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       if (control.hasAttribute("data-close")) open(false);
       if (control.hasAttribute("data-test-voice") && !voice?.test()) errorMessage(Error("Activa los avisos por voz para probar el sonido."));
       if (control.hasAttribute("data-mark")) await update({read_through:Math.max(readThrough,eventRows[0]?.id ?? 0)});
-      if (portal && control.hasAttribute("data-push")) {
+      if (control.hasAttribute("data-push")) {
         await subscribePush(api,space,user);
         currentPushPreference("on");
         pushReady = true;
         draw();
         errorMessage(Error("Dispositivo registrado para recibir avisos."));
       }
-      if (portal && control.hasAttribute("data-unpush")) {
+      if (control.hasAttribute("data-unpush")) {
         await detachPush(api,user);
         currentPushPreference("off");
         pushReady = false;
@@ -218,16 +218,15 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     schema:"public",table:"sg10_events",event:"INSERT",filter:"workspace_id=eq."+space,
   }, () => { refresh().catch(errorMessage); onChange?.(); }).subscribe();
   const timer = setInterval(() => { if (!document.hidden) refresh().catch(errorMessage); }, 5_000);
-  if (portal) restorePush().catch(errorMessage);
-  else {
-    currentPushPreference("off");
+  restorePush().catch(errorMessage);
+  if (!portal) {
     // Retire only already displayed staff notices, not customer portal notices or inbox records.
     navigator.serviceWorker?.getRegistration()?.then(async registration => {
       const shown = await registration?.getNotifications?.() || [];
       for (const notification of shown) {
         try {
           const target = new URL(notification.data?.url || "", location.href);
-          if (notification.data?.url && target.origin === location.origin && target.pathname.toLowerCase().endsWith("/index.html")) notification.close();
+          if (notification.data?.url && target.origin === location.origin && target.pathname.toLowerCase().endsWith("/index.html") && !["Nuevo pedido","Pedido nuevo de cliente"].includes(notification.title)) notification.close();
         } catch {}
       }
     }).catch(()=>{});
