@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.84";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.85";
 
-export const version = "10.0.0-rc.84";
+export const version = "10.0.0-rc.85";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -297,22 +297,6 @@ export async function redeemDirectInvite(api, token, customer) {
 
 export async function prepareWhatsAppInvite(api, workspace, email, company, target) {
   target.textContent = "Preparando invitación…";
-  // Open during the tap, before waiting for the invitation token.
-  let popup;
-  try {
-    popup = window.open("about:blank", "_blank");
-    if (popup) {
-      popup.opener = null;
-      popup.document.title = "SG Corredores";
-      popup.document.body.textContent = "Preparando invitación para WhatsApp…";
-    }
-  } catch {
-    popup?.close();
-    popup = null;
-  }
-
-  let opened = false;
-  try {
     const direct = email === null;
     const {data: token, error} = await (direct
       ? api.rpc("sg10_create_direct_whatsapp_invite", {p_workspace:workspace,p_client:company})
@@ -331,35 +315,43 @@ export async function prepareWhatsAppInvite(api, workspace, email, company, targ
       + ".\n\n📲 Instala SG Corredores en tu móvil:\niPhone: abre el enlace en Safari y sigue la guía para instalar el icono antes de activar el acceso.\nAndroid: abre el enlace en Chrome, pulsa ⋮ y elige Instalar aplicación o Añadir a pantalla de inicio. Si WhatsApp abre su navegador interno, abre el enlace en Chrome antes de activar el acceso.\nNo compartas tu invitación.\n\n" + instructions + "\n" + invitation.href;
 
     const share = document.createElement("a");
-    share.href = "https://wa.me/?text=" + encodeURIComponent(text);
-    share.target = "_blank";
-    share.rel = "noopener noreferrer";
+    const webUrl = "https://wa.me/?text=" + encodeURIComponent(text);
+    const nativeAndroid = navigator.userAgent.includes("SGCorredoresAndroid/");
+    share.href = nativeAndroid ? "whatsapp://send?text=" + encodeURIComponent(text) : webUrl;
+    share.target = "_self";
+    share.rel = "noreferrer";
+    share.referrerPolicy = "no-referrer";
+    share.className = "primary";
     share.textContent = "Abrir WhatsApp";
+
+    const fallback = document.createElement("a");
+    fallback.href = webUrl;
+    fallback.target = "_self";
+    fallback.rel = "noreferrer";
+    fallback.referrerPolicy = "no-referrer";
+    fallback.textContent = "WhatsApp (alternativo)";
 
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "secondary";
     copy.textContent = "Copiar invitación";
     const status = document.createElement("span");
+    status.setAttribute("role","status");
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(text);
-        status.textContent = " Invitación copiada.";
+        status.textContent = " Invitación copiada. Pégala en el chat.";
       } catch {
-        status.textContent = " Puedes compartirla con «Abrir WhatsApp».";
+        const field = document.createElement("textarea");
+        field.readOnly = true;
+        field.value = text;
+        field.setAttribute("aria-label","Texto privado de la invitación");
+        field.rows = 5;
+        field.style.width = "100%";
+        status.replaceChildren("Mantén pulsado el texto y selecciona Copiar.",field);
+        field.focus();field.select();
       }
     };
-    target.replaceChildren(share, " · ", copy, status);
+    target.replaceChildren("Invitación preparada. Elige a quién enviarla en WhatsApp.",document.createElement("br"),share," · ",copy,document.createElement("br"),fallback,document.createElement("br"),status);
 
-    if (popup && !popup.closed) {
-      try {
-        popup.location.replace(share.href);
-        opened = true;
-      } catch {
-        // The visible link also works when this browser blocks the automatic handoff.
-      }
-    }
-  } finally {
-    if (!opened && popup && !popup.closed) popup.close();
-  }
 }
