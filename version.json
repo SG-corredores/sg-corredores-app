@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.91",
+  "version": "10.0.0-rc.92",
   "news": [
+    "Estabilidad: corregido el bucle al recuperar la posición de Aguacatín y limitados los eventos de redimensionado del teclado, manteniendo las sugerencias de puestos y el resto de funciones.",
     "Precio y puesto: edición adaptada al teclado móvil, sugerencias de puestos flotantes y Aguacatín alineado con el walkie salvo posición elegida por el usuario.",
     "Compras parciales de palés: guardar desde un puesto, descontar lo comprado y mantener los palés restantes pendientes.",
     "Zona Clientes: pegar o seleccionar fotos de pedidos, con lectura de Aguacatín y revisión de artículos antes de confirmar.",
