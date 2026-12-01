@@ -1,8 +1,8 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.98";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.99";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.98";
+import { installOperations } from "./operations.js?v=10.0.0-rc.99";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -326,12 +326,6 @@ function connectScope() {
   walkie.setScope(key);
   if (!key) return;
   inbox = attachInbox({api,space:workspace,user:user.id,button:notices,panel:noticePanel,onOpen:goToNotice,
-    onNew: event => {
-      if (event.kind === "pedido_cliente" || event.kind === "nuevo_pedido") toast("Pedido nuevo · " + (event.client_name || "Cliente"));
-      if (event.kind === "puesto") toast("Puesto actualizado · " + [event.client_name,event.article].filter(Boolean).join(" · "));
-      if (event.kind === "precio") toast("Precio actualizado · " + [event.client_name,event.article].filter(Boolean).join(" · "));
-      if (event.kind === "mensaje_cliente") toast("Mensaje nuevo · " + (event.client_name || "Cliente"));
-    },
   });
   liveApi = api;
   liveChannel = api.channel("sg10-staff-" + crypto.randomUUID());
