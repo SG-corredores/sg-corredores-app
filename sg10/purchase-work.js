@@ -824,13 +824,15 @@
     let quantity = amount > 0 ? amountLabel(row, amount) : "";
     if (pallets && Number(x.sgBoughtPallets) > 0) quantity = amountLabel(row, Number(x.sgBoughtPallets));
     else if (pallets && amount > 0) quantity = qty(amount) + " " + sgUnitLabel({ quantityUnit: "cajas" }, amount);
-    const received = purchase && Boolean(x.receivedAt);
+    const received = Boolean(x.receivedAt) || (purchase && x.status === "Cargado");
     const label = received ? "Recepción confirmada de " : "Confirmar recepción de ";
     if(skipped)return '<tr class="sg-no-load" style="color:#a22626"><td><s>'+esc([quantity,product].filter(Boolean).join(" "))+'</s> <b>NO SE CARGA</b></td><td>—</td><td>NO SE CARGA</td></tr>';
     const control = purchase
       ? '<button type="button" data-receipt="' + esc(row.id) + '" aria-label="' + esc(label + product) + '"'
-        + (received ? ' class="primary" style="background:#208b49;color:white;opacity:1" disabled>✓ Recibido' : ' class="secondary" style="white-space:nowrap;min-height:40px">Recepción') + '</button>'
-      : '<small>Pendiente</small>';
+        + (received ? ' class="primary" style="background:#208b49;color:white;opacity:1" disabled>✓ Recibido' : ' class="secondary" style="white-space:nowrap;min-height:40px">✓ Recibir') + '</button>'
+      : String(x.supplier||"").trim()&&!purchase
+        ? '<button type="button" data-order-receipt="'+esc(row.id)+'" aria-label="'+esc(label+product)+'"'+(received?' class="primary" style="background:#208b49;color:white;opacity:1" disabled>✓ Recibido':' class="secondary" style="white-space:nowrap;min-height:40px">✓ Recibir')+'</button>'
+        : '<small>Pendiente</small>';
     return '<tr class="' + (received ? "done" : "pending") + '"><td><span class="sg-load-cell">'
       + (showClient ? '<small>' + esc(clientName(row)) + '</small>' : '')
       + '<b>' + esc([quantity, product].filter(Boolean).join(" ")) + '</b></span></td><td><span class="sg-load-cell">'
@@ -858,7 +860,7 @@
       + '<select aria-label="Cliente de recepción" id="sgReceptionClient">' + clientOptions + '</select>'
       + '<button type="button" data-reception-step="1" aria-label="Cliente siguiente">›</button>'
       + '<input type="date" aria-label="Fecha de recepción" id="sgReceptionDate" value="' + esc(day) + '"></div>'
-      + '<div class="actions"><button type="button" class="primary" data-reception-camera>📷 Recuento con cámara</button></div>'
+      + '<div class="actions"><button type="button" class="primary" data-reception-camera>📷 Recuento con cámara</button><button type="button" onclick="sgGo(\'pales\')">Previsión de palets</button></div>'
       + '<table><thead><tr><th>Producto</th><th>Puesto</th><th>Recepción</th></tr></thead><tbody>'
       + loadGroups(rows)
       + '</tbody></table>' + (rows.length ? '<p class="muted">Desliza para cambiar de cliente.</p>' : '<p>Sin mercancía anotada para esta fecha.</p>') + "</section>";
@@ -894,6 +896,17 @@
       start = null;
       if (Math.abs(dx) > 65 && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
     }, { passive: true });
+    for (const button of panel.querySelectorAll("[data-order-receipt]:not(:disabled)")) button.onclick = async () => {
+      const account=scope(), row=get("orders",button.dataset.orderReceipt), x=d(row);
+      if(!row||cancelled.has(x.status)||!String(x.supplier||"").trim()||records.purchases.some(p=>!cancelled.has(d(p).status)&&d(p).orderId===row.id))return toast("Actualiza la recepción antes de confirmar.");
+      button.disabled=true;
+      try{
+        await save("orders",{...x,receivedAt:new Date().toISOString(),receivedBy:user.id},row.id,row.updated_at);
+        if(scope()!==account)return;
+        if(page==="recepcion"||page==="cargas")render();
+        toast("Recepción confirmada.");
+      }catch(error){button.disabled=false;toast(err(error));}
+    };
     for (const button of panel.querySelectorAll("[data-receipt]:not(:disabled)")) button.onclick = async () => {
       const account = scope();
       button.disabled = true;
