@@ -298,7 +298,7 @@
     return ordersOn(day).filter(row => remaining(row) > 0 && matchesProduct(row, filter)
       && (assignee ? buyerKey(currentAssignee(row.id)) === buyerKey(assignee) && (role === "owner" || workVisible(row.id))
         : workVisible(row.id)))
-      .sort((a, b) => productName(a).localeCompare(productName(b), "es") || clientName(a).localeCompare(clientName(b), "es"));
+      .sort((a, b) => sgCompareMerchandise(d(a),d(b)) || clientName(a).localeCompare(clientName(b), "es"));
   }
   function groupsFor(rows) {
     const groups = new Map();
@@ -686,7 +686,7 @@
     return [...groups.entries()].sort((a,b)=>name(a[0]).localeCompare(name(b[0]),"es")).map(([id,lines])=>{
       const kinds=[...new Set(["pales","cajas","sacos","kg",...lines.map(loadKind)])];
       return '<tr><th colspan="3" style="color:#17613c;font-size:1.15em">'+esc(name(id))+'</th></tr>'+kinds.map(kind=>{
-        const subset=lines.filter(line=>loadKind(line)===kind).sort((a,b)=>productName(a.row).localeCompare(productName(b.row),"es"));
+        const subset=lines.filter(line=>loadKind(line)===kind).sort((a,b)=>sgCompareMerchandise(d(a.row),d(b.row),kind,kind));
         if(!subset.length)return "";
         const label=({pales:"PALETS",cajas:"cajas",sacos:"Sacos",kg:"Kilos"})[kind]||kind;
         return '<tr><th colspan="3" style="background:#e5efe8;color:#183b27">'+esc(label)+'</th></tr>'+subset.map(line=>loadRow(line,false)).join("");
@@ -845,7 +845,7 @@
   function printOrders(client, day, summary = false) {
     if (!loaded) { toast("Sincroniza la lista de empleados para imprimir."); return false; }
     const groups = new Map();
-    for (const row of ordersOn(day, client)) {
+    for (const row of ordersOn(day, client).sort((a,b)=>sgCompareMerchandise(d(a),d(b)))) {
       if (summary && !summaryVisible(row)) continue;
       const clientId = d(row).clientId;
       if (!groups.has(clientId)) groups.set(clientId, { company: clientName(row), lines: [] });
