@@ -1,8 +1,8 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.101";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.102";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.101";
+import { installOperations } from "./operations.js?v=10.0.0-rc.102";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -634,9 +634,16 @@ installDeviceReceiver({
  pendingInvite:()=>Boolean(localStorage.getItem("sg10-staff-invite")||localStorage.getItem("sg10-portal-invite")),
  onSession:async(session)=>{user=session.user;try{await enter();if($("app").style.display!=="block")throw Error("No se pudo abrir la cuenta de empleado.");}catch(e){user=null;workspace=null;throw e;}}
 });
+const apkDownloadUrl = "https://github.com/SG-corredores/sg-corredores-app/releases/latest/download/SG-Corredores.apk";
+window.sg10DownloadApk = () => { window.location.assign(apkDownloadUrl); };
+window.sg10CopyApkLink = async () => {
+  const status = document.getElementById("sg10ApkStatus");
+  try { await navigator.clipboard.writeText(apkDownloadUrl); if(status)status.textContent="Enlace copiado. Ábrelo en Chrome en el móvil o tablet de destino."; }
+  catch { if(status){const field=document.createElement("input");field.readOnly=true;field.value=apkDownloadUrl;status.replaceChildren(field);field.focus();field.select();} }
+};
 const originalSettings = settings;
 settings = () => originalSettings() + '<div class="card"><h2>Cambiar de dispositivo</h2><p>Utiliza tu misma cuenta en otro móvil o tablet.</p><button class="primary" type="button" onclick="sg10ChangeDevice()">Cambiar de dispositivo</button></div>' + '<div class="card"><h2>Voz de Aguacatín</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
-  + '</strong></p><button type="button" onclick="sg10ReloadWeb(this)">Recargar versión web</button><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><p id="sg10ReleaseStatus" role="status"></p>'
+  + '</strong></p><button type="button" onclick="sg10ReloadWeb(this)">Recargar versión web</button><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><div class="actions"><button type="button" class="primary" onclick="sg10DownloadApk()">Descargar APK</button><button type="button" class="secondary" onclick="sg10CopyApkLink()">Copiar enlace APK</button></div><p class="muted">Descarga el instalador Android completo, incluso si ya tienes la última versión.</p><div id="sg10ApkStatus" role="status"></div><p id="sg10ReleaseStatus" role="status"></p>'
   + '<ul id="sg10ReleaseNews"></ul><button id="sg10Update" onclick="sg10ApplyRelease(this)" hidden>Actualizar aplicación</button></div>'
   + operations.settingsView();
 window.sg10CheckRelease = async (button) => {
