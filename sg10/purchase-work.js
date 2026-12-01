@@ -162,6 +162,7 @@
   function connect() {
     const account = scope();
     if (account === workspaceScope) return;
+    holdSelection=null;
     if (live) liveApi.removeChannel(live);
     clearTimeout(refreshTimer);
     live = null;
@@ -574,30 +575,78 @@
     sheet.querySelector("h2").after(toolbar);
   }
 
+  // Keep selection when periodic synchronization redraws the same client's sheet.
+  let holdSelection=null;
   function enableLongSelection(sheet,table) {
-    if(table.dataset.sgLongSelection)return;
+    const context=scope()+"|"+page+"|"+sgClientDate()+"|"+($("dailyClient")?.value||"");
+    if(!holdSelection||holdSelection.context!==context)holdSelection={context,chosen:new Set(),active:false};
+    const selection=holdSelection,chosen=selection.chosen;
+    if(table.dataset.sgLongSelection){table.sgRefreshSelection?.();return;}
     table.dataset.sgLongSelection="1";
-    const chosen=new Set();
-    let active=false,timer,start,suppress=false;
+    let timer,start,suppressUntil=0,suppressId="";
     const bar=document.createElement("div");
-    bar.className="sg-work-actions";
-    bar.style.cssText="position:sticky;bottom:0;z-index:20;padding:10px;background:var(--card,#fff);color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:8px";
-    bar.innerHTML='<strong data-total></strong><button type="button" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Asignar comprador…</option>'+memberOptions("",assignmentBuyers())+'</select><button type="button" data-clear>Retirar asignación</button><button type="button" data-cancel>Cancelar</button>';
-    table.after(bar);
-    const eligible=tr=>{const id=tr?.dataset.orderId;const row=id&&get("orders",id);return loaded&&row&&canEdit(id)&&(remaining(row)>0||currentAssignee(id));};
-    function paint(){bar.style.display=active?"flex":"none";bar.querySelector("[data-total]").textContent=chosen.size+" seleccionados";for(const tr of table.querySelectorAll("[data-order-id]")){tr.style.outline=chosen.has(tr.dataset.orderId)?"2px solid #26804c":"";tr.style.outlineOffset="-2px";tr.setAttribute("aria-selected",String(chosen.has(tr.dataset.orderId)));}}
+    bar.className="sg-work-actions sg-long-selection";
+    bar.style.cssText="position:sticky;top:0;z-index:20;padding:9px;background:var(--card,#fff);color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:8px;align-items:center";
+    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-cancel>Cancelar</button>';
+    table.before(bar);
+    const target=bar.querySelector("[data-target]"),assignButton=bar.querySelector("[data-assign]");
+    const eligible=tr=>{const id=tr?.dataset.orderId;const row=id&&get("orders",id);return !!(loaded&&row&&canEdit(id)&&(remaining(row)>0||currentAssignee(id)));};
+    const rows=()=>[...table.querySelectorAll("[data-order-id]")];
+    function paint(){
+      const visible=new Set(rows().filter(eligible).map(tr=>tr.dataset.orderId));
+      if(loaded)for(const id of chosen)if(!visible.has(id))chosen.delete(id);
+      const old=target.value;target.innerHTML='<option value="">Elegir comprador…</option>'+memberOptions("",assignmentBuyers());if([...target.options].some(o=>o.value===old))target.value=old;
+      bar.style.display=selection.active?"flex":"none";
+      table.dataset.sgSelecting=selection.active?"1":"0";
+      bar.querySelector("[data-total]").textContent=chosen.size+" seleccionados";
+      assignButton.disabled=!chosen.size||!target.value||assignmentBusy;
+      for(const ctrl of bar.querySelectorAll("[data-mine],[data-clear]"))ctrl.disabled=!chosen.size||assignmentBusy;
+      for(const tr of rows()){
+        const on=chosen.has(tr.dataset.orderId);tr.classList.toggle("sg-order-selected",on);tr.setAttribute("aria-selected",String(on));
+        tr.style.outline=on?"2px solid #26804c":"";tr.style.outlineOffset="-2px";
+        const product=tr.querySelector('[data-field="product"]');
+        if(product){product.style.userSelect="none";product.style.webkitTouchCallout="none";product.title="Toca para editar; mantén pulsado para asignar comprador";}
+      }
+    }
     function toggle(tr){if(!eligible(tr))return;const id=tr.dataset.orderId;chosen.has(id)?chosen.delete(id):chosen.add(id);paint();}
-    function cancel(){active=false;chosen.clear();paint();}
-    async function apply(target){if(!chosen.size)return;try{await assign([...chosen],target);cancel();toast("Asignación actualizada.");}catch(e){toast(err(e));}}
-    bar.querySelector("[data-mine]").onclick=()=>apply(ownAssignmentTarget());
-    bar.querySelector("[data-target]").onchange=e=>{if(e.target.value)apply(e.target.value);};
+    function cancel(){selection.active=false;chosen.clear();paint();}
+    async function apply(buyer){
+      if(!chosen.size||assignmentBusy||holdSelection!==selection)return;
+      if(buyer&&!canChooseBuyer(buyer))return toast("Comprador no autorizado.");
+      if(!buyer&&!confirm("¿Retirar la asignación de los pedidos seleccionados?"))return;
+      try{const count=await assign([...chosen],buyer);cancel();if(count!==null)toast("Asignación actualizada.");}
+      catch(e){toast(err(e));paint();}
+    }
+    bar.querySelector("[data-mine]").onclick=()=>{const mine=ownAssignmentTarget();if(mine)void apply(mine);else toast("No tienes comprador asociado.");};
+    target.onchange=()=>{assignButton.disabled=!chosen.size||!target.value||assignmentBusy;};
+    assignButton.onclick=()=>{if(target.value)void apply(target.value);};
     bar.querySelector("[data-clear]").onclick=()=>apply(null);
     bar.querySelector("[data-cancel]").onclick=cancel;
-    table.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,input,select,a,textarea"))return;const tr=e.target.closest("[data-order-id]");if(!eligible(tr))return;suppress=false;start=[e.clientX,e.clientY];clearTimeout(timer);timer=setTimeout(()=>{active=true;suppress=true;toggle(tr);},550);});
-    table.addEventListener("pointermove",e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>10)clearTimeout(timer);});
-    for(const event of ["pointerup","pointercancel","pointerleave"])table.addEventListener(event,()=>{clearTimeout(timer);start=null;});
-    table.addEventListener("contextmenu",e=>{if(active||eligible(e.target.closest("[data-order-id]")))e.preventDefault();});
-    table.addEventListener("click",e=>{if(!active&&!suppress)return;const tr=e.target.closest("[data-order-id]");if(!tr)return;e.preventDefault();e.stopImmediatePropagation();if(suppress){suppress=false;return;}toggle(tr);},true);
+    const productOrRow=e=>!e.target.closest("input,select,a,textarea,button:not([data-field='product'])");
+    function clearHold(){clearTimeout(timer);start=null;}
+    table.addEventListener("pointerdown",e=>{
+      if(e.button!==0||!productOrRow(e)||selection.active)return;
+      const tr=e.target.closest("[data-order-id]");if(!tr)return;
+      if(!loaded)return;
+      if(!eligible(tr))return;
+      suppressUntil=0;start=[e.clientX,e.clientY];clearTimeout(timer);
+      timer=setTimeout(()=>{
+        if(!table.isConnected||holdSelection!==selection||!start||!eligible(tr))return;
+        selection.active=true;suppressId=tr.dataset.orderId;suppressUntil=Date.now()+1500;toggle(tr);
+        try{navigator.vibrate?.(35);}catch{}
+      },500);
+    });
+    table.addEventListener("pointermove",e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>12)clearHold();});
+    for(const event of ["pointerup","pointercancel","pointerleave"])table.addEventListener(event,clearHold);
+    table.addEventListener("contextmenu",e=>{if(productOrRow(e)&&e.target.closest("[data-order-id]"))e.preventDefault();});
+    table.addEventListener("click",e=>{
+      if(!selection.active)return;
+      const tr=e.target.closest("[data-order-id]");if(!tr)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(Date.now()<suppressUntil&&tr.dataset.orderId===suppressId){suppressUntil=0;return;}
+      if(eligible(tr))toggle(tr);else toast("Este pedido no está disponible para asignar.");
+    },true);
+    table.sgRefreshSelection=paint;paint();
   }
   function decorateOrders() {
     const sheet = $("dailySheet");
