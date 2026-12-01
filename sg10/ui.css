@@ -124,13 +124,14 @@
   @page { size: A4 landscape; margin: 8mm 13.5mm; }
   body.sg-work-print-active > :not(#sg-work-print) { display: none !important; }
   body.sg-work-print-active { background: white !important; color: black; overflow: visible !important; }
-  body.sg-work-print-active #sg-work-print { display: block; width: 270mm; max-width: none; margin: 0; padding: 0; font: 10.5pt/1.12 Arial, sans-serif; }
+  body.sg-work-print-active #sg-work-print { display: block; width: 270mm; max-width: none; margin: 0; padding: 0; font: 8.5pt/1.1 Arial, sans-serif; }
   #sg-work-print > article + article, #sg-work-print > section + section { page-break-before: always; break-before: page; }
   #sg-work-print .sg-work-print-columns { display: grid; grid-template-columns: 130mm 130mm; gap: 10mm; }
   #sg-work-print h2, #sg-work-print p { margin: 0 0 1mm; text-align: center; color: black; }
-  #sg-work-print h2 { font-size: 15pt; }
-  #sg-work-print table { width: 130mm; table-layout: fixed; border-collapse: collapse; }
-  #sg-work-print th, #sg-work-print td { border: .2mm solid #888; padding: .55mm; text-align: left; overflow-wrap: anywhere; }
+  #sg-work-print h2 { font-size: 12pt; }
+  #sg-work-print h3 { font-size: 10pt; margin: 1mm 0; }
+  #sg-work-print table { width: 130mm; table-layout: fixed; border-collapse: collapse; font: inherit; }
+  #sg-work-print th, #sg-work-print td { border: .2mm solid #888; padding: .4mm; text-align: left; overflow-wrap: anywhere; }
   #sg-work-print thead { display: table-header-group; }
   #sg-work-print .sg-print-client th { text-align:center; border:0; padding:1mm 0 2mm; }
   #sg-work-print .sg-print-client h2 { margin:0; color:#174b35; }
