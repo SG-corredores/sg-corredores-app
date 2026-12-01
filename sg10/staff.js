@@ -34,14 +34,126 @@ nav.replaceChildren(...primaryRoutes.map(([label,route]) => {
   button.onclick = () => route === "more" ? openMore() : go(route);
   return button;
 }));
+
+function sgCommercialStats(orders,purchases,day,days=30){
+  const n=v=>String(v??"").normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase().replace(/\s+/g," ");
+  const alive=x=>!["Cancelado","Anulado"].includes(x.status)&&x.sgNoCarga!==true;
+  const product=x=>[x.product,x.variety,x.caliber||x.calibre].map(v=>String(v??"").trim()).filter(Boolean).join(" · ");
+  const key=x=>JSON.stringify([n(x.product),n(x.variety),n(x.caliber||x.calibre)]);
+  const unit=x=>x.quantityUnit||"cajas";
+  const from=new Date(day+"T12:00:00Z");from.setUTCDate(from.getUTCDate()-days+1);
+  const earliest=from.toISOString().slice(0,10);
+  const history=x=>alive(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x.date||"")&&x.date>=earliest&&x.date<day&&n(x.product);
+  const links=new Map(),prices=[],groups=new Map(),demand=new Map(),clientDays=new Map(),existing=new Set();
+  const done=new Set(["Comprado","Cargado","Preparado","Completado","Entregado"]);
+  const weekday=v=>new Date(v+"T12:00:00Z").getUTCDay();
+  for(const p of purchases){const x=p.data||{};if(!alive(x)||!x.orderId)continue;if(!links.has(x.orderId))links.set(x.orderId,[]);links.get(x.orderId).push(x);}
+  function addPrice(x){
+    const value=x.priceCents!=null?Number(x.priceCents)/100:x.price==null||x.price===""?NaN:Number(x.price);
+    if(!alive(x)||!n(x.product)||!n(x.supplier)||!Number.isFinite(value)||value<0||!["kg","caja","pale"].includes(x.priceUnit)||!/^\d{4}-\d{2}-\d{2}$/.test(x.date||"")||x.date<earliest||x.date>day)return;
+    prices.push({key:key(x),product:product(x),supplier:String(x.supplier).trim(),supplierKey:n(x.supplier),price:value,priceUnit:x.priceUnit,date:x.date});
+  }
+  for(const p of purchases)addPrice(p.data||{});
+  for(const order of orders){
+    const x=order.data||{}, linked=links.get(order.id)||[];
+    if(!alive(x)||!n(x.product)||!x.clientId)continue;
+    if(!linked.length)addPrice(x);
+    const total=Number(x.boxes);if(!Number.isFinite(total)||total<=0)continue;
+    const k=key(x),u=unit(x),gk=JSON.stringify([k,u]);
+    if(x.date===day)existing.add(JSON.stringify([x.clientId,gk]));
+    if(history(x)){
+      if(!clientDays.has(x.clientId))clientDays.set(x.clientId,new Set());
+      clientDays.get(x.clientId).add(x.date);
+      if(!demand.has(gk))demand.set(gk,{key:k,gk,product:product(x),unit:u,clients:new Map()});
+      const cs=demand.get(gk).clients,c=cs.get(x.clientId)||new Map();
+      c.set(x.date,(c.get(x.date)||0)+total);cs.set(x.clientId,c);
+    }
+    if(x.date!==day||done.has(x.status))continue;
+    const sourced=linked.filter(p=>unit(p)===u&&(done.has(p.status)||n(p.supplier))).reduce((sum,p)=>{
+      const v=Number(u==="pales"?p.sgBoughtPallets:p.boxes);return sum+(Number.isFinite(v)&&v>0?v:0);
+    },0);
+    const pending=linked.length?Math.max(0,total-sourced):n(x.supplier)?0:total;
+    if(pending<=1e-6)continue;
+    if(!groups.has(gk))groups.set(gk,{product:product(x),unit:u,clients:new Map(),quantity:0});
+    const g=groups.get(gk);g.quantity+=pending;g.clients.set(x.clientId,(g.clients.get(x.clientId)||0)+pending);
+  }
+  const predictions=[];
+  for(const g of demand.values())for(const [id,dates] of g.clients){
+    const all=[...(clientDays.get(id)||[])],same=all.filter(v=>weekday(v)===weekday(day)),matched=[...dates].filter(([v])=>weekday(v)===weekday(day));
+    const eligible=same.length>=3,base=eligible?same:all,hits=eligible?matched:[...dates];
+    if(base.length<3||hits.length<2||hits.length/base.length<0.5||existing.has(JSON.stringify([id,g.gk])))continue;
+    predictions.push({id,product:g.product,unit:g.unit,typical:sgCommercialMedian(hits.map(([,q])=>q)),hits:hits.length,base:base.length,frequency:hits.length/base.length,sameWeekday:eligible});
+  }
+  return {prices,groups:[...groups.values()],demand:[...demand.values()],predictions,earliest,n};
+}
+function sgCommercialMedian(values){
+  const sorted=[...values].sort((a,b)=>a-b),mid=Math.floor(sorted.length/2);
+  return sorted.length?(sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2):null;
+}
+function sgOpenCommercial(){
+  if(role!=="owner"||!user||user.is_anonymous)return;
+  const scope=workspace+":"+user.id,dialog=operations.dialog("Herramientas comerciales"),content=dialog.querySelector("[data-content]");
+  content.innerHTML='<div class="sg10-more-menu"><button type="button" data-tab="prices">Comparar puestos</button><button type="button" data-tab="groups">Compra agrupada</button><button type="button" data-tab="radar">Oportunidades</button><button type="button" data-tab="predict">Predicción de pedidos</button></div><label>Producto<input type="search" data-query placeholder="Ej. aguacate calibre 14"></label><label>Fecha de consulta<input type="date" data-day></label><label>Historial<select data-days><option value="30">30 días</option><option value="90">90 días</option></select></label><div data-offer hidden><label>Precio ofrecido<input data-amount inputmode="decimal" placeholder="Ej. 1,60"></label><label>Unidad de precio<select data-unit><option value="kg">€/kg</option><option value="caja">€/caja</option><option value="pale">€/palet</option></select></label></div><label data-client-label hidden>Cliente<select data-client><option value="">Todos</option></select></label><button type="button" class="secondary" data-refresh>Actualizar datos</button><p data-status role="status"></p><div data-output></div>';
+  const el=sel=>content.querySelector(sel),output=el("[data-output]"),status=el("[data-status]");
+  el("[data-day]").value=today();el("[data-day]").min="2000-01-01";el("[data-day]").max="2100-12-31";
+  for(const row of records.clients){const opt=document.createElement("option");opt.value=row.id;opt.textContent=name(row.id);el("[data-client]").append(opt);}
+  let tab="prices",data=null,cacheKey="",orderSource,purchaseSource;
+  const e=html,number=v=>qty(Math.round(v*1000)/1000),money=v=>fmt(v),unit=u=>u==="pales"?"palets":u,pu=u=>u==="pale"?"palet":u;
+  const active=()=>role==="owner"&&!user?.is_anonymous&&workspace+":"+user?.id===scope;
+  const match=product=>data.n(el("[data-query]").value).split(" ").every(word=>data.n(product).includes(word));
+  function paint(){
+    if(!active()){dialog.close();return;}
+    const day=el("[data-day]").value||today(),days=Number(el("[data-days]").value),ck=day+":"+days;
+    if(!data||ck!==cacheKey||orderSource!==records.orders||purchaseSource!==records.purchases){
+      data=sgCommercialStats(records.orders,records.purchases,day,days);cacheKey=ck;orderSource=records.orders;purchaseSource=records.purchases;
+    }
+    el("[data-offer]").hidden=tab!=="radar";el("[data-client-label]").hidden=tab!=="predict";el("[data-days]").closest("label").hidden=tab==="groups";
+    for(const b of content.querySelectorAll("[data-tab]")){b.classList.toggle("primary",b.dataset.tab===tab);b.setAttribute("aria-pressed",String(b.dataset.tab===tab));}
+    if(tab==="groups"){
+      const rows=data.groups.filter(g=>g.clients.size>1&&match(g.product)).sort((a,b)=>a.product.localeCompare(b.product,"es"));
+      status.textContent="Pendientes de la fecha elegida · solo productos y unidades equivalentes.";
+      output.innerHTML=rows.map(g=>'<div class="card"><b>'+e(g.product)+' · '+e(number(g.quantity)+" "+unit(g.unit))+'</b><p>'+g.clients.size+' clientes</p>'+[...g.clients].map(([id,q])=>'<p>'+e(name(id))+' · '+e(number(q)+" "+unit(g.unit))+'</p>').join("")+'</div>').join("")||"<p>No hay coincidencias pendientes de varios clientes.</p>";return;
+    }
+    if(tab==="predict"){
+      const client=el("[data-client]").value;
+      const rows=data.predictions.filter(g=>(!client||client===g.id)&&match(g.product)).sort((a,b)=>b.frequency-a.frequency||b.hits-a.hits||name(a.id).localeCompare(name(b.id),"es"));
+      status.textContent="Previsión orientativa: frecuencia en jornadas anteriores del cliente, sin incluir pedidos ya anotados para esa fecha. No es una probabilidad garantizada.";
+      output.innerHTML=rows.slice(0,100).map(g=>'<div class="card"><b>'+e(name(g.id))+' · '+e(g.product)+'</b><p>Cantidad habitual: '+e(number(g.typical)+" "+unit(g.unit))+'</p><p>'+g.hits+' de '+g.base+' jornadas con pedido ('+Math.round(g.frequency*100)+' % histórico)'+(g.sameWeekday?' · mismo día de la semana':' · todas las jornadas')+'</p></div>').join("")||"<p>No hay suficientes pedidos repetidos para hacer una previsión fiable con estos filtros.</p>";return;
+    }
+    const sets=new Map();
+    for(const row of data.prices){if(!match(row.product))continue;const k=JSON.stringify([row.key,row.priceUnit]);if(!sets.has(k))sets.set(k,[]);sets.get(k).push(row);}
+    if(tab==="prices"){
+      status.textContent="Precios registrados desde "+data.earliest+" · no son ofertas actuales.";
+      output.innerHTML=[...sets.values()].sort((a,b)=>a[0].product.localeCompare(b[0].product,"es")).slice(0,80).map(rows=>{
+        const bySupplier=new Map();for(const row of rows){if(!bySupplier.has(row.supplierKey))bySupplier.set(row.supplierKey,[]);bySupplier.get(row.supplierKey).push(row);}
+        const suppliers=[...bySupplier.values()].map(rs=>({name:rs[0].supplier,median:sgCommercialMedian(rs.map(r=>r.price)),min:Math.min(...rs.map(r=>r.price)),count:rs.length,last:[...rs].sort((a,b)=>b.date.localeCompare(a.date))[0]})).sort((a,b)=>a.median-b.median);
+        return '<div class="card"><b>'+e(rows[0].product)+' · €/'+e(pu(rows[0].priceUnit))+'</b>'+suppliers.map(v=>'<p><b>'+e(v.name)+'</b> · Mediana '+e(money(v.median))+' · Mín. '+e(money(v.min))+'<br>Último '+e(money(v.last.price))+' ('+e(v.last.date)+') · '+v.count+' registros</p>').join("")+'</div>';
+      }).join("")||"<p>No hay precios comparables en este periodo.</p>";return;
+    }
+    const raw=el("[data-amount]").value.trim().replace(/\s/g,"").replace(",","."),amount=raw===""?NaN:Number(raw),priceUnit=el("[data-unit]").value;
+    if(!el("[data-query]").value.trim()||!Number.isFinite(amount)||amount<0){status.textContent="Escribe el producto y el precio ofrecido.";output.innerHTML="";return;}
+    status.textContent="Estimaciones históricas, no pedidos confirmados. No se envían ofertas automáticamente.";
+    const opportunities=[...sets.values()].filter(rs=>rs[0].priceUnit===priceUnit);
+    output.innerHTML=opportunities.map(rs=>{
+      const ref=sgCommercialMedian(rs.map(r=>r.price)),diff=ref>0?(ref-amount)/ref*100:null;
+      const clients=data.demand.filter(g=>g.key===rs[0].key).flatMap(g=>[...g.clients].map(([id,ds])=>({id,unit:g.unit,hits:ds.size,typical:sgCommercialMedian([...ds.values()])}))).sort((a,b)=>b.hits-a.hits);
+      return '<div class="card"><b>'+e(rs[0].product)+'</b><p>Oferta '+e(money(amount))+'/'+e(pu(priceUnit))+' · Mediana histórica '+e(money(ref))+' ('+rs.length+' registros)</p><p>'+(diff===null?'Sin porcentaje comparable':e(Math.abs(diff).toFixed(1))+' % '+(diff>=0?'por debajo':'por encima')+' de la mediana')+'</p><b>Clientes con historial</b>'+clients.slice(0,20).map(c=>'<p>'+e(name(c.id))+' · '+c.hits+' jornadas · habitual '+e(number(c.typical)+" "+unit(c.unit))+'</p>').join("")+(clients.length?'':'<p>Sin demanda histórica coincidente.</p>')+'</div>';
+    }).join("")||"<p>No hay referencias de precio con esa unidad y producto. No se puede estimar el descuento.</p>";
+  }
+  for(const b of content.querySelectorAll("[data-tab]"))b.onclick=()=>{tab=b.dataset.tab;paint();};
+  let timer;content.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(paint,120);});content.addEventListener("change",()=>{clearTimeout(timer);paint();});
+  el("[data-refresh]").onclick=async()=>{if(!active())return;const b=el("[data-refresh]");b.disabled=true;try{await sync(true);data=null;paint();if(!$("status").textContent.startsWith("●"))status.textContent="No se ha podido confirmar la actualización. Se muestran los datos disponibles.";}finally{b.disabled=false;}};
+  dialog.addEventListener("close",()=>clearTimeout(timer),{once:true});paint();
+}
+
 function openMore() {
   const dialog = operations.dialog("Más");
   const menu = document.createElement("div");
   menu.className = "sg10-more-menu";
   const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Listas de compra","micompra"],
-    ["Buscar producto","consultar"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Ajustes","ajustes"]];
+    ["Buscar producto","consultar"],["Herramientas comerciales","commercial"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Ajustes","ajustes"]];
   for (const [label,target] of sections) {
-    if (target === "portal" && (role !== "owner" || user?.is_anonymous)) continue;
+    if (["portal","commercial"].includes(target) && (role !== "owner" || user?.is_anonymous)) continue;
     const button=document.createElement("button");
     button.type="button";
     button.className="secondary";
@@ -50,6 +162,7 @@ function openMore() {
       dialog.close();
       if(target==="portal") operations.previewClients();
       else if(target==="walkie") walkie.open();
+      else if(target==="commercial") sgOpenCommercial();
       else go(target);
     };
     menu.append(button);
