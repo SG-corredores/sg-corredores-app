@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./sg10/ui.css">
   <link rel="stylesheet" href="./sg10/portal.css?v=10.0.0-rc.57">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
-  <script type="module" src="./sg10/portal.js?v=10.0.0-rc.89-clientprices1"></script>
+  <script type="module" src="./sg10/portal.js?v=10.0.0-rc.89-team1"></script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="SG Clientes"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script></head>
 <body>
 <header>
@@ -73,10 +73,18 @@
         <a class="portal-tile" href="#assistant-section"><span aria-hidden="true">🔍</span><strong>Consultar producto</strong><small>Preguntar a Aguacatín</small></a>
         <a class="portal-tile" href="#comisiones"><span aria-hidden="true">📊</span><strong>Comisiones</strong><small>Liquidaciones publicadas</small></a>
         <a class="portal-tile" id="contact-tile" href="#contacto"><span aria-hidden="true">✉️</span><strong>Mensaje a SG</strong><small>Enviar una consulta o incidencia</small></a>
+        <a class="portal-tile" id="team-tile" href="#empresa-equipo" hidden style="display:none"><span aria-hidden="true">👥</span><strong>Mis empleados</strong><small>Invitar y gestionar accesos</small></a>
         <a class="portal-tile" href="#history"><span aria-hidden="true">📋</span><strong>Historial</strong><small>Pedidos, compras y cargas</small></a>
       </nav>
     </div>
     <a id="portal-back" href="#inicio" hidden>← Volver a Zona Clientes</a>
+    <section class="panel" id="empresa-equipo" data-portal-section hidden>
+      <h2>Mis empleados</h2>
+      <p>Administra exclusivamente los accesos de tu empresa.</p>
+      <form id="team-invite"><label>Nombre del empleado <input id="team-name" maxlength="100" required></label><button type="submit">Crear invitación</button></form>
+      <div id="team-share" hidden><p>Enlace personal de un solo uso, válido durante 7 días.</p><a id="team-whatsapp" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a> <button type="button" id="team-copy">Copiar enlace</button><input id="team-link" readonly aria-label="Enlace de invitación"></div>
+      <p id="team-status" role="status"></p><div id="team-list"></div>
+    </section>
     <section class="panel" id="pedidos" data-portal-section hidden>
       <h2>Nuevo pedido</h2>
       <label>Fecha de entrega <input type="date" id="order-date" required></label>
