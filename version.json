@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.97",
+  "version": "10.0.0-rc.98",
   "news": [
+    "Aguacatín: posición predeterminada abajo a la derecha a la altura del walkie, tamaño proporcionado y conservación de la posición si se arrastra voluntariamente. Reinicio único de la posición anterior.",
     "Aprendizaje de montajes mixtos reales con foto opcional y formatos exactos, comparación de previsión y carga real, historial por cliente y fecha, y rango basado en cargas de composición idéntica. Zona transportistas aún no habilitada.",
     "Enseñar capacidades de palets sin foto, por voz o formulario; agrupación mixta de bultos por ocupación, horquilla de un palet ante dudas de formato y referencia de espacios sin mezclar para transporte.",
     "Aguacatín: al consultar previsión de palets, pregunta qué formato corresponde cuando un producto tiene capacidades diferentes; admite repartir cantidades entre formatos, sin inventar el total.",
