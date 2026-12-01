@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.94"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.95"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -1253,7 +1253,7 @@ function byDate(date){return pallets.filter(r=>D(r).date===date)}
 function totals(date){const map=new Map();for(const r of byDate(date)){const x=D(r),id=x.clientId;if(!id)continue;const t=map.get(id)||{client:name(id),total:0,prepared:0,loaded:0,pending:0,mixed:0};const factor=x.size==='half'?0.5:1;t.total+=factor;t.bundles=(t.bundles||0)+(x.items||[]).reduce((n,i)=>n+N(i.boxes),0);t.kg=(t.kg||0)+N(x.kg);if(x.status==='Cargado')t.loaded+=factor;else if(x.status==='Preparado')t.prepared+=factor;else t.pending+=factor;if((x.items||[]).length>1)t.mixed++;map.set(id,t)}return [...map.values()].sort((a,b)=>a.client.localeCompare(b.client,'es'))}
 
 const profileKey=x=>[x.product,x.variety,x.caliber||x.calibre].map(v=>norm(String(v||'').trim())).filter(Boolean).join(' ');
-function transportPlan(orders,purchases,samples,day,base){
+function transportPlan(orders,purchases,samples,day,base,choices=new Map()){
  const active=x=>x.date===day&&!['Cancelado','Anulado'].includes(x.status)&&!x.sgNoCarga;
  const groups=new Map(), canceled=new Set(orders.filter(r=>!active(D(r))).map(r=>r.id));
  const validPurchases=purchases.filter(r=>active(D(r))&&!canceled.has(D(r).orderId));
@@ -1268,7 +1268,7 @@ function transportPlan(orders,purchases,samples,day,base){
   if(x.receivedAt||x.status==='Cargado')t.receipts++;else t.waiting++;
   if(u==='pales'){t.direct+=Math.floor(q);t.partial+=Math.ceil(q-Math.floor(q));return;}
   const product=profileKey(x),supplier=norm(x.supplier||'');
-  const key=JSON.stringify([product,supplier,u]);const row=t.loose.get(key)||{product,supplier,unit:u,quantity:0};
+  const key=JSON.stringify([product,supplier,u]);const row=t.loose.get(key)||{product,supplier,unit:u,quantity:0,key:JSON.stringify([x.clientId,product,supplier,u,day,base])};
   row.quantity+=q;t.loose.set(key,row);
  }
  for(const r of validPurchases){const x=D(r),u=purchaseUnit(x);add(x,u,amount(x,u,true));if(x.orderId){if(!byOrder.has(x.orderId))byOrder.set(x.orderId,[]);byOrder.get(x.orderId).push(x);}}
@@ -1284,24 +1284,33 @@ function transportPlan(orders,purchases,samples,day,base){
    const matches=history.filter(p=>norm(p.product||'')===row.product&&p.unit===row.unit);
    const exact=matches.filter(p=>norm(p.supplier||'')===row.supplier);
    const generic=matches.filter(p=>!norm(p.supplier||''));
-   const capacitiesAgree=new Set(matches.map(p=>Number(p.capacity))).size===1;
-   const candidates=exact.length?exact:generic.length?generic:capacitiesAgree?matches:[];
-   const capacities=candidates.map(p=>Number(p.capacity)).sort((a,b)=>a-b);
+   const candidates=exact.length?exact:generic.length?generic:matches;
+   const variants=[...new Map(candidates.map(p=>[JSON.stringify([norm(p.packaging||''),Number(p.capacity)]),{label:p.packaging||'Formato de '+p.capacity+' por palet',capacity:Number(p.capacity)}])).values()];
+   const capacities=[...new Set(variants.map(p=>p.capacity))];
+   const chosen=choices.get(row.key);
+   if(capacities.length>1){
+    const valid=chosen?.length&&chosen.every(p=>capacities.includes(p.capacity)&&Number.isSafeInteger(p.quantity)&&p.quantity>=0)&&chosen.reduce((n,p)=>n+p.quantity,0)===row.quantity;
+    if(!valid){unknown++;return {...row,capacity:0,variants};}
+    const required=chosen.reduce((n,p)=>n+Math.ceil(p.quantity/p.capacity),0);
+    separate+=required;equivalent+=chosen.reduce((n,p)=>n+p.quantity/p.capacity,0);
+    return {...row,capacity:chosen[0].capacity,required,samples:candidates.length,selected:chosen};
+   }
    const capacity=capacities[0]||0;
    if(!capacity){unknown++;return {...row,capacity:0};}
    const required=Math.ceil(row.quantity/capacity);separate+=required;equivalent+=row.quantity/capacity;
-   return {...row,capacity,required,samples:capacities.length};
+   return {...row,capacity,required,samples:candidates.length};
   });
   result.push({...t,lines,separate,mixed:Math.ceil(equivalent-1e-9),unknown,total:t.direct+t.partial+separate});
  }
  return result;
 }
 let profileRows=[],profilesLoaded=false,profileLoading=false,profileScope='',transportBase='120x100';
+const transportChoices=new Map();let transportQuestion=null;
 async function loadTransportProfiles(){
  const space=workspace,uid=user?.id,key=space+':'+uid;
  if(!space||!uid||profileLoading)return;
  profileLoading=true;
- if(profileScope!==key){profileRows=[];profilesLoaded=false;profileScope=key;}
+ if(profileScope!==key){profileRows=[];profilesLoaded=false;profileScope=key;transportChoices.clear();transportQuestion=null;}
  try{
   const result=await api.from('sg10_camera_counts').select('pallet_profile').eq('workspace_id',space).not('pallet_profile','is',null).order('confirmed_at',{ascending:false}).limit(1000);
   if(result.error)throw result.error;
@@ -1313,15 +1322,61 @@ window.sgTransportInvalidate=()=>{profilesLoaded=false;if(page==='pales')window.
 window.sgTransportBase=value=>{transportBase=value;render();};
 function transportView(day){
  const validScope=profileScope===workspace+':'+user?.id&&profilesLoaded;
- const rows=transportPlan(records.orders,records.purchases,validScope?profileRows:[],day,transportBase);
+ const rows=transportPlan(records.orders,records.purchases,validScope?profileRows:[],day,transportBase,transportChoices);
  const actual=new Map(totals(day).map(x=>[x.client,x]));
  const incomplete=rows.some(x=>x.unknown||x.issues.length);
  const summary=rows.reduce((t,x)=>({direct:t.direct+x.direct,partial:t.partial+x.partial,prepare:t.prepare+x.separate,total:t.total+x.total}),{direct:0,partial:0,prepare:0,total:0});
  return '<div class="card"><h3>Previsión para transporte</h3><p class="muted">Incluye pedidos pendientes de recibir y compras, sin duplicar líneas vinculadas. No incluye mercancía marcada No se carga.</p><label>Base para paletizar <select onchange="sgTransportBase(this.value)"><option value="120x100"'+(transportBase==='120x100'?' selected':'')+'>120 × 100</option><option value="120x80"'+(transportBase==='120x80'?' selected':'')+'>Europalet 120 × 80</option></select></label><button type="button" class="secondary" onclick="sgTransportRefresh()">Actualizar previsión</button>'+(role==='owner'&&!user?.is_anonymous?'<button type="button" class="primary" onclick="sg10Ops(\'trainPallet\')">📷 Enseñar a la IA</button>':'')+'<p>'+(!validScope?'Historial de formatos todavía sin consultar. Pulsa Actualizar previsión.':'Formatos aprendidos: '+profileRows.length+' recuentos verificados.')+'</p><div class="grid"><div><b>Palets completos</b><div class="big">'+summary.direct+'</div></div><div><b>A preparar (estimados)</b><div class="big">'+summary.prepare+'</div></div><div><b>Fracciones / espacios</b><div class="big">'+summary.partial+'</div></div><div><b>'+ (incomplete?'Total parcial':'Total estimado')+' · espacios</b><div class="big">'+summary.total+'</div></div></div>'+rows.sort((a,b)=>name(a.clientId).localeCompare(name(b.clientId),'es')).map(t=>{
   const a=actual.get(name(t.clientId));
-  return '<div class="item"><b>'+E(name(t.clientId))+' · '+(t.unknown||t.issues.length?'al menos ':'')+t.total+' espacios calculados</b><p>'+t.direct+' completos · '+t.separate+' a preparar · '+t.partial+' fracciones</p><p class="muted">'+t.receipts+' líneas recibidas · '+t.waiting+' pendientes de confirmar. Palets registrados preparados/cargados: '+(a?E(Q(a.prepared+a.loaded)):'0')+' (no se suman otra vez).</p><details><summary>Mercancía y formatos</summary>'+t.lines.map(l=>'<p>'+E(l.quantity+' '+l.unit+' '+l.product+(l.supplier?' · '+l.supplier:''))+' → '+(l.capacity?l.required+' palets ('+l.capacity+' por palet; '+l.samples+' muestras)':'formato sin aprender')+'</p>').join('')+t.issues.map(i=>'<p>'+E(i)+'</p>').join('')+(t.separate>t.mixed?'<p>Posible agrupación mixta: '+t.mixed+' palets teóricos; requiere verificar compatibilidad, peso y altura.</p>':'')+'</details></div>';
+  return '<div class="item"><b>'+E(name(t.clientId))+' · '+(t.unknown||t.issues.length?'al menos ':'')+t.total+' espacios calculados</b><p>'+t.direct+' completos · '+t.separate+' a preparar · '+t.partial+' fracciones</p><p class="muted">'+t.receipts+' líneas recibidas · '+t.waiting+' pendientes de confirmar. Palets registrados preparados/cargados: '+(a?E(Q(a.prepared+a.loaded)):'0')+' (no se suman otra vez).</p><details><summary>Mercancía y formatos</summary>'+t.lines.map(l=>'<p>'+E(l.quantity+' '+l.unit+' '+l.product+(l.supplier?' · '+l.supplier:''))+' → '+(l.capacity?l.required+' palets ('+l.capacity+' por palet; '+l.samples+' muestras)':l.variants?.length?'varios formatos: consulta a Aguacatín para elegir':'formato sin aprender')+'</p>').join('')+t.issues.map(i=>'<p>'+E(i)+'</p>').join('')+(t.separate>t.mixed?'<p>Posible agrupación mixta: '+t.mixed+' palets teóricos; requiere verificar compatibilidad, peso y altura.</p>':'')+'</details></div>';
  }).join('')+(incomplete?'<p class="sgnotice">Previsión incompleta: faltan formatos o conversiones. No enviar el total parcial como definitivo.</p>':'')+'</div>';
 }
+
+function forecastAnswer(day,clientId){
+ const rows=transportPlan(records.orders,records.purchases,profileRows,day,transportBase,transportChoices).filter(t=>!clientId||t.clientId===clientId);
+ const ambiguous=rows.flatMap(t=>t.lines.filter(l=>l.variants?.length).map(l=>({...l,clientId:t.clientId})))[0];
+ if(ambiguous){
+  transportQuestion={...ambiguous,day,filter:clientId,scope:workspace+':'+user?.id,expires:Date.now()+300000,base:transportBase};
+  return name(ambiguous.clientId)+': ¿qué formato tienen las '+ambiguous.quantity+' '+ambiguous.unit+' de '+ambiguous.product+'? '+ambiguous.variants.map((v,i)=>(i+1)+') '+v.label+' ('+v.capacity+' por palet)').join('; ')+'. Responde con el número de opción o, si son varios formatos, con las cantidades por opción: '+(ambiguous.variants.length===2?'1: 20, 2: '+Math.max(0,ambiguous.quantity-20):'1: cantidad, 2: cantidad')+'.';
+ }
+ transportQuestion=null;
+ if(!rows.length)return 'No hay mercancía prevista para esa fecha.';
+ const incomplete=rows.some(t=>t.unknown||t.issues.length);
+ return 'Previsión '+day+': '+rows.map(t=>name(t.clientId)+': '+t.direct+' completos, '+t.separate+' a preparar, '+t.partial+' fracciones; '+t.total+' espacios calculados'+(t.unknown?' (faltan formatos de '+t.lines.filter(l=>!l.capacity).map(l=>l.product).join(', ')+')':'')+(t.issues.length?' (revisar unidades)':'')).join('; ')+'. '+(incomplete?'Total parcial, no definitivo: ':'Total estimado: ')+rows.reduce((n,t)=>n+t.total,0)+' espacios. Los palets mixtos requieren comprobar la compatibilidad.';
+}
+window.sgTransportAsk=async function(msg){
+ const q=norm(msg).replace(/[¿?¡!]/g,'').trim();
+ if(transportQuestion&&(transportQuestion.scope!==workspace+':'+user?.id||transportQuestion.expires<Date.now()||transportQuestion.base!==transportBase))transportQuestion=null;
+ if(transportQuestion){
+  const t=transportQuestion;
+  if(/^(cancelar|cancela|olvidalo)$/.test(q)){transportQuestion=null;return 'De acuerdo, cancelo la consulta de formatos.';}
+  let split=[];
+  if(/^\d+$/.test(q)){const v=t.variants[Number(q)-1];if(v)split=[{capacity:v.capacity,quantity:t.quantity}];}
+  else if(/^\d+\s*:\s*\d+(?:\s*[,;]\s*\d+\s*:\s*\d+)*$/.test(q)){
+   const pairs=q.split(/[,;]/).map(p=>p.split(':').map(Number));
+   if(new Set(pairs.map(p=>p[0])).size===pairs.length&&pairs.every(([i,n])=>t.variants[i-1]&&n>=0))split=pairs.map(([i,n])=>({capacity:t.variants[i-1].capacity,quantity:n}));
+  }else{
+   const matches=t.variants.filter(v=>norm(v.label)===q);
+   if(matches.length===1)split=[{capacity:matches[0].capacity,quantity:t.quantity}];
+  }
+  if(split.length&&split.reduce((n,p)=>n+p.quantity,0)===t.quantity){
+   transportChoices.set(t.key,split);transportQuestion=null;
+   const el=document.getElementById('sgTransportForecast');if(page==='pales'&&el)el.innerHTML=transportView(currentDate());
+   return forecastAnswer(t.day,t.filter);
+  }
+  if(!/palet|pales/.test(q))return 'Necesito elegir el formato de '+t.product+'. Indica el número de opción o reparte las '+t.quantity+' unidades entre opciones, por ejemplo 1: 20, 2: '+Math.max(0,t.quantity-20)+'. También puedes decir cancelar.';
+  transportQuestion=null;
+ }
+ if(!/\b(palets?|pales|pallets?|paletizar)\b/.test(q)||!/(cuantos|cuantas|dime|hay|quedan|salen|saldr|total|prevision|transporte|calcula)/.test(q))return null;
+ if(/cargados|preparados|registrados/.test(q)&&!/(prevision|transporte|saldr|a preparar)/.test(q))return null;
+ const explicit=q.match(/\b20\d{2}-\d{2}-\d{2}\b/);const now=new Date();
+ if(/\bmanana\b/.test(q))now.setDate(now.getDate()+1);else if(/\bayer\b/.test(q))now.setDate(now.getDate()-1);
+ const day=explicit?.[0]||new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+ await loadTransportProfiles();
+ if(!profilesLoaded)return 'No he podido consultar los formatos aprendidos. Revisa la conexión y vuelve a preguntar.';
+ const clients=records.clients.filter(r=>norm(name(r.id))&&q.includes(norm(name(r.id)))).sort((a,b)=>name(b.id).length-name(a.id).length);
+ return forecastAnswer(day,clients[0]?.id||null);
+};
 function response(q){const z=norm(q);if(!/pal[eé]s?|palets?|pallets?|paletizaci[oó]n/.test(z))return null;if(!/(cuantos|cuantas|dime|tiene|tenemos|hay|quedan|resumen|carga)/.test(z))return null;if(!loaded)return 'Aún no puedo consultar los palets sincronizados. Comprueba que la tabla sg_pallets esté creada en Supabase.';let day=/\bmanana\b/.test(z)?new Date(Date.now()+86400000):/\bayer\b/.test(z)?new Date(Date.now()-86400000):new Date();const date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');let rows=totals(date);const specific=rows.filter(r=>norm(z).includes(norm(r.client)));if(specific.length)rows=specific;if(!rows.length)return 'No hay palets registrados para esa fecha. Entra en Palets y registra la paletización.';return 'Palets para '+date+': '+rows.map(r=>r.client+': '+r.total+' en total, '+r.loaded+' cargados, '+r.prepared+' preparados y '+r.pending+' pendientes').join('; ')+'. Total '+rows.reduce((a,r)=>a+r.total,0)+' palets.'}
 window.sgPalletAnswer=response;
 window.askAgu=function(){const q=val('aguQuestion'),answer=response(q);if(answer!==null){aguSay(answer);return}return origAsk()};
@@ -1567,6 +1622,7 @@ async function run(msg){if(busy)return;busy=true;try{
  if(pending&&/^(no|cancela|cancelar|no lo guardes)$/.test(q)){pending=null;say('De acuerdo, no guardo nada.');return;}
  if(pending&&/^(si|si guardalo|guarda|guardalo|confirmo|confirmar|adelante|vale|correcto)$/.test(q)){
  const batch=pending;pending=null;let done=0;try{for(const a of batch.ops){if(a.id){const {data,error}=await api.from(TABLES.orders).select('data').eq('workspace_id',workspace).eq('id',a.id).single();if(error||JSON.stringify(data.data)!==a.original)throw Error('El pedido ha cambiado; vuelve a solicitarlo');}await save('orders',a.data,a.id);done++;}render();say(`Guardadas ${done} operaciones correctamente.`);}catch(e){say(`Guardadas ${done} de ${batch.ops.length} operaciones. ${e.message}. Revisa los pedidos antes de repetir.`);}return;}
+ const transport=await window.sgTransportAsk?.(msg);if(transport!=null){window.sgAguHistory?.add(msg,transport);say(transport);return;}
  const article=sgArticleAnswer(msg);if(article!==null){window.sgAguHistory?.add(msg,article);say(article);return;}
  const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión');
  const response=await api.functions.invoke('Sg-aguacatin-voz',{body:{mensaje:msg+'\n[Contexto de fecha: hoy es '+today()+' en Europe/Madrid. Consulta exclusivamente hoy salvo fecha explícita del usuario; no leas fechas innecesariamente ni uses pedidos de otros días. Interpreta abreviaturas y errores, relaciona referencias con historial y borrador, distingue cajas, palets y sacos, deja variedad vacía salvo que se especifique, y prepara todos los artículos sin inventar datos ni confirmes cambios sin guardado. Responde breve y natural; pregunta solo si hay ambigüedad relevante. Para varias operaciones devuelve acciones separadas y usa identificadores reales.]',fechaHoy:today(),zonaHoraria:'Europe/Madrid',agente:true,historial:window.sgAguHistory?.get()||[],borrador:pending?.raw||null},headers:{Authorization:'Bearer '+data.session.access_token}});
@@ -1577,7 +1633,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.94"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.95"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -1604,7 +1660,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.94"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.95"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}
