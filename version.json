@@ -1,6 +1,8 @@
 {
-  "version": "10.0.0-rc.74",
+  "version": "10.0.0-rc.75",
   "news": [
+    "Quién pide hoy: clientes con líneas pendientes de precio o puesto exclusivamente de hoy; desaparecen al completar sus líneas. Pedidos conserva todos los clientes, fechas y artículos.",
+    "Impresión A4: columnas adaptadas al ancho imprimible, menos separación y hasta 36 líneas de peso por columna; cada cliente empieza en hoja independiente.",
     "Santi recupera su menú anterior. Quién pide hoy muestra solo pedidos de la fecha actual y clientes con pedido; opción para mostrar todos los clientes al añadir uno nuevo.",
     "Santi: acceso directo a Compradores (listas de compra), sin ampliar sus permisos.",
     "Impresión más compacta: texto de 8,5 puntos, cabeceras de 12 puntos y más líneas por columna, conservando el nombre del cliente.",
