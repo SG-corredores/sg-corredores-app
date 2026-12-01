@@ -1,7 +1,7 @@
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.61";
 import { installAguacatin } from "./portal-aguacatin.js?v=foco";
 import { installCarousel } from "./portal-carousel.js";
-import { openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.61";
+import { openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.88";
 
 const element = (id) => document.getElementById(id);
 const status = (message) => { element("status").textContent = message; };
@@ -18,7 +18,7 @@ function showSection(moveFocus = false) {
   heading.focus({preventScroll:true});
   window.scrollTo(0,0);
 }
-window.addEventListener("hashchange",() => showSection(true));
+window.addEventListener("hashchange",() => {showSection(true);if(location.hash==="#compras-hoy")void refreshToday();});
 showSection();
 function goToSection(id) {
   const hash = "#" + id;
@@ -86,6 +86,30 @@ element("from-date").value = priorDate(-14);
 element("to-date").value = madridDate();
 element("version").textContent = version;
 
+let todayRevision=0;
+async function refreshToday(){
+  if(!membership)return;
+  const revision=++todayRevision, scope=selected(), day=madridDate(), output=element("today-purchases");
+  element("today-date").textContent=day.split("-").reverse().join("/");
+  try{
+    const {data,error}=await api.rpc(previewMembership?"sg10_admin_portal_snapshot":"sg10_portal_snapshot",{space:scope.workspace,company:scope.company,from_date:day,to_date:day});
+    if(revision!==todayRevision||selected()?.company!==scope.company||selected()?.workspace!==scope.workspace)return;
+    if(error||!data)throw error||Error("No se pudo consultar la lista.");
+    const purchases=data.purchases||[], orders=data.orders||[], linked=new Set(purchases.map(p=>p.order_id).filter(Boolean));
+    const active=o=>!["Cancelado","Anulado"].includes(o.status);
+    const sourced=orders.filter(o=>active(o)&&o.sourced&&!linked.has(o.id));
+    const pending=orders.filter(o=>active(o)&&!o.sourced&&!linked.has(o.id));
+    const skipped=orders.filter(o=>o.no_load);
+    const line=(row,label)=>'<div class="row"><b>'+esc(row.quantity??row.boxes)+' '+esc(orderUnitLabel(row.unit,row.quantity??row.boxes))+' '+esc([row.product,row.variety].filter(Boolean).join(" "))+'</b><small>'+esc(label)+'</small></div>';
+    const sorted=rows=>[...rows].sort((a,b)=>Number(b.unit==="pales")-Number(a.unit==="pales")||String(a.product).localeCompare(String(b.product),"es"));
+    output.innerHTML='<h3>Compras anotadas ('+(purchases.length+sourced.length)+')</h3>'+
+      (sorted([...purchases,...sourced]).map(row=>line(row,["Cargado","Entregado"].includes(row.status)?row.status:"Compra anotada")).join("")||"<p>Aún no hay compras anotadas hoy.</p>")+
+      (pending.length?'<h3>Pendientes ('+pending.length+')</h3>'+sorted(pending).map(row=>line(row,"Pendiente de compra")).join(""):"")+
+      (skipped.length?'<h3>No se carga</h3>'+sorted(skipped).map(row=>'<div class="row" style="color:#9e2525"><s>'+esc(row.quantity)+' '+esc(orderUnitLabel(row.unit,row.quantity))+' '+esc([row.product,row.variety].filter(Boolean).join(" "))+'</s><small><b>NO SE CARGA</b>'+ (row.no_load_reason?' · '+esc(row.no_load_reason):'')+'</small></div>').join(""):"");
+  }catch(error){if(revision===todayRevision)output.textContent="No se pudo actualizar la lista. Pulsa Actualizar.";}
+}
+element("refresh-today").onclick=()=>refreshToday();
+setInterval(()=>{if(!document.hidden&&location.hash==="#compras-hoy")void refreshToday();},12000);
 async function refresh() {
   if (!membership) return;
   const number = ++refreshVersion;
@@ -97,6 +121,7 @@ async function refresh() {
   if (number !== refreshVersion) return;
   if (error || !data) throw error ?? Error("Esta empresa no está disponible.");
   element("company-name").textContent = data.company;
+  if(location.hash==="#compras-hoy")void refreshToday();
   element("history-list").innerHTML = '<h3>Pedidos</h3>'
     + (data.orders.map(row => record(row, row.quantity, orderUnitLabel(row.unit,row.quantity))).join("") || "<p>Sin pedidos en este periodo.</p>")
     + '<h3>Compras y cargas</h3>'
@@ -126,6 +151,7 @@ async function loadCommissions(period,revision) {
   }
 }
 function record(row, quantity, unit) {
+  if(row.no_load)return '<div class="row" style="color:#9e2525"><s>'+esc(row.product)+' '+esc(row.variety)+' · '+esc(quantity)+' '+esc(unit)+'</s><small>NO SE CARGA'+(row.no_load_reason?' · '+esc(row.no_load_reason):'')+'</small></div>';
   return '<div class="row ' + (row.status === "Pendiente" ? "sg10-pending" : /Comprado|Cargado|Preparado/.test(row.status) ? "sg10-done" : "")
     + '" data-record="' + esc(row.id) + '"><b>' + esc(row.product) + '</b> ' + esc(row.variety)
     + '<small>' + esc(row.date) + ' · ' + esc(quantity) + ' ' + esc(unit) + ' · ' + esc(row.status) + '</small></div>';
@@ -313,6 +339,7 @@ if (previewMode) {
 async function openCompany(index) {
   inbox?.close();
   membership = memberships[index];
+  todayRevision++;element("today-purchases").textContent="Cargando compras de hoy…";
   assistantContext = {history:[], busy:false};
   resetFloatingAguacatin();
   preparingOrder = false;
