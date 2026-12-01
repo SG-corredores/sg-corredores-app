@@ -1,6 +1,6 @@
 import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.34";
 
-export const version = "10.0.0-rc.69";
+export const version = "10.0.0-rc.71";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -239,7 +239,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
 }
 
 export async function readRelease() {
-  const response = await fetch("./version.json", {cache:"no-store"});
+  const response = await fetch("./version.json?refresh=" + Date.now(), {cache:"no-store"});
   if (!response.ok) throw Error("No se pudo consultar la versión publicada.");
   const release = await response.json();
   if (!/^\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/.test(release.version) || !Array.isArray(release.news)) throw Error("Versión publicada incorrecta.");
