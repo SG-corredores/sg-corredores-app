@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.95"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.96"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -1279,7 +1279,7 @@ function transportPlan(orders,purchases,samples,day,base,choices=new Map()){
  const history=samples.map(r=>r.pallet_profile).filter(p=>p&&p.base===base&&Number.isSafeInteger(Number(p.capacity))&&Number(p.capacity)>0);
  const result=[];
  for(const t of groups.values()){
-  let separate=0,equivalent=0,unknown=0;
+  let separate=0,equivalent=0,unknown=0,uncertainMin=0,uncertainMax=0,missing=0,extraSeparate=0;const loads=[];
   const lines=[...t.loose.values()].map(row=>{
    const matches=history.filter(p=>norm(p.product||'')===row.product&&p.unit===row.unit);
    const exact=matches.filter(p=>norm(p.supplier||'')===row.supplier);
@@ -1290,17 +1290,30 @@ function transportPlan(orders,purchases,samples,day,base,choices=new Map()){
    const chosen=choices.get(row.key);
    if(capacities.length>1){
     const valid=chosen?.length&&chosen.every(p=>capacities.includes(p.capacity)&&Number.isSafeInteger(p.quantity)&&p.quantity>=0)&&chosen.reduce((n,p)=>n+p.quantity,0)===row.quantity;
-    if(!valid){unknown++;return {...row,capacity:0,variants};}
+    if(!valid){unknown++;uncertainMin+=row.quantity/Math.max(...capacities);uncertainMax+=row.quantity/Math.min(...capacities);extraSeparate+=Math.ceil(row.quantity/Math.min(...capacities));return {...row,capacity:0,variants};}
     const required=chosen.reduce((n,p)=>n+Math.ceil(p.quantity/p.capacity),0);
-    separate+=required;equivalent+=chosen.reduce((n,p)=>n+p.quantity/p.capacity,0);
+    separate+=required;equivalent+=chosen.reduce((n,p)=>n+p.quantity/p.capacity,0);loads.push(...chosen);
     return {...row,capacity:chosen[0].capacity,required,samples:candidates.length,selected:chosen};
    }
    const capacity=capacities[0]||0;
-   if(!capacity){unknown++;return {...row,capacity:0};}
-   const required=Math.ceil(row.quantity/capacity);separate+=required;equivalent+=row.quantity/capacity;
+   if(!capacity){unknown++;missing++;return {...row,capacity:0};}
+   const required=Math.ceil(row.quantity/capacity);separate+=required;equivalent+=row.quantity/capacity;loads.push({capacity,quantity:row.quantity});
    return {...row,capacity,required,samples:candidates.length};
   });
-  result.push({...t,lines,separate,mixed:Math.ceil(equivalent-1e-9),unknown,total:t.direct+t.partial+separate});
+  // Pack whole bultos into theoretical residual capacity, without pretending to know physical geometry.
+  let full=0;const bins=[];
+  for(const p of loads.sort((a,b)=>a.capacity-b.capacity)){
+   if(!Number.isSafeInteger(p.quantity)){missing++;continue;}
+   full+=Math.floor(p.quantity/p.capacity);
+   let count=p.quantity%p.capacity, fraction=1/p.capacity;
+   for(let i=0;i<bins.length&&count;i++){
+    const fit=Math.min(count,Math.floor((bins[i]+1e-10)/fraction));
+    bins[i]-=fit*fraction;count-=fit;
+   }
+   if(count)bins.push(1-count*fraction);
+  }
+  const mixed=full+bins.length, min=t.direct+t.partial+Math.ceil(equivalent+uncertainMin-1e-9),max=t.direct+t.partial+Math.ceil(equivalent+uncertainMax-1e-9);
+  result.push({...t,lines,separate,mixed,equivalent,unknown,missing,min,max:Math.max(max,t.direct+t.partial+mixed),total:t.direct+t.partial+mixed,separateTotal:t.direct+t.partial+separate+extraSeparate});
  }
  return result;
 }
@@ -1314,7 +1327,9 @@ async function loadTransportProfiles(){
  try{
   const result=await api.from('sg10_camera_counts').select('pallet_profile').eq('workspace_id',space).not('pallet_profile','is',null).order('confirmed_at',{ascending:false}).limit(1000);
   if(result.error)throw result.error;
-  if(workspace===space&&user?.id===uid){profileRows=result.data||[];profilesLoaded=true;}
+  const manual=await api.from('sg10_manual_pallet_formats').select('product,supplier,packaging,unit,base,capacity').eq('workspace_id',space).order('created_at',{ascending:false}).limit(1000);
+  if(manual.error)throw manual.error;
+  if(workspace===space&&user?.id===uid){profileRows=[...(result.data||[]),...(manual.data||[]).map(p=>({pallet_profile:p}))];profilesLoaded=true;}
  }catch(e){profilesLoaded=false;}finally{profileLoading=false;}
 }
 window.sgTransportRefresh=async()=>{await loadTransportProfiles();await refreshPallets();if(page==='pales'){const el=document.getElementById('sgTransportForecast');if(el)el.innerHTML=transportView(currentDate());}};
@@ -1325,16 +1340,57 @@ function transportView(day){
  const rows=transportPlan(records.orders,records.purchases,validScope?profileRows:[],day,transportBase,transportChoices);
  const actual=new Map(totals(day).map(x=>[x.client,x]));
  const incomplete=rows.some(x=>x.unknown||x.issues.length);
- const summary=rows.reduce((t,x)=>({direct:t.direct+x.direct,partial:t.partial+x.partial,prepare:t.prepare+x.separate,total:t.total+x.total}),{direct:0,partial:0,prepare:0,total:0});
- return '<div class="card"><h3>Previsión para transporte</h3><p class="muted">Incluye pedidos pendientes de recibir y compras, sin duplicar líneas vinculadas. No incluye mercancía marcada No se carga.</p><label>Base para paletizar <select onchange="sgTransportBase(this.value)"><option value="120x100"'+(transportBase==='120x100'?' selected':'')+'>120 × 100</option><option value="120x80"'+(transportBase==='120x80'?' selected':'')+'>Europalet 120 × 80</option></select></label><button type="button" class="secondary" onclick="sgTransportRefresh()">Actualizar previsión</button>'+(role==='owner'&&!user?.is_anonymous?'<button type="button" class="primary" onclick="sg10Ops(\'trainPallet\')">📷 Enseñar a la IA</button>':'')+'<p>'+(!validScope?'Historial de formatos todavía sin consultar. Pulsa Actualizar previsión.':'Formatos aprendidos: '+profileRows.length+' recuentos verificados.')+'</p><div class="grid"><div><b>Palets completos</b><div class="big">'+summary.direct+'</div></div><div><b>A preparar (estimados)</b><div class="big">'+summary.prepare+'</div></div><div><b>Fracciones / espacios</b><div class="big">'+summary.partial+'</div></div><div><b>'+ (incomplete?'Total parcial':'Total estimado')+' · espacios</b><div class="big">'+summary.total+'</div></div></div>'+rows.sort((a,b)=>name(a.clientId).localeCompare(name(b.clientId),'es')).map(t=>{
+ const summary=rows.reduce((t,x)=>({direct:t.direct+x.direct,partial:t.partial+x.partial,prepare:t.prepare+x.mixed,total:t.total+x.total}),{direct:0,partial:0,prepare:0,total:0});
+ return '<div class="card"><h3>Previsión para transporte</h3><p class="muted">Incluye pedidos pendientes de recibir y compras, sin duplicar líneas vinculadas. No incluye mercancía marcada No se carga.</p><label>Base para paletizar <select onchange="sgTransportBase(this.value)"><option value="120x100"'+(transportBase==='120x100'?' selected':'')+'>120 × 100</option><option value="120x80"'+(transportBase==='120x80'?' selected':'')+'>Europalet 120 × 80</option></select></label><button type="button" class="secondary" onclick="sgTransportRefresh()">Actualizar previsión</button>'+(role==='owner'&&!user?.is_anonymous?'<button type="button" class="primary" onclick="sg10Ops(\'trainPallet\')">📷 Enseñar a la IA</button><button type="button" onclick="sgManualPalletForm()">Enseñar sin foto</button>':'')+'<p>'+(!validScope?'Historial de formatos todavía sin consultar. Pulsa Actualizar previsión.':'Formatos aprendidos: '+profileRows.length+' recuentos verificados.')+'</p><div class="grid"><div><b>Palets completos</b><div class="big">'+summary.direct+'</div></div><div><b>A preparar (estimados)</b><div class="big">'+summary.prepare+'</div></div><div><b>Fracciones / espacios</b><div class="big">'+summary.partial+'</div></div><div><b>'+ (incomplete?'Total parcial':'Total estimado')+' · espacios</b><div class="big">'+summary.total+'</div></div></div>'+rows.sort((a,b)=>name(a.clientId).localeCompare(name(b.clientId),'es')).map(t=>{
   const a=actual.get(name(t.clientId));
-  return '<div class="item"><b>'+E(name(t.clientId))+' · '+(t.unknown||t.issues.length?'al menos ':'')+t.total+' espacios calculados</b><p>'+t.direct+' completos · '+t.separate+' a preparar · '+t.partial+' fracciones</p><p class="muted">'+t.receipts+' líneas recibidas · '+t.waiting+' pendientes de confirmar. Palets registrados preparados/cargados: '+(a?E(Q(a.prepared+a.loaded)):'0')+' (no se suman otra vez).</p><details><summary>Mercancía y formatos</summary>'+t.lines.map(l=>'<p>'+E(l.quantity+' '+l.unit+' '+l.product+(l.supplier?' · '+l.supplier:''))+' → '+(l.capacity?l.required+' palets ('+l.capacity+' por palet; '+l.samples+' muestras)':l.variants?.length?'varios formatos: consulta a Aguacatín para elegir':'formato sin aprender')+'</p>').join('')+t.issues.map(i=>'<p>'+E(i)+'</p>').join('')+(t.separate>t.mixed?'<p>Posible agrupación mixta: '+t.mixed+' palets teóricos; requiere verificar compatibilidad, peso y altura.</p>':'')+'</details></div>';
+  return '<div class="item"><b>'+E(name(t.clientId))+' · '+(t.unknown||t.issues.length?'al menos ':'')+t.total+' espacios calculados</b><p>'+t.direct+' completos · '+t.mixed+' mixtos a preparar (estimados) · '+t.partial+' fracciones</p><p class="muted">'+t.receipts+' líneas recibidas · '+t.waiting+' pendientes de confirmar. Palets registrados preparados/cargados: '+(a?E(Q(a.prepared+a.loaded)):'0')+' (no se suman otra vez).</p><details><summary>Mercancía y formatos</summary>'+t.lines.map(l=>'<p>'+E(l.quantity+' '+l.unit+' '+l.product+(l.supplier?' · '+l.supplier:''))+' → '+(l.capacity?(l.selected?l.selected.reduce((n,p)=>n+p.quantity/p.capacity,0):l.quantity/l.capacity).toFixed(2)+' palets equivalentes ('+(l.selected?'reparto de formatos':l.capacity+' por palet')+')':l.variants?.length?'varios formatos: consulta a Aguacatín para elegir':'formato sin aprender')+'</p>').join('')+t.issues.map(i=>'<p>'+E(i)+'</p>').join('')+(t.separate>t.mixed?'<p>Sin mezclar: '+t.separate+' palets. Mezclando: '+t.mixed+' teóricos; verificar compatibilidad, peso y altura.</p>':'')+'</details></div>';
  }).join('')+(incomplete?'<p class="sgnotice">Previsión incompleta: faltan formatos o conversiones. No enviar el total parcial como definitivo.</p>':'')+'</div>';
 }
 
+
+let manualPending=null;
+async function saveManualProfile(p){
+ if(role!=='owner'||!user||user.is_anonymous||!workspace)throw Error('Solo el propietario puede enseñar formatos.');
+ if(!p.product.trim()||!Number.isSafeInteger(p.capacity)||p.capacity<1||p.capacity>10000||!['cajas','sacos'].includes(p.unit)||!['120x100','120x80'].includes(p.base))throw Error('Indica producto, capacidad entera, unidad y base válidos.');
+ const space=workspace,uid=user.id;
+ const result=await api.from('sg10_manual_pallet_formats').insert({...p,workspace_id:space});
+ if(result.error&&result.error.code!=='23505')throw result.error;
+ if(workspace===space&&user?.id===uid){profilesLoaded=false;transportChoices.clear();window.sgTransportInvalidate?.();}
+ return result.error?'Ese formato ya estaba registrado.':'Formato aprendido y guardado.';
+}
+window.sgManualPalletForm=function(){
+ if(role!=='owner'||!user||user.is_anonymous)return;
+ document.querySelector('#sgManualPallet')?.remove();
+ const dialog=document.createElement('dialog');dialog.id='sgManualPallet';dialog.className='sg10-dialog';
+ dialog.innerHTML='<form style="padding:14px;max-width:420px"><h2>Enseñar capacidad sin foto</h2><label>Producto, variedad y calibre<input name="product" required maxlength="160"></label><label>Formato (opcional)<input name="packaging" maxlength="160" placeholder="Ej. caja cartón grande"></label><label>Puesto (vacío = general)<input name="supplier" maxlength="120"></label><label>Unidad<select name="unit"><option>cajas</option><option>sacos</option></select></label><label>Base<select name="base"><option value="120x100">120 × 100</option><option value="120x80">Europalet 120 × 80</option></select></label><label>Bultos en un palet completo<input name="capacity" type="number" min="1" max="10000" step="1" required></label><button type="submit" class="primary">Guardar formato</button> <button type="button" data-close>Cerrar</button><p role="status"></p></form>';
+ document.body.append(dialog);const f=dialog.querySelector('form');f.elements.base.value=transportBase;
+ dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ f.onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;const status=f.querySelector('[role=status]');try{const p=Object.fromEntries(new FormData(f));p.capacity=Number(p.capacity);for(const k of ['product','packaging','supplier'])p[k]=p[k].trim();status.textContent=await saveManualProfile(p);f.elements.product.value='';f.elements.capacity.value='';f.elements.packaging.value='';f.elements.supplier.value='';}catch(err){status.textContent=err.message;}finally{b.disabled=false;}};
+ dialog.showModal();
+};
+async function manualTeaching(q){
+ if(manualPending&&(manualPending.scope!==workspace+':'+user?.id||manualPending.expires<Date.now()))manualPending=null;
+ if(manualPending){
+  if(/^(cancelar|cancela|no)$/.test(q)){manualPending=null;return 'No he guardado el formato.';}
+  const t=manualPending;
+  if(/120\s*[x×]\s*100|normal|americano/.test(q))t.p.base='120x100';
+  else if(/120\s*[x×]\s*80|europalet|euro/.test(q))t.p.base='120x80';
+  else return null;
+  manualPending=null;return await saveManualProfile(t.p)+' '+t.p.capacity+' '+t.p.unit+' de '+t.p.product+' por palet '+t.p.base+'.';
+ }
+ const m=q.match(/^(?:aprende|recuerda|anota)?\s*(\d+)\s+(cajas|sacos)\s+de\s+(.+?)\s+(?:por|en (?:un |cada ))\s*palet(?: completo)?(?:\s+(120\s*[x×]\s*(?:100|80)|europalet))?$/)||q.match(/^(?:aprende|recuerda|anota)?\s*(?:un )?palet(?: completo)? (?:lleva|trae|tiene) (\d+)\s+(cajas|sacos)\s+de\s+(.+)$/);
+ if(!m)return null;
+ const p={product:m[3].trim(),supplier:'',packaging:'',unit:m[2],capacity:Number(m[1]),base:m[4]?(m[4].includes('100')?'120x100':'120x80'):''};
+ if(role!=='owner'||user?.is_anonymous)return 'Solo el propietario puede enseñar formatos.';
+ if(p.base)return await saveManualProfile(p)+' '+p.capacity+' '+p.unit+' de '+p.product+' por palet '+p.base+'.';
+ manualPending={p,scope:workspace+':'+user?.id,expires:Date.now()+300000};
+ return '¿Palet de 120 por 100 o europalet de 120 por 80?';
+}
 function forecastAnswer(day,clientId){
  const rows=transportPlan(records.orders,records.purchases,profileRows,day,transportBase,transportChoices).filter(t=>!clientId||t.clientId===clientId);
  const ambiguous=rows.flatMap(t=>t.lines.filter(l=>l.variants?.length).map(l=>({...l,clientId:t.clientId})))[0];
+ const low=rows.reduce((n,t)=>n+t.min,0),high=rows.reduce((n,t)=>n+t.max,0);
+ if(ambiguous&&!rows.some(t=>t.missing||t.issues.length)&&high-low<=1){transportQuestion=null;return 'Previsión '+day+': '+rows.map(t=>name(t.clientId)+': '+(t.min===t.max?t.min:t.min+' o '+t.max)+' palets estimados').join('; ')+'. Total: '+(low===high?low:low+' o '+high)+' palets. Para huecos justos, reserva '+high+' según formatos y confirma el montaje real; la compatibilidad puede exigir más.';}
  if(ambiguous){
   transportQuestion={...ambiguous,day,filter:clientId,scope:workspace+':'+user?.id,expires:Date.now()+300000,base:transportBase};
   return name(ambiguous.clientId)+': ¿qué formato tienen las '+ambiguous.quantity+' '+ambiguous.unit+' de '+ambiguous.product+'? '+ambiguous.variants.map((v,i)=>(i+1)+') '+v.label+' ('+v.capacity+' por palet)').join('; ')+'. Responde con el número de opción o, si son varios formatos, con las cantidades por opción: '+(ambiguous.variants.length===2?'1: 20, 2: '+Math.max(0,ambiguous.quantity-20):'1: cantidad, 2: cantidad')+'.';
@@ -1342,10 +1398,11 @@ function forecastAnswer(day,clientId){
  transportQuestion=null;
  if(!rows.length)return 'No hay mercancía prevista para esa fecha.';
  const incomplete=rows.some(t=>t.unknown||t.issues.length);
- return 'Previsión '+day+': '+rows.map(t=>name(t.clientId)+': '+t.direct+' completos, '+t.separate+' a preparar, '+t.partial+' fracciones; '+t.total+' espacios calculados'+(t.unknown?' (faltan formatos de '+t.lines.filter(l=>!l.capacity).map(l=>l.product).join(', ')+')':'')+(t.issues.length?' (revisar unidades)':'')).join('; ')+'. '+(incomplete?'Total parcial, no definitivo: ':'Total estimado: ')+rows.reduce((n,t)=>n+t.total,0)+' espacios. Los palets mixtos requieren comprobar la compatibilidad.';
+ return 'Previsión '+day+': '+rows.map(t=>name(t.clientId)+': '+t.direct+' completos, '+t.mixed+' mixtos a preparar (estimados), '+t.partial+' fracciones; '+t.total+' espacios calculados'+(t.unknown?' (faltan formatos de '+t.lines.filter(l=>!l.capacity).map(l=>l.product).join(', ')+')':'')+(t.issues.length?' (revisar unidades)':'')).join('; ')+'. '+(incomplete?'Total parcial, no definitivo: ':'Total estimado: ')+rows.reduce((n,t)=>n+t.total,0)+' espacios. Los palets mixtos requieren comprobar la compatibilidad. Sin mezclar los productos conocidos serían '+rows.reduce((n,t)=>n+t.separateTotal,0)+' espacios; verifica antes de cerrar el camión.';
 }
 window.sgTransportAsk=async function(msg){
  const q=norm(msg).replace(/[¿?¡!]/g,'').trim();
+ const teaching=await manualTeaching(q);if(teaching!==null)return teaching;
  if(transportQuestion&&(transportQuestion.scope!==workspace+':'+user?.id||transportQuestion.expires<Date.now()||transportQuestion.base!==transportBase))transportQuestion=null;
  if(transportQuestion){
   const t=transportQuestion;
@@ -1633,7 +1690,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.95"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.96"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -1660,7 +1717,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.95"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.96"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}
