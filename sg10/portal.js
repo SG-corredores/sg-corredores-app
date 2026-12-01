@@ -8,7 +8,7 @@ const status = (message) => { element("status").textContent = message; };
 const orderStatus = (message) => { element("order-status").textContent = message; };
 const sections = [...document.querySelectorAll("[data-portal-section]")];
 function showSection(moveFocus = false) {
-  const section = sections.find(item => "#"+item.id === location.hash);
+  const section = sections.find(item => "#"+item.id === location.hash && (item.id!=="empresa-equipo" || element("team-tile").dataset.allowed==="yes"));
   for (const item of sections) item.hidden = item !== section;
   element("portal-home").hidden = Boolean(section);
   element("portal-back").hidden = !section;
@@ -413,9 +413,57 @@ if (previewMode) {
   element("pedidos").innerHTML = '<h2>Pedidos</h2><p>Desde aquí, el cliente puede escribir o dictar un pedido.</p><a href="#history">Consultar pedidos existentes</a>';
   element("assistant-section").innerHTML = '<h2>Consultar producto</h2><p>Desde aquí, el cliente puede preguntar a Aguacatín por sus pedidos y compras.</p>';
 }
+const teamAllowed=()=>!previewMode&&membership?.company_role==="admin";
+const teamStatus=message=>{element("team-status").textContent=message;};
+function configureTeam(){
+  const allowed=teamAllowed(), tile=element("team-tile");
+  tile.hidden=!allowed;tile.style.display=allowed?"":"none";tile.dataset.allowed=allowed?"yes":"no";
+  element("team-list").replaceChildren();element("team-share").hidden=true;element("team-link").value="";element("team-name").value="";teamStatus("");
+  if(location.hash==="#empresa-equipo"){showSection();if(allowed)void loadTeam();}
+}
+let teamRevision=0;
+async function loadTeam(){
+  if(!teamAllowed())return;
+  const rev=++teamRevision, scope=selected(), same=()=>rev===teamRevision&&teamAllowed()&&selected()?.company===scope.company&&selected()?.workspace===scope.workspace;
+  const {data,error}=await api.rpc("sg10_company_team",{space:scope.workspace,company:scope.company});
+  if(!same())return;
+  if(error){teamStatus(error.message);return;}
+  const host=element("team-list");host.replaceChildren();
+  const heading=document.createElement("h3");heading.textContent="Usuarios activos";host.append(heading);
+  const action=(parent,label,callback)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await callback();}catch(e){teamStatus(e.message);}finally{b.disabled=false;}};parent.append(b);};
+  for(const item of data.members||[]){
+    const row=document.createElement("div");row.className="row";
+    const name=document.createElement("b");name.textContent=item.name+(item.self?" (tú)":"");row.append(name);
+    const role=document.createElement("small");role.textContent=item.role==="admin"?"Administrador":"Empleado";row.append(role);
+    if(item.role==="employee"&&!item.self)action(row,"Retirar acceso",async()=>{if(!same()||!confirm("¿Retirar el acceso de "+item.name+"?"))return;const {error}=await api.rpc("sg10_company_remove",{space:scope.workspace,company:scope.company,employee:item.id});if(error)throw error;await loadTeam();});
+    host.append(row);
+  }
+  const pending=document.createElement("h3");pending.textContent="Invitaciones pendientes";host.append(pending);
+  if(!data.pending?.length){const p=document.createElement("p");p.textContent="No hay invitaciones pendientes.";host.append(p);}
+  for(const item of data.pending||[]){
+    const row=document.createElement("div");row.className="row";const name=document.createElement("b");name.textContent=item.name;row.append(name);
+    action(row,"Cancelar invitación",async()=>{if(!same()||!confirm("¿Cancelar esta invitación?"))return;const {error}=await api.rpc("sg10_company_cancel_invite",{space:scope.workspace,company:scope.company,invite_id:item.id});if(error)throw error;element("team-share").hidden=true;await loadTeam();});host.append(row);
+  }
+}
+element("team-invite").onsubmit=async event=>{
+  event.preventDefault();if(!teamAllowed())return;
+  const scope=selected(), name=element("team-name").value.trim(), button=event.submitter;button.disabled=true;
+  try{
+    const {data,error}=await api.rpc("sg10_company_invite",{space:scope.workspace,company:scope.company,employee:name});if(error)throw error;
+    if(!teamAllowed()||selected()?.company!==scope.company||selected()?.workspace!==scope.workspace)return;
+    if(!/^[a-f0-9]{64}$/.test(data||""))throw Error("No se pudo crear la invitación.");
+    const link=new URL("./instalar.html",location.href);link.searchParams.set("zona","clientes");link.hash="sg-acceso="+data;
+    element("team-link").value=link.href;
+    element("team-whatsapp").href="https://wa.me/?text="+encodeURIComponent("Hola "+name+", te invito a SG Corredores, Zona Clientes. Activa tu acceso personal: "+link.href);
+    element("team-share").hidden=false;element("team-name").value="";teamStatus("Invitación preparada.");await loadTeam();
+  }catch(e){teamStatus(e.message);}finally{button.disabled=false;}
+};
+element("team-copy").onclick=async()=>{try{await navigator.clipboard.writeText(element("team-link").value);teamStatus("Enlace copiado.");}catch{element("team-link").focus();element("team-link").select();teamStatus("Selecciona y copia el enlace.");}};
+window.addEventListener("hashchange",()=>{if(location.hash==="#empresa-equipo"&&teamAllowed())void loadTeam();});
 async function openCompany(index) {
   inbox?.close();
   membership = memberships[index];
+  configureTeam();
   setOrderPhoto(null);setPhotoControls(false);
   todayRevision++;element("today-purchases").textContent="Cargando compras de hoy…";
   assistantContext = {history:[], busy:false};
@@ -476,7 +524,7 @@ async function connect() {
     element("login").hidden = false;
     return;
   }
-  const loadLinks = () => api.from("sg10_company_users").select("workspace_id,client_id").eq("user_id",user.id);
+  const loadLinks = () => api.from("sg10_company_users").select("workspace_id,client_id,company_role").eq("user_id",user.id);
   let links = await loadLinks();
   if (links.error) throw links.error;
   if (invitation?.token) {
