@@ -609,7 +609,7 @@
       }
     }
     function toggle(tr){if(!eligible(tr))return;const id=tr.dataset.orderId;chosen.has(id)?chosen.delete(id):chosen.add(id);paint();}
-    function cancel(){selection.active=false;chosen.clear();paint();}
+    function cancel(){selection.active=false;chosen.clear();paint();$("dailySheet")?.querySelector("table")?.sgRefreshSelection?.();}
     async function apply(buyer){
       if(!chosen.size||assignmentBusy||holdSelection!==selection)return;
       if(buyer&&!canChooseBuyer(buyer))return toast("Comprador no autorizado.");
@@ -650,7 +650,7 @@
   }
   function decorateOrders() {
     const sheet = $("dailySheet");
-    if (!sheet) return;
+    if (!sheet) {holdSelection=null;return;}
     const table = sheet.querySelector("table");
     const heading = table?.querySelector("thead tr");
     if (!heading) return;
