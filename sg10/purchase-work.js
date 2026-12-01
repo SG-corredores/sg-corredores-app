@@ -841,11 +841,18 @@
     const day = sgClientDate();
     const purchases = records.purchases.filter(row => d(row).date === day && !cancelled.has(d(row).status) && !noLoad(get("orders",d(row).orderId)));
     if (showLoads) return loads(day, purchases);
-    const visibleClients = records.clients.filter(row => purchases.some(purchase => d(purchase).clientId === row.id)).sort((a,b) => name(a.id).localeCompare(name(b.id),"es"));
+    const lines = purchases.map(row=>({row,purchase:true}));
+    for(const row of records.orders){
+      const x=d(row);
+      if(x.date!==day||cancelled.has(x.status)||!String(x.supplier||"").trim())continue;
+      if(purchases.some(p=>d(p).orderId===row.id))continue;
+      lines.push({row,outstanding:Number(x.boxes)||0});
+    }
+    const visibleClients = records.clients.filter(row => lines.some(line => d(line.row).clientId === row.id)).sort((a,b) => name(a.id).localeCompare(name(b.id),"es"));
     const client = visibleClients.some(row => row.id === sgNavClient) ? sgNavClient : visibleClients[0]?.id || "";
     const clientOptions = visibleClients.map(row => '<option value="' + esc(row.id) + '"' + (row.id === client ? " selected" : "") + ">" + esc(d(row).name) + "</option>").join("");
-    const rows = purchases.filter(row => d(row).clientId === client).sort((a,b) =>
-      Boolean(d(a).receivedAt) - Boolean(d(b).receivedAt) || productName(a).localeCompare(productName(b),"es"));
+    const rows = lines.filter(line => d(line.row).clientId === client).sort((a,b) =>
+      Boolean(d(a.row).receivedAt) - Boolean(d(b.row).receivedAt) || productName(a.row).localeCompare(productName(b.row),"es"));
     return '<section class="card" id="sgReception" data-client="' + esc(client) + '"><h2>Recepción</h2>'
       + '<div class="sg-reception-filters"><button type="button" data-reception-step="-1" aria-label="Cliente anterior">‹</button>'
       + '<select aria-label="Cliente de recepción" id="sgReceptionClient">' + clientOptions + '</select>'
@@ -853,8 +860,8 @@
       + '<input type="date" aria-label="Fecha de recepción" id="sgReceptionDate" value="' + esc(day) + '"></div>'
       + '<div class="actions"><button type="button" class="primary" data-reception-camera>📷 Recuento con cámara</button></div>'
       + '<table><thead><tr><th>Producto</th><th>Puesto</th><th>Recepción</th></tr></thead><tbody>'
-      + loadGroups(rows.map(row => ({ row, purchase: true })))
-      + '</tbody></table>' + (rows.length ? '<p class="muted">Desliza para cambiar de cliente.</p>' : '<p>Sin compras registradas para esta fecha.</p>') + "</section>";
+      + loadGroups(rows)
+      + '</tbody></table>' + (rows.length ? '<p class="muted">Desliza para cambiar de cliente.</p>' : '<p>Sin mercancía anotada para esta fecha.</p>') + "</section>";
   }
   function decorateReception() {
     const panel = $("sgReception");
