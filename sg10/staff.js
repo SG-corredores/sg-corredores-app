@@ -1,8 +1,8 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.66";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.66";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.66";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.67";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.67";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.67";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.66";
+import { installOperations } from "./operations.js?v=10.0.0-rc.67";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -397,7 +397,7 @@ purchases = () => {
       + '<td><button type="button" class="dailyCell" data-focus="pPrice">'+html(cost)+'</button></td>'
       + '<td><button type="button" class="dailyCell" data-focus="pSupplier">'+html(data.supplier||"—")+'</button></td></tr>';
     if (!groups.has(data.clientId)) groups.set(data.clientId,[]);
-    groups.get(data.clientId).push(line);
+    groups.get(data.clientId).push({line,data,displayUnit});
   }
   for (const row of records.orders.filter(row=>sgClientMatch(row)&&activeLine(row)&&!donePurchase(row.data))) {
     const amount = remainingOrder(row);
@@ -405,7 +405,7 @@ purchases = () => {
   }
   for (const row of records.purchases.filter(row=>sgClientMatch(row)&&activeLine(row))) add(row,"purchase");
   const body = [...groups].sort(([a],[b])=>name(a).localeCompare(name(b),"es")).map(([id,rows])=>
-    (chosen ? "" : '<tr class="purchase-company"><th colspan="3" scope="rowgroup">'+html(name(id))+'</th></tr>')+rows.join("")).join("");
+    (chosen ? "" : '<tr class="purchase-company"><th colspan="3" scope="rowgroup">'+html(name(id))+'</th></tr>')+rows.sort((a,b)=>sgCompareMerchandise(a.data,b.data,a.displayUnit,b.displayUnit)).map(r=>r.line).join("")).join("");
   return '<div class="card" id="purchaseSheet"><div class="sg10-page-tools"><button type="button" class="primary" data-new-purchase>+ Nueva compra</button></div>'
     + '<table><thead><tr><th>Producto</th><th>Precio</th><th>Puesto</th></tr></thead><tbody>'+body+'</tbody></table>'
     + (body?"":"<p>No hay compras ni pedidos pendientes para esta selección.</p>")+'</div>';
@@ -570,10 +570,10 @@ function loadSheet() {
   function add(data, n, unit) {
     const groups = companies.get(data.clientId) ?? new Map();
     const supplier = data.supplier || "Sin puesto";
-    const list = groups.get(supplier) ?? [];
-    list.push([(unit === "pales" ? formatPallets(n) : qty(n)) + " " + sgUnitLabel({quantityUnit:unit},n),
-      window.sgDisplayProduct(data,unit),supplier]);
-    groups.set(supplier,list);
+    const list = groups.get(unit) ?? [];
+    list.push({data,cells:[(unit === "pales" ? formatPallets(n) : qty(n)) + " " + sgUnitLabel({quantityUnit:unit},n),
+      window.sgDisplayProduct(data,unit),supplier]});
+    groups.set(unit,list);
     companies.set(data.clientId,groups);
   }
   for (const row of purchases) {
@@ -594,10 +594,10 @@ function loadSheet() {
   if (!companies.size) return toast("No hay mercancía en esa selección.");
   const windowPrint = window.open("","_blank");
   if (!windowPrint) return toast("Permite ventanas emergentes para imprimir.");
-  const sections = [...companies].map(([id, groups]) => '<section><h2>' + html(name(id)) + '</h2><div class="columns">'
-    + [...groups].sort(([a],[b]) => a.localeCompare(b,"es")).map(([supplier,rows]) => '<div class="group"><h3>' + html(supplier)
+  const sections = [...companies].sort(([a],[b])=>name(a).localeCompare(name(b),"es")).map(([id, groups]) => '<section><h2>' + html(name(id)) + '</h2><div class="columns">'
+    + [...groups].sort(([a],[b]) => sgCompareMerchandise({}, {}, a,b)).map(([unit,rows]) => '<div class="group"><h3>' + html(({pales:"PALETS",cajas:"cajas",sacos:"sacos",kg:"kg"})[unit]||unit)
     + '</h3><table><thead><tr><th>Cantidad</th><th>Producto</th><th>Puesto</th><th aria-label="Verificado"></th></tr></thead><tbody>'
-    + rows.map(cells => '<tr>' + cells.map(cell => '<td>' + html(cell) + '</td>').join("") + '<td><span class="box"></span></td></tr>').join("")
+    + rows.sort((a,b)=>sgCompareMerchandise(a.data,b.data,unit,unit)).map(({cells}) => '<tr>' + cells.map(cell => '<td>' + html(cell) + '</td>').join("") + '<td><span class="box"></span></td></tr>').join("")
     + '</tbody></table></div>').join("") + '</div></section>').join("");
   windowPrint.document.write('<!doctype html><html lang="es"><meta charset="utf-8"><title>SG · Hoja de carga</title><style>'
     + '@page{size:A4 landscape;margin:10mm}body{font:10pt Arial;margin:0}header{background:#123b27;color:white;padding:9px;print-color-adjust:exact}'
