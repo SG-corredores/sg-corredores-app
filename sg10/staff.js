@@ -1,8 +1,8 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.85";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.86";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.85";
+import { installOperations } from "./operations.js?v=10.0.0-rc.86";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -568,7 +568,7 @@ function loadSheet() {
   const client = val("sg10LoadCompany");
   const orders = records.orders.filter(row => {
     const x = d(row);
-    return x.date === day && (!client || client === x.clientId) && !["Cancelado","Anulado"].includes(x.status);
+    return x.date === day && (!client || client === x.clientId) && (!["Cancelado","Anulado"].includes(x.status)||(x.sgNoCarga===true&&x.status==="Cancelado"));
   });
   const purchases = records.purchases.filter(row => {
     const x = d(row);
@@ -577,7 +577,7 @@ function loadSheet() {
   const companies = new Map();
   function add(data, n, unit) {
     const groups = companies.get(data.clientId) ?? new Map();
-    const supplier = data.supplier || "Sin puesto";
+    const supplier = data.sgNoCarga===true ? "NO SE CARGA" : data.supplier || "Sin puesto";
     const list = groups.get(unit) ?? [];
     list.push({data,cells:[(unit === "pales" ? formatPallets(n) : qty(n)) + " " + sgUnitLabel({quantityUnit:unit},n),
       window.sgDisplayProduct(data,unit),supplier]});
@@ -591,6 +591,7 @@ function loadSheet() {
   }
   for (const row of orders) {
     const x = d(row);
+    if(x.sgNoCarga===true&&x.status==="Cancelado"){add(x,Number(x.boxes),x.quantityUnit||"cajas");continue;}
     const linked = purchases.filter(p => d(p).orderId === row.id).map(d);
     if (x.quantityUnit === "pales") {
       if (!linked.length) add(x,Number(x.boxes),"pales");
@@ -604,7 +605,7 @@ function loadSheet() {
   const sections = [...companies].sort(([a],[b])=>name(a).localeCompare(name(b),"es")).map(([id, groups]) => '<section><h2>' + html(name(id)) + '</h2><div class="columns">'
     + [...groups].sort(([a],[b]) => sgCompareMerchandise({}, {}, a,b)).map(([unit,rows]) => '<div class="group"><h3>' + html(({pales:"PALETS",cajas:"cajas",sacos:"sacos",kg:"kg"})[unit]||unit)
     + '</h3><table><thead><tr><th>Cantidad</th><th>Producto</th><th>Puesto</th><th aria-label="Verificado"></th></tr></thead><tbody>'
-    + rows.sort((a,b)=>sgCompareMerchandise(a.data,b.data,unit,unit)).map(({cells}) => '<tr>' + cells.map(cell => '<td>' + html(cell) + '</td>').join("") + '<td><span class="box"></span></td></tr>').join("")
+    + rows.sort((a,b)=>sgCompareMerchandise(a.data,b.data,unit,unit)).map(({cells,data}) => '<tr>' + cells.map((cell,i) => '<td>' + (data.sgNoCarga===true&&i<2?'<s>'+html(cell)+'</s>':html(cell)) + '</td>').join("") + (data.sgNoCarga===true?'<td>NO SE CARGA</td>':'<td><span class="box"></span></td>')+'</tr>').join("")
     + '</tbody></table></div>').join("") + '</div></section>').join("");
   const target=$("sg-work-print")||document.body.appendChild(Object.assign(document.createElement("main"),{id:"sg-work-print"}));
   target.innerHTML=sections;return window.sg10PrintPrepared(target,"SG Corredores · Hoja de carga");
