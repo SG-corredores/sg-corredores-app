@@ -239,6 +239,20 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       const tip=document.createElement("p");tip.className="sgnotice";tip.textContent="Fotografía un palet homogéneo completo. Selecciona un cliente de referencia, identifica el producto y formato, y confirma el total real. Cada ejemplo mejora el historial compartido.";
       form.prepend(tip);
       form.querySelector("[data-submit]").textContent="Guardar ejemplo de aprendizaje";
+      const questions=document.createElement("section");questions.className="sgnotice";questions.setAttribute("aria-live","polite");questions.innerHTML='<strong>Preguntas de Aguacatín</strong><p data-training-question></p><button type="button" data-training-next>Responder siguiente pregunta</button>';
+      form.querySelector("[data-difference]").before(questions);
+      const fields=[
+        ["profileProduct","¿Qué producto, variedad y calibre es exactamente?"],
+        ["profileSupplier","¿De qué puesto procede? Si es común a todos, escribe Todos."],
+        ["profilePackaging","¿Qué tipo de caja o saco es? Indica largo × ancho × alto en cm y peso por bulto si lo sabes."],
+        ["profileLayer","¿Cuántas cajas o sacos entran en cada capa?"],
+        ["profileLayers","¿Cuántas capas montáis normalmente?"],
+        ["counted","¿Cuántos bultos tiene realmente el palet completo, incluidos los ocultos?"]
+      ];
+      const nextQuestion=()=>fields.find(([id])=>!String(values[id].value||"").trim());
+      const paint=()=>{const next=nextQuestion();questions.querySelector("[data-training-question]").textContent=next?next[1]:"Comprueba la base, las cantidades y confirma el recuento físico. Si cambia el formato, registra otro ejemplo.";questions.querySelector("[data-training-next]").hidden=!next;};
+      questions.querySelector("[data-training-next]").onclick=()=>{const next=nextQuestion();if(next){const field=values[next[0]];field.focus();field.scrollIntoView({block:"center"});}};
+      form.addEventListener("input",paint);form.addEventListener("change",paint);paint();
     }
     const feedback=form.querySelector("[data-vision]"), analyze=form.querySelector("[data-analyze]");
     let hash=null, analyzedFile=null, photoUrl=null, revision=0, analyzing=false;
@@ -330,10 +344,10 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           const first=document.createElement("p"),second=document.createElement("p");first.textContent="Análisis 1: "+(a.respuesta||"Sin detalle");second.textContent="Análisis 2: "+(b.respuesta||"Sin detalle");detail.append(summary,first,second);
           feedback.replaceChildren(title,detail);
           if(agreed)values.counted.value=String(aCount);
-          if(client&&!values.expected.value){
+          if(!training&&client&&!values.expected.value){
             try{const expected=await expectedCount(client,day,kind);if(active()&&expected!==null&&!values.expected.value)values.expected.value=String(expected);}catch{if(active()){const note=document.createElement("p");note.textContent="No se pudo consultar el esperado.";feedback.append(note);}}
           }
-          if(active()){values.confirmed.checked=false;compare();}
+          if(active()){values.confirmed.checked=false;compare();if(training)form.dispatchEvent(new Event("change"));}
         }finally{bitmap.close();}
       }catch(error){if(active())feedback.textContent=error.message+" Repite la foto o verifica físicamente el total antes de guardar.";}
       finally{analyze.disabled=false;analyzing=false;}
@@ -350,7 +364,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       if(mode!=="ia"&&kind==="pales"&&measured!==individual.count)return message.textContent="Para fracciones de palet utiliza el recuento físico.";
       if(!photo||photo.size>16_000_000||measured===null||!values.confirmed.checked)return message.textContent="Comprueba físicamente la mercancía, indica una cantidad válida y confirma la casilla.";
       const current=revision,company=values.company.value,day=values.date.value,labels=mode==="serie"?individual.labels:[...new Set(values.labels.value.split(",").map(x=>x.trim()).filter(Boolean))];
-      const readProfile=()=>values.learnPallet.checked?{product:values.profileProduct.value.trim(),supplier:values.profileSupplier.value.trim(),unit:values.profileUnit.value,base:values.profileBase.value,capacity:measured,packaging:values.profilePackaging.value.trim(),perLayer:Number(values.profileLayer.value)||null,layers:Number(values.profileLayers.value)||null}:null;
+      const readProfile=()=>values.learnPallet.checked?{product:values.profileProduct.value.trim(),supplier:/^todos$/i.test(values.profileSupplier.value.trim())?"":values.profileSupplier.value.trim(),unit:values.profileUnit.value,base:values.profileBase.value,capacity:measured,packaging:values.profilePackaging.value.trim(),perLayer:Number(values.profileLayer.value)||null,layers:Number(values.profileLayers.value)||null}:null;
       const profile=readProfile();
       if(profile&&(!profile.product||!Number.isSafeInteger(measured)||measured<1||kind==="pales"||(kind==="cajas"&&profile.unit!=="cajas")))return message.textContent="Para aprender indica el producto y cuenta las cajas o sacos de un único palet completo.";
       if(profile?.perLayer&&profile?.layers&&profile.perLayer*profile.layers!==measured)return message.textContent="Las cajas por capa × capas deben coincidir con el recuento real; corrige o deja estos campos vacíos.";
