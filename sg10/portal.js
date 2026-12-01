@@ -100,10 +100,19 @@ async function refreshToday(){
     const sourced=orders.filter(o=>active(o)&&o.sourced&&!linked.has(o.id));
     const pending=orders.filter(o=>active(o)&&!o.sourced&&!linked.has(o.id));
     const skipped=orders.filter(o=>o.no_load);
-    const line=(row,label)=>'<div class="row"><b>'+esc(row.quantity??row.boxes)+' '+esc(orderUnitLabel(row.unit,row.quantity??row.boxes))+' '+esc([row.product,row.variety].filter(Boolean).join(" "))+'</b><small>'+esc(label)+'</small></div>';
+    const line=(row,label,showPurchase=false)=>{
+      let details="";
+      if(showPurchase){
+        const raw=row.price_cents!=null&&String(row.price_cents).trim()!==""?Number(row.price_cents)/100:row.price!=null&&String(row.price).trim()!==""?Number(String(row.price).replace(",",".")):NaN;
+        const unit=({kg:"kg",caja:"caja",pale:"palet",palet:"palet"})[row.price_unit]||"";
+        const amount=Number.isFinite(raw)?euro.format(raw)+(unit?"/"+unit:""):"Pendiente";
+        details='<small style="display:block"><b>Precio:</b> '+esc(amount)+' · <b>Puesto:</b> '+esc(String(row.supplier??"").trim()||"Pendiente")+'</small>';
+      }
+      return '<div class="row"><b>'+esc(row.quantity??row.boxes)+' '+esc(orderUnitLabel(row.unit,row.quantity??row.boxes))+' '+esc([row.product,row.variety].filter(Boolean).join(" "))+'</b>'+details+'<small>'+esc(label)+'</small></div>';
+    };
     const sorted=rows=>[...rows].sort((a,b)=>Number(b.unit==="pales")-Number(a.unit==="pales")||String(a.product).localeCompare(String(b.product),"es"));
     output.innerHTML='<h3>Compras anotadas ('+(purchases.length+sourced.length)+')</h3>'+
-      (sorted([...purchases,...sourced]).map(row=>line(row,["Cargado","Entregado"].includes(row.status)?row.status:"Compra anotada")).join("")||"<p>Aún no hay compras anotadas hoy.</p>")+
+      (sorted([...purchases,...sourced]).map(row=>line(row,["Cargado","Entregado"].includes(row.status)?row.status:"Compra anotada",true)).join("")||"<p>Aún no hay compras anotadas hoy.</p>")+
       (pending.length?'<h3>Pendientes ('+pending.length+')</h3>'+sorted(pending).map(row=>line(row,"Pendiente de compra")).join(""):"")+
       (skipped.length?'<h3>No se carga</h3>'+sorted(skipped).map(row=>'<div class="row" style="color:#9e2525"><s>'+esc(row.quantity)+' '+esc(orderUnitLabel(row.unit,row.quantity))+' '+esc([row.product,row.variety].filter(Boolean).join(" "))+'</s><small><b>NO SE CARGA</b>'+ (row.no_load_reason?' · '+esc(row.no_load_reason):'')+'</small></div>').join(""):"");
   }catch(error){if(revision===todayRevision)output.textContent="No se pudo actualizar la lista. Pulsa Actualizar.";}
