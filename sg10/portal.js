@@ -35,7 +35,7 @@ if (previewMode) {
 }
 const previewMembership = previewMode ? {client_id:params.get("vista"),workspace_id:params.get("empresa")} : null;
 const directToken = previewMode ? null : directInviteToken();
-const invitation = previewMode || directToken ? null : openInvitation("portal");
+let invitation = previewMode || directToken ? null : openInvitation("portal");
 let config = publicConfig;
 if (previewMode) {
   try { config = { ...publicConfig, ...JSON.parse(localStorage.getItem("sg_config_v7")) }; } catch {}
@@ -463,24 +463,31 @@ async function connect() {
     }
     return;
   }
-  if (!user) return;
-  if(invitation?.token){
-    const { error }=await api.rpc("sg10_redeem_whatsapp_invite",{p_token:invitation.token,p_customer:true});
-    if(error){
-      await api.auth.signOut({scope:"local"});
-      throw error;
+  if (!user) {
+    element("login").hidden = false;
+    return;
+  }
+  const loadLinks = () => api.from("sg10_company_users").select("workspace_id,client_id").eq("user_id",user.id);
+  let links = await loadLinks();
+  if (links.error) throw links.error;
+  if (invitation?.token) {
+    const {error} = await api.rpc("sg10_redeem_whatsapp_invite",{p_token:invitation.token,p_customer:true});
+    if (error && !links.data?.length) throw error;
+    if (!error) {
+      links = await loadLinks();
+      if (links.error) throw links.error;
     }
     localStorage.removeItem(invitation.key);
-    status("");
+    invitation = null;
+    status(error ? "Tu acceso habitual sigue activo. No se pudo activar la nueva invitación." : "");
   }
-  const links = await api.from("sg10_company_users").select("workspace_id,client_id").eq("user_id",user.id);
-  if (links.error) throw links.error;
-  memberships = links.data;
+  memberships = links.data || [];
   if (!memberships.length) {
     await api.auth.signOut({scope:"local"});
     throw Error("Esta cuenta aún no está vinculada a una empresa.");
   }
   element("login").hidden = true;
+  element("client-invitation").hidden = true;
   element("session-tools").hidden = false;
   element("portal").hidden = false;
   document.querySelector(".portal-entry").hidden = true;
@@ -529,7 +536,7 @@ element("login-form").onsubmit = async (event) => {
   submit.disabled = true;
   try {
     const { error } = await api.auth.signInWithOtp({email:element("email").value.trim(),options:{
-      shouldCreateUser:Boolean(invitation?.token),emailRedirectTo:new URL(invitation?.token?"./Index.html":"./portal.html",location.href).href,
+      shouldCreateUser:Boolean(invitation?.token),emailRedirectTo:new URL("./portal.html",location.href).href,
     }});
     if (error) throw error;
     status("Abre el enlace recibido en el correo de tu empresa.");
@@ -556,9 +563,27 @@ if(!previewMode){
   onSession:async()=>{await connect();if(element("portal").hidden)throw Error("No se pudo abrir la cuenta de cliente.");}
  });
 }
-if (directToken) {
+function clearInviteUrl() {
+  const url = new URL(location.href);
+  url.hash = "";
+  url.searchParams.delete("sg_invite");
+  history.replaceState(null,"",url.pathname + url.search);
+}
+async function startPortal() {
+  if (!previewMode) element("login").hidden = true;
+  if (directToken) {
+    const session = await api.auth.getSession();
+    if (session.error) throw session.error;
+    if (session.data.session?.user) {
+      const links = await api.from("sg10_company_users").select("client_id").eq("user_id",session.data.session.user.id);
+      if (links.error) throw links.error;
+      if (links.data?.length && !params.has("sg_invite")) {
+        clearInviteUrl();
+        await connect();
+        return;
+      }
+    }
   const button = element("activate-client");
-  element("login").hidden = true;
   element("client-invitation").hidden = false;
   button.onclick = async () => {
     if (button.disabled) return;
@@ -568,8 +593,8 @@ if (directToken) {
     try {
       await redeemDirectInvite(api,directToken,true);
       localStorage.removeItem("sg10-portal-invite");
+      clearInviteUrl();
       await connect();
-      window.history.replaceState(null,"",location.pathname + location.search);
       status("");
     } catch (error) {
       status(error.message);
@@ -577,6 +602,20 @@ if (directToken) {
       button.disabled = false;
     }
   };
-} else {
-  connect().catch(error => status(error.message));
+  } else {
+    await connect();
+  }
 }
+let starting = false;
+async function restorePortal() {
+  if (starting || !element("portal").hidden) return;
+  starting = true;
+  try {
+    await startPortal();
+  } catch (error) {
+    if (!previewMode && !directToken) element("login").hidden = false;
+    status(error.message || "No se pudo recuperar el acceso. Comprueba Internet.");
+  } finally { starting = false; }
+}
+window.addEventListener("online",restorePortal);
+void restorePortal();
