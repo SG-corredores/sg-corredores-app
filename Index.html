@@ -1637,4 +1637,55 @@ body.sg-santi #sgImport :is(label,button,input,select,textarea){font-size:18px!i
 :is(#dailySheet,#purchaseSheet) .sg-inline-cell-editor small:empty{display:none}
 }
 @media print{.sg-inline-cell-editor{display:none!important}}
-</style><style>@media screen{#dailySheet .sg-today-claimed td,#dailySheet .sg-today-claimed .dailyCell{background:#d7f0dd!important;border-color:#22884b!important;color:#125b31!important}#dailySheet .sg-today-claim-hint{display:block;color:#42634d;margin:6px 0;font-size:12px}}</style></body></html>
+</style><style>@media screen{#dailySheet .sg-today-claimed td,#dailySheet .sg-today-claimed .dailyCell{background:#d7f0dd!important;border-color:#22884b!important;color:#125b31!important}#dailySheet .sg-today-claim-hint{display:block;color:#42634d;margin:6px 0;font-size:12px}}</style>
+<style id="sg-supplier-history-style">
+.sg-supplier-history[hidden]{display:none!important}
+.sg-supplier-history{display:flex;flex-wrap:wrap;gap:4px;width:100%;min-width:0;margin:4px 0}
+.sg-supplier-history button{background:#e2eee3!important;color:#174c34!important;border:1px solid #8eaf91!important;border-radius:6px!important;padding:6px!important;min-height:32px!important;max-width:100%;font-size:13px!important;font-weight:600;white-space:normal!important;overflow-wrap:anywhere;line-height:1.2}
+@media print{.sg-supplier-history{display:none!important}}
+</style>
+<script id="sg-supplier-history">
+(function(){
+ const selector='input#pSupplier,input#dailyEditSupplier,input.is[placeholder="Puesto"],input[aria-label="Puesto"],input.sgPalSupplier';
+ let active=null, panel=null;
+ function close(){if(panel)panel.remove();panel=null;active=null;}
+ function matches(query){
+  const q=norm(query).replace(/\s+/g,' '), unique=new Map();
+  if(!q||!workspace||!user)return [];
+  for(const key of ['orders','purchases'])for(const row of records[key]||[]){
+   const name=String(d(row).supplier||'').trim().replace(/\s+/g,' ');
+   const k=norm(name);
+   if(!k||!k.includes(q))continue;
+   const stamp=String(row.updated_at||'');
+   const previous=unique.get(k);
+   if(!previous||stamp>previous.stamp)unique.set(k,{name,stamp,k});
+  }
+  return [...unique.values()].sort((a,b)=>Number(b.k.startsWith(q))-Number(a.k.startsWith(q))||b.stamp.localeCompare(a.stamp)||a.name.localeCompare(b.name,'es')).slice(0,8).map(x=>x.name);
+ }
+ function show(input){
+  if(input.disabled||input.readOnly){close();return;}
+  if(active!==input){close();active=input;panel=document.createElement('div');panel.className='sg-supplier-history';panel.setAttribute('role','group');panel.setAttribute('aria-label','Puestos utilizados anteriormente');input.after(panel);}
+  panel.replaceChildren();
+  const names=matches(input.value).filter(name=>norm(name)!==norm(input.value));
+  panel.hidden=!names.length;
+  for(const name of names){
+   const b=document.createElement('button');b.type='button';b.textContent=name;
+   b.addEventListener('pointerdown',e=>e.preventDefault());
+   b.addEventListener('click',()=>{
+    if(!input.isConnected||input.disabled||active!==input)return;
+    input.value=name;close();
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+    close();
+   });
+   panel.append(b);
+  }
+ }
+ document.addEventListener('input',e=>{if(e.target instanceof HTMLInputElement&&e.target.matches(selector))show(e.target);});
+ document.addEventListener('focusin',e=>{if(e.target instanceof HTMLInputElement&&e.target.matches(selector)){show(e.target);}else if(!panel?.contains(e.target)){close();}});
+ document.addEventListener('focusout',e=>{if(e.target===active&&!panel?.contains(e.relatedTarget))close();else if(panel?.contains(e.target)&&e.relatedTarget!==active&&!panel.contains(e.relatedTarget))close();});
+ document.addEventListener('pointerdown',e=>{if(active&&e.target!==active&&!panel?.contains(e.target))close();},true);
+ document.addEventListener('keydown',e=>{if(e.target===active&&(e.key==='Escape'||e.key==='Enter'))close();},true);
+})();
+</script>
+</body></html>
