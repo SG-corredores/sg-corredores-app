@@ -669,8 +669,8 @@
       section.innerHTML = '<button type="button" data-print-orders>Imprimir cliente</button>'
         + '<button type="button" data-print-all>Imprimir todos</button>';
       table.after(section);
-      section.querySelector("[data-print-orders]").onclick = () => printOrders($("dailyClient").value, sgClientDate(), summary);
-      section.querySelector("[data-print-all]").onclick = () => printOrders("", sgClientDate(), summary);
+      section.querySelector("[data-print-orders]").onclick = () => printOrders($("dailyClient").value, sgClientDate(), page === "quienpidehoy" ? "today" : summary);
+      section.querySelector("[data-print-all]").onclick = () => printOrders("", sgClientDate(), page === "quienpidehoy" ? "today" : summary);
     }
   }
 
@@ -846,12 +846,12 @@
     if (!loaded) { toast("Sincroniza la lista de empleados para imprimir."); return false; }
     const groups = new Map();
     for (const row of ordersOn(day, client).sort((a,b)=>sgCompareMerchandise(d(a),d(b)))) {
-      if (summary && !summaryVisible(row)) continue;
+      if (summary === "today" ? !window.sg10OrderNeedsPriceOrSupplier?.(row) : summary && !summaryVisible(row)) continue;
       const clientId = d(row).clientId;
       if (!groups.has(clientId)) groups.set(clientId, { company: clientName(row), lines: [] });
       groups.get(clientId).lines.push(printLine(row, Number(d(row).boxes) || 0));
     }
-    const heading = summary ? "Resumen de pedidos · " : "Pedidos · ";
+    const heading = summary === "today" ? "Pendientes de hoy · " : summary ? "Resumen de pedidos · " : "Pedidos · ";
     const documents = [...groups.values()].sort((a,b) => a.company.localeCompare(b.company,"es"))
       .map(({company,lines}) => ({title:heading+company,lines}));
     return printSheet(day, documents);
@@ -1076,7 +1076,7 @@
   window.sg10PendingQuantity = remaining;
   window.sg10DecorateOrderAssignments = decorateOrders;
   window.sg10ManageBuyers = manageBuyers;
-  window.sgPrint82 = () => printOrders($("dailyClient")?.value || sgSelectedClient(), sgClientDate(), page === "resumenpedidos");
+  window.sgPrint82 = () => printOrders($("dailyClient")?.value || sgSelectedClient(), sgClientDate(), page === "quienpidehoy" ? "today" : page === "resumenpedidos");
   window.sg10WorkVoice = voice;
   window.sg10WorkDate = dateFrom;
   const ask = window.askAgu;
