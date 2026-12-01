@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.84",
+  "version": "10.0.0-rc.85",
   "news": [
+    "Invitaciones de empleados y clientes por WhatsApp: sin ventanas en blanco; botón de apertura directa y alternativa para copiar la invitación.",
     "Puestos: sugerencias del historial vinculadas directamente al campo de edición, desde la primera letra, con recuadros seleccionables y coincidencias sin distinguir tildes.",
     "Recepción: botón visible de recuento con cámara. Quién pide hoy: reintento de asignaciones, actualización manual y estado de carga diferenciado de lista vacía. Acceso: recuperación de la sesión guardada ante fallos transitorios.",
     "Autocompletado de puestos desde la primera letra: recuadros seleccionables con nombres del historial de pedidos y compras, también en reparto de palets.",
