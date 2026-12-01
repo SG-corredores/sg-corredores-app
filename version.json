@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.82",
+  "version": "10.0.0-rc.83",
   "news": [
+    "Recepción: botón visible de recuento con cámara. Quién pide hoy: reintento de asignaciones, actualización manual y estado de carga diferenciado de lista vacía. Acceso: recuperación de la sesión guardada ante fallos transitorios.",
     "Autocompletado de puestos desde la primera letra: recuadros seleccionables con nombres del historial de pedidos y compras, también en reparto de palets.",
     "Avisos de pedidos nuevos: voz del servidor en APK, respaldo de voz del navegador y tono de emergencia, consulta de avisos cada 5 segundos mientras la app está visible. Precio y puesto permanecen silenciosos.",
     "Quién pide hoy: Mi lista solo muestra los artículos pendientes asignados al usuario o grupo compartido; Sin asignar permite seleccionar otros artículos pendientes. Los productos asignados a otros grupos no aparecen en ninguna de las dos listas personales.",
