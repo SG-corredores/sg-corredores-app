@@ -1,6 +1,6 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.75";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.76";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.69";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -373,7 +373,7 @@ function remainingOrder(order) {
   return Math.max(0,(Number(data.boxes)||0)-reserved);
 }
 function pendingPurchaseOrders(day=sgClientDate()) {
-  return records.orders.filter(row=>row.data.date===day&&activeLine(row)&&!donePurchase(row.data)&&remainingOrder(row)>0);
+  return records.orders.filter(row=>row.data.date===day&&activeLine(row)&&!donePurchase(row.data)&&remainingOrder(row)>0&&(window.sg10OrderNeedsPriceOrSupplier?.(row)!==false||records.purchases.some(p=>activeLine(p)&&p.data.orderId===row.id)));
 }
 window.sg10PendingPurchaseClientIds=day=>new Set(pendingPurchaseOrders(day).map(row=>row.data.clientId));
 window.sg10PurchaseListActive=()=>page==="compras"&&!newPurchase&&editing?.t!=="purchases";
@@ -492,7 +492,7 @@ function decoratePurchaseSheet() {
       if (button.dataset.sg10Held==="1") { button.dataset.sg10Held="0"; return; }
       if (button.dataset.focus === "pPrice" || button.dataset.focus === "pSupplier") {
         const field = button.dataset.focus === "pPrice" ? "price" : "supplier";
-        window.sg10EditPriceOrSupplier(get(existing?"purchases":"orders",purchaseLine),field,existing);
+        window.sg10EditPriceOrSupplier(get(existing?"purchases":"orders",purchaseLine),field,existing,button);
       } else if (existing) { edit("purchases",purchaseLine); focusPurchase("pProduct"); }
       else window.sg10OpenPurchaseForm(purchaseLine,"pSupplier",true);
     };
@@ -698,6 +698,7 @@ const dailyCommissions = installCommissions({
 commissions = dailyCommissions.view;
 const originalRender = render;
 render = function (...args) {
+  if(window.sg10InlineEditActive?.())return;
   const result = originalRender.apply(this,args);
   decorate();
   decorateDaily();
