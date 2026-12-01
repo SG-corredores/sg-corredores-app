@@ -146,10 +146,29 @@ function sgOpenCommercial(){
   const el=sel=>content.querySelector(sel),output=el("[data-output]"),status=el("[data-status]");
   el("[data-day]").value=today();el("[data-day]").min="2000-01-01";el("[data-day]").max="2100-12-31";
   for(const row of records.clients){const opt=document.createElement("option");opt.value=row.id;opt.textContent=name(row.id);el("[data-client]").append(opt);}
-  let tab="prices",data=null,cacheKey="",orderSource,purchaseSource;
+  let tab="prices",data=null,cacheKey="",orderSource,purchaseSource,marketBrief=null,marketBriefDay="",marketBriefLoading=false,marketBriefError="";
   const e=html,number=v=>qty(Math.round(v*1000)/1000),money=v=>fmt(v),unit=u=>u==="pales"?"palets":u,pu=u=>u==="pale"?"palet":u;
   const active=()=>role==="owner"&&!user?.is_anonymous&&workspace+":"+user?.id===scope;
   const match=product=>data.n(el("[data-query]").value).split(" ").every(word=>data.n(product).includes(word));
+  async function loadMarketBrief(day,force=false){
+    if(!active()||!dialog.open||marketBriefLoading||(!force&&marketBriefDay===day))return;
+    marketBriefLoading=true;marketBriefDay=day;marketBrief=null;marketBriefError="";
+    try{
+      const {data:brief,error}=await api.from("sg10_market_briefs").select("report_date,headline,report,updated_at").eq("workspace_id",workspace).lte("report_date",day).order("report_date",{ascending:false}).limit(1).maybeSingle();
+      if(error)throw error;
+      if(active()&&dialog.open)marketBrief=brief;
+    }catch(error){marketBriefError="No se pudo consultar el informe externo.";}
+    finally{marketBriefLoading=false;if(active()&&dialog.open&&tab==="market")paint();}
+  }
+  function renderMarketBrief(day){
+    if(marketBriefLoading)return '<div class="card"><p>Consultando informe diario…</p></div>';
+    if(!marketBrief)return '<div class="card"><b>Informe diario de mercado</b><p>'+e(marketBriefError||"Todavía no hay un informe externo verificado.")+'</p></div>';
+    const brief=marketBrief,report=brief.report||{};
+    const sources=Array.isArray(report.sources)?report.sources:[];
+    const safeSource=url=>{try{const u=new URL(url);return u.protocol==="https:"&&["mercamadrid.es","www.mercamadrid.es","mapa.gob.es","www.mapa.gob.es","aemet.es","www.aemet.es"].includes(u.hostname)?u.href:"";}catch{return "";}};
+    const signals=Array.isArray(report.signals)?report.signals:[];
+    return '<div class="card"><b>Informe de mercado · '+e(brief.report_date)+'</b><p>'+e(brief.headline)+'</p>'+(brief.report_date!==day?'<p class="muted">Informe anterior a la fecha seleccionada.</p>':'')+signals.slice(0,30).map(item=>'<div class="item"><b>'+e(item.product||"Mercado")+'</b><p>'+e(item.observation||"")+'</p><p>'+e(item.implication||"")+'</p><small>'+e(item.period||"")+'</small></div>').join("")+(Array.isArray(report.limitations)?'<p class="muted">'+e(report.limitations.join(" · "))+'</p>':'')+sources.slice(0,20).map(item=>{const url=safeSource(item.url);return url?'<p><a target="_blank" rel="noopener noreferrer" href="'+e(url)+'">'+e(item.label||url)+'</a></p>':'';}).join("")+'</div>';
+  }
   function paint(){
     if(!active()){dialog.close();return;}
     const day=el("[data-day]").value||today(),days=Number(el("[data-days]").value),ck=day+":"+days;
@@ -159,6 +178,7 @@ function sgOpenCommercial(){
     el("[data-offer]").hidden=tab!=="radar";el("[data-client-label]").hidden=tab!=="predict";el("[data-days]").closest("label").hidden=tab==="groups";
     for(const b of content.querySelectorAll("[data-tab]")){b.classList.toggle("primary",b.dataset.tab===tab);b.setAttribute("aria-pressed",String(b.dataset.tab===tab));}
     if(tab==="market"){
+      if(marketBriefDay!==day)void loadMarketBrief(day);
       const all=sgMarketForecast(data.prices,day),rows=all.filter(g=>match(g.product));
       const usable=rows.filter(g=>g.available);
       status.textContent="Previsión estadística a 72 horas · precios registrados en SG · no es una cotización futura garantizada.";
@@ -172,7 +192,7 @@ function sgOpenCommercial(){
         return '<div class="card"><b>'+e(g.product)+' · €/'+e(pu(g.priceUnit))+'</b><p style="font-weight:700;color:'+color+'">'+e(g.direction)+' · '+e(change)+'</p><p>Referencia última '+e(money(g.last))+' · Proyección '+e(money(g.estimated))+'<br>Último registro: '+e(dateLabel(g.latest))+' · '+g.count+' jornadas en 30 días</p><p>'+e(g.confidence)+(g.checks?' · '+g.hits+' de '+g.checks+' direcciones acertadas en pruebas históricas':' · sin pruebas retrospectivas suficientes')+'</p>'+(pending?'<p>Pendiente registrado: '+e(pending)+'</p>':'')+'<p>'+e(decision)+'</p></div>';
       }).join("");
       const missing=rows.filter(g=>!g.available);
-      output.innerHTML=(cards||"<p>No hay suficientes jornadas recientes comparables para proyectar precios. No se inventan previsiones.</p>")+(missing.length?'<details><summary>Sin datos suficientes ('+missing.length+')</summary>'+missing.slice(0,100).map(g=>'<p>'+e(g.product)+' · €/'+e(pu(g.priceUnit))+' · '+g.count+' jornadas</p>').join("")+'</details>':'')+'<div class="card"><b>Contraste con fuentes oficiales</b><p>Estas fuentes se abren para consulta; aún no se incorporan automáticamente a la proyección interna.</p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercamadrid.es/buscador-estadisticas/">Mercamadrid · precio y volumen</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mapa.gob.es/en/agricultura/temas/producciones-agricolas/frutas-y-hortalizas/boletin_semanal_precios">MAPA · precios en origen</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.aemet.es/es/eltiempo/prediccion">AEMET · meteorología</a></p></div>';
+      output.innerHTML=renderMarketBrief(day)+(cards||"<p>No hay suficientes jornadas recientes comparables para proyectar precios. No se inventan previsiones.</p>")+(missing.length?'<details><summary>Sin datos suficientes ('+missing.length+')</summary>'+missing.slice(0,100).map(g=>'<p>'+e(g.product)+' · €/'+e(pu(g.priceUnit))+' · '+g.count+' jornadas</p>').join("")+'</details>':'')+'<div class="card"><b>Contraste con fuentes oficiales</b><p>Estas fuentes se abren para consulta; aún no se incorporan automáticamente a la proyección interna.</p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercamadrid.es/buscador-estadisticas/">Mercamadrid · precio y volumen</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mapa.gob.es/en/agricultura/temas/producciones-agricolas/frutas-y-hortalizas/boletin_semanal_precios">MAPA · precios en origen</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.aemet.es/es/eltiempo/prediccion">AEMET · meteorología</a></p></div>';
       return;
     }
     if(tab==="groups"){
@@ -208,7 +228,7 @@ function sgOpenCommercial(){
   }
   for(const b of content.querySelectorAll("[data-tab]"))b.onclick=()=>{tab=b.dataset.tab;paint();};
   let timer;content.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(paint,120);});content.addEventListener("change",()=>{clearTimeout(timer);paint();});
-  el("[data-refresh]").onclick=async()=>{if(!active())return;const b=el("[data-refresh]");b.disabled=true;try{await sync(true);data=null;paint();if(!$("status").textContent.startsWith("●"))status.textContent="No se ha podido confirmar la actualización. Se muestran los datos disponibles.";}finally{b.disabled=false;}};
+  el("[data-refresh]").onclick=async()=>{if(!active())return;const b=el("[data-refresh]");b.disabled=true;try{await sync(true);data=null;if(tab==="market")await loadMarketBrief(el("[data-day]").value||today(),true);paint();if(!$("status").textContent.startsWith("●"))status.textContent="No se ha podido confirmar la actualización. Se muestran los datos disponibles.";}finally{b.disabled=false;}};
   dialog.addEventListener("close",()=>clearTimeout(timer),{once:true});paint();
 }
 
