@@ -1,7 +1,7 @@
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.61";
 import { installAguacatin } from "./portal-aguacatin.js?v=foco";
 import { installCarousel } from "./portal-carousel.js";
-import { openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.88";
+import { openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.89";
 
 const element = (id) => document.getElementById(id);
 const status = (message) => { element("status").textContent = message; };
@@ -217,17 +217,82 @@ element("gallery-list").onclick = ({target}) => {
   element("photo").showModal();
 };
 let preparingOrder = false;
-async function prepareOrder(text) {
+let orderPhoto=null, orderPhotoURL="";
+async function prepareOrderPhoto(file){
+  let source,temporaryUrl;
+  try{
+    if(typeof createImageBitmap==='function')source=await createImageBitmap(file).catch(()=>null);
+    if(!source){
+      temporaryUrl=URL.createObjectURL(file);
+      source=new Image();
+      await new Promise((resolve,reject)=>{source.onload=resolve;source.onerror=()=>reject(Error('Este navegador no puede leer '+file.name+'. Adjunta una foto JPEG, PNG o una captura.'));source.src=temporaryUrl;});
+    }
+    const scale=Math.min(1,3600/Math.max(source.width,source.height)),canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
+    const context=canvas.getContext('2d');
+    context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(source,0,0,canvas.width,canvas.height);
+    let encoded=canvas.toDataURL('image/jpeg',.9);
+    for(const quality of [.82,.74,.66,.58]){if(encoded.length<=1_300_000)break;encoded=canvas.toDataURL('image/jpeg',quality);}
+    while(encoded.length>1_300_000&&Math.max(canvas.width,canvas.height)>1000){const smaller=document.createElement('canvas');smaller.width=Math.max(1,Math.round(canvas.width*.8));smaller.height=Math.max(1,Math.round(canvas.height*.8));smaller.getContext('2d').drawImage(canvas,0,0,smaller.width,smaller.height);canvas.width=smaller.width;canvas.height=smaller.height;canvas.getContext('2d').drawImage(smaller,0,0);encoded=canvas.toDataURL('image/jpeg',.78);}
+    if(encoded.length>1_300_000||!encoded.startsWith('data:image/jpeg;base64,'))throw Error('No se pudo preparar '+file.name+'. Prueba con una captura o una foto JPEG.');
+    return encoded;
+  }finally{source?.close?.();if(temporaryUrl)URL.revokeObjectURL(temporaryUrl)}
+}
+function setOrderPhoto(file){
+  if(orderPhotoURL)URL.revokeObjectURL(orderPhotoURL);
+  orderPhoto=null;orderPhotoURL="";
+  const preview=element("order-photo-preview");
+  if(!preview)return;
+  preview.replaceChildren();element("clear-order-photo").hidden=true;
+  if(!file)return;
+  if(!file.type.startsWith("image/")||file.size>25*1024*1024){orderStatus("Selecciona una imagen de hasta 25 MB.");return;}
+  orderPhoto=file;orderPhotoURL=URL.createObjectURL(file);
+  const img=document.createElement("img");img.src=orderPhotoURL;img.alt="Foto del pedido";img.style.cssText="max-height:160px;max-width:100%;object-fit:contain;border-radius:8px";
+  preview.append(img);element("clear-order-photo").hidden=false;
+  orderStatus("Foto preparada. Pulsa Interpretar pedido.");
+}
+function setPhotoControls(busy){
+  for(const id of ["paste-order-photo","select-order-photo","order-photo-file","clear-order-photo","dictate"])if(element(id))element(id).disabled=busy;
+  if(element("source"))element("source").readOnly=busy;
+  const submit=element("order-form")?.querySelector('button[type="submit"],button:not([type])');
+  if(submit)submit.disabled=busy;
+}
+if(!previewMode){
+  const picker=element("order-photo-file");
+  element("select-order-photo").onclick=()=>picker.click();
+  picker.onchange=()=>{const file=picker.files?.[0];if(file)setOrderPhoto(file);picker.value="";};
+  element("clear-order-photo").onclick=()=>{setOrderPhoto(null);orderStatus("");};
+  element("pedidos").addEventListener("paste",e=>{
+    if(preparingOrder)return;
+    const file=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith("image/"))||[...(e.clipboardData?.items||[])].find(item=>item.kind==="file"&&item.type.startsWith("image/"))?.getAsFile();
+    if(file){e.preventDefault();setOrderPhoto(file);}
+  });
+  element("paste-order-photo").onclick=async()=>{
+    if(preparingOrder)return;
+    try{
+      if(!navigator.clipboard?.read)throw Error();
+      const items=await navigator.clipboard.read();
+      for(const item of items){const type=item.types.find(t=>t.startsWith("image/"));if(type){const blob=await item.getType(type);if(!preparingOrder)setOrderPhoto(new File([blob],"pedido."+type.split("/")[1],{type}));return;}}
+      orderStatus("No hay una foto copiada. Copia una imagen o pulsa Seleccionar foto.");
+    }catch{element("source").focus();orderStatus("Mantén pulsado el campo de texto y pulsa Pegar. Si no aparece la foto, usa Seleccionar foto.");}
+  };
+}
+async function prepareOrder(text, file=null) {
   const scope = selected();
   const context = assistantContext;
-  if (!scope || !text) throw Error("Escribe o dicta el pedido.");
+  if (!scope || (!text&&!file)) throw Error("Escribe, dicta o adjunta una foto del pedido.");
   if (preparingOrder) throw Error("Espera a que se prepare el pedido en curso.");
   const button = element("interpret");
   preparingOrder = true;
   button.disabled = true;
-  orderStatus("Interpretando el pedido…");
+  setPhotoControls(true);
+  orderStatus(file?"Preparando foto…":"Interpretando el pedido…");
   try {
-    const result = await invoke(api,"sg10-aguacatin",{...scope,mode:"pedido",text});
+    const image=file?await prepareOrderPhoto(file):null;
+    if(context!==assistantContext)return;
+    if(file)orderStatus("Leyendo foto con Aguacatín…");
+    const result = await invoke(api,"sg10-aguacatin",{...scope,mode:"pedido",text:text||"Lee el pedido de la foto.",...(image?{image}:{})});
     if (context !== assistantContext) return;
     if (!Array.isArray(result.articulos) || !result.articulos.length) throw Error(result.respuesta || "No he identificado artículos.");
     const rows = [...element("lines").querySelectorAll("fieldset")];
@@ -240,6 +305,7 @@ async function prepareOrder(text) {
       request = null;
     }
     result.articulos.forEach(addLine);
+    if(file&&file===orderPhoto)setOrderPhoto(null);
     const message = result.articulos.length === 1 ? "He preparado un artículo. Revísalo y confirma para guardarlo."
       : "He preparado " + result.articulos.length + " artículos. Revísalos y confirma para guardarlos.";
     orderStatus(message);
@@ -250,11 +316,12 @@ async function prepareOrder(text) {
     if (context === assistantContext) {
       preparingOrder = false;
       button.disabled = false;
+      setPhotoControls(false);
     }
   }
 }
 if (!previewMode) element("interpret").onclick = () => {
-  prepareOrder(element("source").value.trim()).catch(error => orderStatus(error.message));
+  prepareOrder(element("source").value.trim(),orderPhoto).catch(error => orderStatus(error.message));
 };
 if (!previewMode) element("dictate").onclick = () => {
   const Recognizer = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -269,7 +336,8 @@ if (!previewMode) element("order-form").onsubmit = async (event) => {
   event.preventDefault();
   const scope = selected();
   const date = element("order-date");
-  if (!scope || !date.reportValidity()) return;
+  if (!scope || !date.reportValidity() || preparingOrder) return;
+  if(orderPhoto)return orderStatus("Interpreta o retira la foto antes de confirmar.");
   const lines = [...element("lines").querySelectorAll("fieldset")].map(row => {
     const value = (name) => row.querySelector('[name="' + name + '"]').value.trim();
     return { product:value("product"), variety:value("variety"), quantity:validNumber(value("quantity")), unit:value("unit"), notes:value("notes") };
@@ -339,6 +407,7 @@ if (previewMode) {
 async function openCompany(index) {
   inbox?.close();
   membership = memberships[index];
+  setOrderPhoto(null);setPhotoControls(false);
   todayRevision++;element("today-purchases").textContent="Cargando compras de hoy…";
   assistantContext = {history:[], busy:false};
   resetFloatingAguacatin();
