@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.80",
+  "version": "10.0.0-rc.81",
   "news": [
+    "Avisos de pedidos nuevos: voz del servidor en APK, respaldo de voz del navegador y tono de emergencia, consulta de avisos cada 5 segundos mientras la app está visible. Precio y puesto permanecen silenciosos.",
     "Quién pide hoy: Mi lista solo muestra los artículos pendientes asignados al usuario o grupo compartido; Sin asignar permite seleccionar otros artículos pendientes. Los productos asignados a otros grupos no aparecen en ninguna de las dos listas personales.",
     "Selección de compradores: barra independiente del listado, botón Seleccionar productos y casillas visibles para distinguir selección temporal de reserva en verde.",
     "Pulsación larga con selección múltiple en Pedidos, Resumen y Quién pide hoy. Barra de asignación visible sobre el menú inferior; permite asignar todos los artículos seleccionados de una vez.",
