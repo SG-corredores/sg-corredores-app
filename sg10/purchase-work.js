@@ -595,20 +595,37 @@
   document.addEventListener("click",e=>{if(heldOrderClick&&Date.now()<heldOrderClick.until&&e.target.closest("[data-order-id]")?.dataset.orderId===heldOrderClick.id){heldOrderClick=null;e.preventDefault();e.stopImmediatePropagation();}},true);
   const noLoad = row => d(row).sgNoCarga === true && d(row).status === "Cancelado";
   const canNoLoad = row => !!row && !cancelled.has(d(row).status) && !completed.has(d(row).status) && !linked(row).length;
-  async function changeNoLoad(ids, restore) {
+  function askNoLoadReason(lines, editing=false) {
+    return new Promise(resolve=>{
+      const dialog=document.createElement("dialog");
+      dialog.style.cssText="width:min(92vw,460px);max-width:92vw;border:1px solid #b99a60;border-radius:12px;padding:14px;color:#183b27;background:#fffdf7";
+      dialog.innerHTML='<form><h3>Motivo: No se carga</h3><p data-info></p><label>Observaciones para el cliente (opcional)<textarea rows="3" maxlength="250" placeholder="Ej. Sin mercancía de calidad" style="width:100%;box-sizing:border-box;font-size:16px"></textarea></label><div class="actions"><button type="submit" class="primary">Guardar</button><button type="button" data-cancel>Cancelar</button></div></form>';
+      dialog.querySelector("[data-info]").textContent=lines.length===1?productName(lines[0]):lines.length+" artículos · mismo motivo para todos";
+      const field=dialog.querySelector("textarea");
+      if(editing&&lines.every(row=>d(row).sgNoCargaReason===d(lines[0]).sgNoCargaReason))field.value=d(lines[0]).sgNoCargaReason||"";
+      document.body.append(dialog);
+      let result=null;
+      dialog.querySelector("form").onsubmit=e=>{e.preventDefault();result=field.value.trim();dialog.close();};
+      dialog.querySelector("[data-cancel]").onclick=()=>dialog.close();
+      dialog.addEventListener("close",()=>{dialog.remove();resolve(result);},{once:true});
+      dialog.showModal();
+    });
+  }
+  async function changeNoLoad(ids, restore, editing=false) {
     if(noLoadBusy||assignmentBusy||!loaded)return false;
     const account=scope(), lines=ids.map(id=>get("orders",id));
-    if(!lines.length||lines.some(row=>!row||!canEdit(row.id)||(restore?!noLoad(row):!canNoLoad(row))))throw Error("Revisa la selección: hay compras registradas o artículos no autorizados.");
-    if(!confirm(restore?"¿Reactivar "+lines.length+" artículos?":"¿Marcar "+lines.length+" artículos como No se carga? Se conservarán tachados en Pedidos y en la hoja de carga."))return false;
+    if(!lines.length||lines.some(row=>!row||!canEdit(row.id)||((restore||editing)?!noLoad(row):!canNoLoad(row))))throw Error("Revisa la selección: hay compras registradas o artículos no autorizados.");
     noLoadBusy=true;
     let done=0;
     try{
+      const reason=restore?(confirm("¿Reactivar "+lines.length+" artículos?")?"":null):await askNoLoadReason(lines,editing);
+      if(reason===null)return false;
       for(const row of lines){
         if(scope()!==account)throw Error("La sesión ha cambiado.");
         const current=get("orders",row.id);
-        if(!current||current.updated_at!==row.updated_at||!canEdit(row.id)||(restore?!noLoad(current):!canNoLoad(current)))throw Error("El pedido cambió. Revisa la selección.");
+        if(!current||current.updated_at!==row.updated_at||!canEdit(row.id)||((restore||editing)?!noLoad(current):!canNoLoad(current)))throw Error("El pedido cambió. Revisa la selección.");
         const x=d(current);
-        const patch=restore?{status:x.sgPreviousLoadStatus||"Pendiente",sgNoCarga:false,sgPreviousLoadStatus:null}:{status:"Cancelado",sgNoCarga:true,sgPreviousLoadStatus:x.status||"Pendiente"};
+        const patch=restore?{status:x.sgPreviousLoadStatus||"Pendiente",sgNoCarga:false,sgPreviousLoadStatus:null,sgNoCargaReason:null}:editing?{sgNoCargaReason:reason}:{status:"Cancelado",sgNoCarga:true,sgPreviousLoadStatus:x.status||"Pendiente",sgNoCargaReason:reason};
         await save("orders",{...x,...patch},row.id,row.updated_at);done++;
       }
       return true;
@@ -627,7 +644,7 @@
     bar.id="sg-buyer-selection-dock";
     bar.className="sg-long-selection";
     bar.style.cssText="position:fixed;left:8px;right:8px;bottom:80px;z-index:1100;padding:8px;background:#fffdf7;color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:5px;align-items:center;box-shadow:0 4px 18px #092c2040;max-height:42dvh;overflow:auto";
-    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-no-load class="danger">No se carga</button><button type="button" data-restore-load>Reactivar pedido</button><button type="button" data-cancel>Cancelar</button>';
+    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-no-load class="danger">No se carga</button><button type="button" data-edit-load-reason>Editar motivo</button><button type="button" data-restore-load>Reactivar pedido</button><button type="button" data-cancel>Cancelar</button>';
     document.body.append(bar);
     const target=bar.querySelector("[data-target]"),assignButton=bar.querySelector("[data-assign]");
     const launch=document.createElement("button");launch.type="button";launch.className="secondary";launch.textContent="✓ Seleccionar productos";launch.style.cssText="margin:5px 0;width:100%;min-height:40px";table.before(launch);launch.onclick=()=>{selection.active=true;paint();};
@@ -650,6 +667,7 @@
       for(const ctrl of bar.querySelectorAll("[data-mine],[data-clear]"))ctrl.disabled=!chosen.size||assignmentBusy||noLoadBusy||hasNoLoad;
       bar.querySelector("[data-no-load]").disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(canNoLoad);
       bar.querySelector("[data-restore-load]").disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(noLoad);
+      bar.querySelector("[data-edit-load-reason]").disabled=bar.querySelector("[data-restore-load]").disabled;
       for(const tr of rows()){
         const on=chosen.has(tr.dataset.orderId);tr.classList.toggle("sg-order-selected",on);tr.setAttribute("aria-selected",String(on));
         tr.style.outline=on?"3px solid #ba8c27":"";tr.style.outlineOffset="-3px";
@@ -670,14 +688,15 @@
     target.onchange=()=>{assignButton.disabled=!chosen.size||!target.value||assignmentBusy||noLoadBusy||[...chosen].some(id=>noLoad(get("orders",id)));};
     assignButton.onclick=()=>{if(target.value)void apply(target.value);};
     bar.querySelector("[data-clear]").onclick=()=>apply(null);
-    async function applyNoLoad(restore){
+    async function applyNoLoad(restore,editing=false){
       if(noLoadBusy||holdSelection!==selection)return;
-      try{if(await changeNoLoad([...chosen],restore)){cancel();toast(restore?"Pedido reactivado.":"Marcado: No se carga.");}}
+      try{if(await changeNoLoad([...chosen],restore,editing)){cancel();toast(restore?"Pedido reactivado.":editing?"Observación guardada.":"Marcado: No se carga.");}}
       catch(e){toast(err(e));}
       finally{render();}
     }
     bar.querySelector("[data-no-load]").onclick=()=>applyNoLoad(false);
     bar.querySelector("[data-restore-load]").onclick=()=>applyNoLoad(true);
+    bar.querySelector("[data-edit-load-reason]").onclick=()=>applyNoLoad(false,true);
     bar.querySelector("[data-cancel]").onclick=cancel;
     const productOrRow=e=>!e.target.closest("input,select,a,textarea,button:not([data-field='product'])");
     function clearHold(){clearTimeout(timer);start=null;}
@@ -910,7 +929,7 @@
       if (summary === "today" ? !window.sg10WhoTodayVisible?.(row) : summary && !summaryVisible(row)) continue;
       const clientId = d(row).clientId;
       if (!groups.has(clientId)) groups.set(clientId, { company: clientName(row), lines: [] });
-      groups.get(clientId).lines.push({...printLine(row, Number(d(row).boxes) || 0),noLoad:noLoad(row)});
+      groups.get(clientId).lines.push({...printLine(row, Number(d(row).boxes) || 0),noLoad:noLoad(row),reason:noLoad(row)?String(d(row).sgNoCargaReason||""):""});
     }
     const heading = summary === "today" ? "Pendientes de hoy · " : summary ? "Resumen de pedidos · " : "Pedidos · ";
     const documents = [...groups.values()].sort((a,b) => a.company.localeCompare(b.company,"es"))
@@ -936,7 +955,7 @@
     let current = [];
     let weight = 0;
     for (const item of lines) {
-      const cost = Math.max(1, Math.ceil(item.product.length / 25), Math.ceil(item.buyers.length / 17),
+      const cost = Math.max(1, Math.ceil((item.product.length+(item.reason?item.reason.length+22:0)) / 25), Math.ceil(item.buyers.length / 17),
         Math.ceil(item.price.length / 10), Math.ceil(item.supplier.length / 12), Math.ceil(item.quantity.length / 8));
       if (current.length && weight + cost > 36) {
         columns.push(current);
@@ -951,7 +970,7 @@
       <colgroup><col style="width:13%"><col style="width:38%"><col style="width:15%"><col style="width:18%"><col style="width:16%"></colgroup>
       <thead><tr class="sg-print-client"><th colspan="5"><h2>${esc(title)}</h2><p>${esc(day)}</p></th></tr><tr><th>Cant.</th><th>Mercancía</th><th>Precio</th><th>Puesto</th><th>Empleado</th></tr></thead>
       <tbody>${column.map(item => '<tr' + (item.subtotal ? ' class="sg-work-print-group"' : "") + ">" + ["quantity","product","price","supplier","buyers"]
-        .map(field => "<td>" + (item.noLoad?(field==="product"?"<s>"+esc(item[field])+"</s> <b>NO SE CARGA</b>":field==="quantity"?"<s>"+esc(item[field])+"</s>":"—"):esc(item[field])) + "</td>").join("") + "</tr>").join("")}</tbody></table></section>` : "<section></section>";
+        .map(field => "<td>" + (item.noLoad?(field==="product"?"<s>"+esc(item[field])+"</s> <b>NO SE CARGA</b>"+(item.reason?"<div style=\"font-size:0.92em;white-space:pre-wrap\">Motivo: "+esc(item.reason)+"</div>":""):field==="quantity"?"<s>"+esc(item[field])+"</s>":"—"):esc(item[field])) + "</td>").join("") + "</tr>").join("")}</tbody></table></section>` : "<section></section>";
     let html = "";
     for (let index = 0; index < columns.length; index += 2) {
       html += '<article><div class="sg-work-print-columns">' + renderColumn(columns[index]) + renderColumn(columns[index + 1]) + "</div></article>";
