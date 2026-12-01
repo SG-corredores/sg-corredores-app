@@ -897,6 +897,26 @@
     }
     return html;
   }
+  // Prepare a self-contained printable document; never send business data to an external service.
+  let printDocument="";
+  const printStyle="@page{size:A4 landscape;margin:8mm 13.5mm}body{margin:0;color:#111;background:#fff;font:11pt/1.2 Arial,sans-serif}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:grid;grid-template-columns:130mm 130mm;gap:10mm}h2,p{margin:0 0 2mm;text-align:center}h2{font-size:15pt;color:#174b35}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{border:.2mm solid #888;padding:1mm;text-align:left;overflow-wrap:anywhere}td{min-height:8mm}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold}button,input,select{display:none!important}";
+  window.sg10NativePrintDocument=()=>{const html=printDocument;printDocument="";return html;};
+  window.sg10PrintPrepared=(target,title="SG Corredores")=>{
+    if(!target||!target.children.length){toast("No hay mercancía para imprimir.");return false;}
+    const clean=target.cloneNode(true);clean.querySelectorAll("button,input,select,script,iframe,object,embed,link,style").forEach(e=>e.remove());
+    printDocument='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+printStyle+'</style></head><body><main>'+clean.innerHTML+'</main></body></html>';
+    if(navigator.userAgent.includes("SGCorredoresAndroid/")){
+      if(!navigator.userAgent.includes("SGCorredoresAndroid/1.5")){
+        printDocument="";document.body.classList.remove("sg-work-print-active");
+        if(confirm("Para imprimir desde la APK necesitas la actualización Android con impresión nativa. ¿Buscar actualización ahora?"))location.href="./native-update";
+        return false;
+      }
+      location.href="./native-print";return true;
+    }
+    printDocument="";
+    document.body.classList.add("sg-work-print-active");
+    try{window.print();return true;}catch(e){document.body.classList.remove("sg-work-print-active");toast("No se pudo abrir la impresión: "+err(e));return false;}
+  };
   function printSheet(day, documents) {
     if (!documents.length) { toast("No hay mercancía para imprimir."); return false; }
     let place = $("sg-work-print");
@@ -906,9 +926,7 @@
       document.body.append(place);
     }
     place.innerHTML = documents.map(entry => printPages(entry,day)).join("");
-    document.body.classList.add("sg-work-print-active");
-    window.print();
-    return true;
+    return window.sg10PrintPrepared(place,"SG Corredores · Pedidos y compras");
   }
   window.addEventListener("afterprint", () => document.body.classList.remove("sg-work-print-active"));
 
@@ -1016,7 +1034,7 @@
   window.sg10SummaryVisible = summaryVisible;
   window.sg10AssignmentQueueActive = inAssignmentQueue;
   window.sg10Reception = reception;
-  window.sg10PrintLoad = () => { const panel=$("sgReception"); if(!panel?.hasAttribute("data-loads")) return; const place=document.createElement("div"); const table=panel.querySelector("table"); if(!table)return toast("No hay mercancía para imprimir."); const clone=table.cloneNode(true); clone.querySelectorAll("tr").forEach(tr=>{if(tr.cells.length===3)tr.deleteCell(2);else if(tr.cells.length===1)tr.cells[0].colSpan=2;}); const groups=[]; let current; for(const tr of clone.tBodies[0].rows){if(tr.cells.length===1 && tr.cells[0].style.fontSize){current=document.createElement("section"); current.style.breakBefore=groups.length?"page":"auto"; const heading=document.createElement("h2");heading.textContent=tr.textContent;current.append(heading);const t=document.createElement("table");t.append(clone.tHead.cloneNode(true),document.createElement("tbody"));current.append(t);groups.push(current);}else if(current)current.querySelector("tbody").append(tr.cloneNode(true));} const target=$("sg-work-print")||document.body.appendChild(Object.assign(document.createElement("main"),{id:"sg-work-print"})); target.replaceChildren(...groups);document.body.classList.add("sg-work-print-active");window.print(); };
+  window.sg10PrintLoad = () => { const panel=$("sgReception"); if(!panel?.hasAttribute("data-loads")) return; const place=document.createElement("div"); const table=panel.querySelector("table"); if(!table)return toast("No hay mercancía para imprimir."); const clone=table.cloneNode(true); clone.querySelectorAll("tr").forEach(tr=>{if(tr.cells.length===3)tr.deleteCell(2);else if(tr.cells.length===1)tr.cells[0].colSpan=2;}); const groups=[]; let current; for(const tr of clone.tBodies[0].rows){if(tr.cells.length===1 && tr.cells[0].style.fontSize){current=document.createElement("section"); current.style.breakBefore=groups.length?"page":"auto"; const heading=document.createElement("h2");heading.textContent=tr.textContent;current.append(heading);const t=document.createElement("table");t.append(clone.tHead.cloneNode(true),document.createElement("tbody"));current.append(t);groups.push(current);}else if(current)current.querySelector("tbody").append(tr.cloneNode(true));} const target=$("sg-work-print")||document.body.appendChild(Object.assign(document.createElement("main"),{id:"sg-work-print"})); target.replaceChildren(...groups);return window.sg10PrintPrepared(target,"SG Corredores · Hoja de carga"); };
   window.sg10CreateEmployeePin = createEmployeePin;
   window.sg10PendingQuantity = remaining;
   window.sg10DecorateOrderAssignments = decorateOrders;
