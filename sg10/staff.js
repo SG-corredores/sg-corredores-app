@@ -897,7 +897,9 @@ function assistantDraft(rows, selectedClient, date, sourceMessage) {
     });
     const output = form.querySelector("[role=status]");
     if (lines.some(row => !row.product || !Number.isFinite(row.boxes) || row.boxes <= 0 || Number.isNaN(row.price))) return output.textContent = "Revisa los artículos.";
-    if (new Set(lines.map(row => [normalized(row.product), normalized(row.variety),row.boxes,row.quantityUnit,row.price,row.priceUnit,normalized(row.supplier)].join("|"))).size !== lines.length)
+    if(typeof sgConfirmDuplicateLines==="function"){
+      if(!sgConfirmDuplicateLines(lines))return output.textContent="Revisa la posible compra duplicada. No se ha guardado.";
+    }else if (new Set(lines.map(row => [normalized(row.product), normalized(row.variety),row.boxes,row.quantityUnit,row.price,row.priceUnit,normalized(row.supplier)].join("|"))).size !== lines.length)
       return output.textContent = "Hay artículos repetidos. Revísalos.";
     event.submitter.disabled = true;
     try {
