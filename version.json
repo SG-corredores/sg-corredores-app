@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.79",
+  "version": "10.0.0-rc.80",
   "news": [
+    "Quién pide hoy: Mi lista solo muestra los artículos pendientes asignados al usuario o grupo compartido; Sin asignar permite seleccionar otros artículos pendientes. Los productos asignados a otros grupos no aparecen en ninguna de las dos listas personales.",
     "Selección de compradores: barra independiente del listado, botón Seleccionar productos y casillas visibles para distinguir selección temporal de reserva en verde.",
     "Pulsación larga con selección múltiple en Pedidos, Resumen y Quién pide hoy. Barra de asignación visible sobre el menú inferior; permite asignar todos los artículos seleccionados de una vez.",
     "Quién pide hoy: pulsación larga reserva para el comprador o su grupo y resalta en verde; las otras listas dejan de mostrar la línea. Mercancía anotada con puesto sale de pendientes aunque falte precio; las compras parciales mantienen su pendiente. Santi tiene acceso directo a Quién pide hoy.",
