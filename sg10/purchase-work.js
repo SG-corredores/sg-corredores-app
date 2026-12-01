@@ -34,7 +34,7 @@
     return purchasesByOrder.get(row.id) || [];
   }
   const remaining = row => {
-    if (completed.has(d(row).status)) return 0;
+    if (cancelled.has(d(row).status) || completed.has(d(row).status)) return 0;
     const purchased = linked(row).filter(p => completed.has(d(p).status) && unit(p) === unit(row))
       .reduce((sum, p) => sum + Math.max(0, Number(d(p)[unit(row) === "pales" ? "sgBoughtPallets" : "boxes"]) || 0), 0);
     return Math.max(0, Math.round(((Number(d(row).boxes) || 0) - purchased) * 1000) / 1000);
@@ -48,6 +48,7 @@
   let loaded = false;
   let loading;
   let assignmentBusy = false;
+  let noLoadBusy = false;
   let buyerChecks = null;
   let assignmentQueue = false;
   let todayUnassigned = false;
@@ -592,6 +593,28 @@
   let heldOrderClick=null;
   document.addEventListener("pointerdown",()=>{heldOrderClick=null;},true);
   document.addEventListener("click",e=>{if(heldOrderClick&&Date.now()<heldOrderClick.until&&e.target.closest("[data-order-id]")?.dataset.orderId===heldOrderClick.id){heldOrderClick=null;e.preventDefault();e.stopImmediatePropagation();}},true);
+  const noLoad = row => d(row).sgNoCarga === true && d(row).status === "Cancelado";
+  const canNoLoad = row => !!row && !cancelled.has(d(row).status) && !completed.has(d(row).status) && !linked(row).length;
+  async function changeNoLoad(ids, restore) {
+    if(noLoadBusy||assignmentBusy||!loaded)return false;
+    const account=scope(), lines=ids.map(id=>get("orders",id));
+    if(!lines.length||lines.some(row=>!row||!canEdit(row.id)||(restore?!noLoad(row):!canNoLoad(row))))throw Error("Revisa la selección: hay compras registradas o artículos no autorizados.");
+    if(!confirm(restore?"¿Reactivar "+lines.length+" artículos?":"¿Marcar "+lines.length+" artículos como No se carga? Se conservarán tachados en Pedidos y en la hoja de carga."))return false;
+    noLoadBusy=true;
+    let done=0;
+    try{
+      for(const row of lines){
+        if(scope()!==account)throw Error("La sesión ha cambiado.");
+        const current=get("orders",row.id);
+        if(!current||current.updated_at!==row.updated_at||!canEdit(row.id)||(restore?!noLoad(current):!canNoLoad(current)))throw Error("El pedido cambió. Revisa la selección.");
+        const x=d(current);
+        const patch=restore?{status:x.sgPreviousLoadStatus||"Pendiente",sgNoCarga:false,sgPreviousLoadStatus:null}:{status:"Cancelado",sgNoCarga:true,sgPreviousLoadStatus:x.status||"Pendiente"};
+        await save("orders",{...x,...patch},row.id,row.updated_at);done++;
+      }
+      return true;
+    }catch(error){throw Error(done?done+" artículos actualizados. "+err(error):err(error));}
+    finally{noLoadBusy=false;}
+  }
   function enableLongSelection(sheet,table) {
     const context=scope()+"|"+page+"|"+sgClientDate()+"|"+($("dailyClient")?.value||"");
     if(!holdSelection||holdSelection.context!==context)holdSelection={context,chosen:new Set(),active:false};
@@ -604,11 +627,11 @@
     bar.id="sg-buyer-selection-dock";
     bar.className="sg-long-selection";
     bar.style.cssText="position:fixed;left:8px;right:8px;bottom:80px;z-index:1100;padding:8px;background:#fffdf7;color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:5px;align-items:center;box-shadow:0 4px 18px #092c2040;max-height:42dvh;overflow:auto";
-    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-cancel>Cancelar</button>';
+    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-no-load class="danger">No se carga</button><button type="button" data-restore-load>Reactivar pedido</button><button type="button" data-cancel>Cancelar</button>';
     document.body.append(bar);
     const target=bar.querySelector("[data-target]"),assignButton=bar.querySelector("[data-assign]");
     const launch=document.createElement("button");launch.type="button";launch.className="secondary";launch.textContent="✓ Seleccionar productos";launch.style.cssText="margin:5px 0;width:100%;min-height:40px";table.before(launch);launch.onclick=()=>{selection.active=true;paint();};
-    const eligible=tr=>{const id=tr?.dataset.orderId;const row=id&&get("orders",id);return !!(loaded&&row&&canEdit(id)&&(remaining(row)>0||currentAssignee(id)));};
+    const eligible=tr=>{const id=tr?.dataset.orderId;const row=id&&get("orders",id);return !!(loaded&&row&&canEdit(id)&&(noLoad(row)||remaining(row)>0||currentAssignee(id)));};
     const rows=()=>[...table.querySelectorAll("[data-order-id]")];
     function paint(){
       const visible=new Set(rows().filter(eligible).map(tr=>tr.dataset.orderId));
@@ -621,8 +644,12 @@
       bar.querySelector("[data-total]").style.flexBasis="100%";
       table.dataset.sgSelecting=selection.active?"1":"0";
       bar.querySelector("[data-total]").textContent=chosen.size+" seleccionados";
-      assignButton.disabled=!chosen.size||!target.value||assignmentBusy;
-      for(const ctrl of bar.querySelectorAll("[data-mine],[data-clear]"))ctrl.disabled=!chosen.size||assignmentBusy;
+      const selectedRows=[...chosen].map(id=>get("orders",id));
+      const hasNoLoad=selectedRows.some(noLoad);
+      assignButton.disabled=!chosen.size||!target.value||assignmentBusy||noLoadBusy||hasNoLoad;
+      for(const ctrl of bar.querySelectorAll("[data-mine],[data-clear]"))ctrl.disabled=!chosen.size||assignmentBusy||noLoadBusy||hasNoLoad;
+      bar.querySelector("[data-no-load]").disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(canNoLoad);
+      bar.querySelector("[data-restore-load]").disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(noLoad);
       for(const tr of rows()){
         const on=chosen.has(tr.dataset.orderId);tr.classList.toggle("sg-order-selected",on);tr.setAttribute("aria-selected",String(on));
         tr.style.outline=on?"3px solid #ba8c27":"";tr.style.outlineOffset="-3px";
@@ -633,16 +660,24 @@
     function toggle(tr){if(!eligible(tr))return;const id=tr.dataset.orderId;chosen.has(id)?chosen.delete(id):chosen.add(id);paint();}
     function cancel(){selection.active=false;chosen.clear();paint();$("dailySheet")?.querySelector("table")?.sgRefreshSelection?.();}
     async function apply(buyer){
-      if(!chosen.size||assignmentBusy||holdSelection!==selection)return;
+      if(!chosen.size||assignmentBusy||noLoadBusy||holdSelection!==selection||[...chosen].some(id=>noLoad(get("orders",id))))return;
       if(buyer&&!canChooseBuyer(buyer))return toast("Comprador no autorizado.");
       if(!buyer&&!confirm("¿Retirar la asignación de los pedidos seleccionados?"))return;
       try{const count=await assign([...chosen],buyer);cancel();if(count!==null){if(page==="quienpidehoy"&&todayUnassigned&&buyer){todayUnassigned=false;render();}toast("Asignación actualizada.");}}
       catch(e){toast(err(e));paint();}
     }
     bar.querySelector("[data-mine]").onclick=()=>{const mine=ownAssignmentTarget();if(mine)void apply(mine);else toast("No tienes comprador asociado.");};
-    target.onchange=()=>{assignButton.disabled=!chosen.size||!target.value||assignmentBusy;};
+    target.onchange=()=>{assignButton.disabled=!chosen.size||!target.value||assignmentBusy||noLoadBusy||[...chosen].some(id=>noLoad(get("orders",id)));};
     assignButton.onclick=()=>{if(target.value)void apply(target.value);};
     bar.querySelector("[data-clear]").onclick=()=>apply(null);
+    async function applyNoLoad(restore){
+      if(noLoadBusy||holdSelection!==selection)return;
+      try{if(await changeNoLoad([...chosen],restore)){cancel();toast(restore?"Pedido reactivado.":"Marcado: No se carga.");}}
+      catch(e){toast(err(e));}
+      finally{render();}
+    }
+    bar.querySelector("[data-no-load]").onclick=()=>applyNoLoad(false);
+    bar.querySelector("[data-restore-load]").onclick=()=>applyNoLoad(true);
     bar.querySelector("[data-cancel]").onclick=cancel;
     const productOrRow=e=>!e.target.closest("input,select,a,textarea,button:not([data-field='product'])");
     function clearHold(){clearTimeout(timer);start=null;}
@@ -715,7 +750,7 @@
     }).join("");
   }
   function loads(day, purchases) {
-    const orders = records.orders.filter(row => d(row).date === day && !cancelled.has(d(row).status));
+    const orders = records.orders.filter(row => d(row).date === day && (!cancelled.has(d(row).status)||noLoad(row)));
     const purchasesByOrder = new Map();
     for (const purchase of purchases) {
       const orderId = d(purchase).orderId;
@@ -725,6 +760,7 @@
     const shown = new Set();
     const lines = [];
     for (const order of orders) {
+      if(noLoad(order)){lines.push({row:order,outstanding:Number(d(order).boxes)||0,noLoad:true});continue;}
       const customer = d(order).clientId;
       const linked = (purchasesByOrder.get(order.id) || []).filter(purchase => d(purchase).clientId === customer);
       for (const purchase of linked) {
@@ -761,7 +797,7 @@
         : '<p>Sin mercancía para esta selección.</p>') + '</section>';
   }
 
-  function loadRow({ row, purchase, outstanding }, showClient) {
+  function loadRow({ row, purchase, outstanding, noLoad: skipped }, showClient) {
     const x = d(row);
     const product = loadProduct(row,loadKind({row,purchase})) || "Producto";
     const amount = purchase ? Number(x.boxes) : outstanding;
@@ -771,6 +807,7 @@
     else if (pallets && amount > 0) quantity = qty(amount) + " " + sgUnitLabel({ quantityUnit: "cajas" }, amount);
     const received = purchase && Boolean(x.receivedAt);
     const label = received ? "Recepción confirmada de " : "Confirmar recepción de ";
+    if(skipped)return '<tr class="sg-no-load" style="color:#a22626"><td><s>'+esc([quantity,product].filter(Boolean).join(" "))+'</s> <b>NO SE CARGA</b></td><td>—</td><td>NO SE CARGA</td></tr>';
     const control = purchase
       ? '<button type="button" data-receipt="' + esc(row.id) + '" aria-label="' + esc(label + product) + '"'
         + (received ? ' class="primary" style="background:#208b49;color:white;opacity:1" disabled>✓ Recibido' : ' class="secondary" style="white-space:nowrap;min-height:40px">Recepción') + '</button>'
@@ -783,7 +820,7 @@
 
   function reception(showLoads = false) {
     const day = sgClientDate();
-    const purchases = records.purchases.filter(row => d(row).date === day && !cancelled.has(d(row).status));
+    const purchases = records.purchases.filter(row => d(row).date === day && !cancelled.has(d(row).status) && !noLoad(get("orders",d(row).orderId)));
     if (showLoads) return loads(day, purchases);
     const visibleClients = records.clients.filter(row => purchases.some(purchase => d(purchase).clientId === row.id)).sort((a,b) => name(a.id).localeCompare(name(b.id),"es"));
     const client = visibleClients.some(row => row.id === sgNavClient) ? sgNavClient : visibleClients[0]?.id || "";
@@ -869,11 +906,11 @@
   function printOrders(client, day, summary = false) {
     if (!loaded) { toast("Sincroniza la lista de empleados para imprimir."); return false; }
     const groups = new Map();
-    for (const row of ordersOn(day, client).sort((a,b)=>sgCompareMerchandise(d(a),d(b)))) {
+    for (const row of (summary?ordersOn(day,client):records.orders.filter(row=>orderDate(row)===day&&(!client||d(row).clientId===client)&&(!cancelled.has(d(row).status)||noLoad(row)))).sort((a,b)=>sgCompareMerchandise(d(a),d(b)))) {
       if (summary === "today" ? !window.sg10WhoTodayVisible?.(row) : summary && !summaryVisible(row)) continue;
       const clientId = d(row).clientId;
       if (!groups.has(clientId)) groups.set(clientId, { company: clientName(row), lines: [] });
-      groups.get(clientId).lines.push(printLine(row, Number(d(row).boxes) || 0));
+      groups.get(clientId).lines.push({...printLine(row, Number(d(row).boxes) || 0),noLoad:noLoad(row)});
     }
     const heading = summary === "today" ? "Pendientes de hoy · " : summary ? "Resumen de pedidos · " : "Pedidos · ";
     const documents = [...groups.values()].sort((a,b) => a.company.localeCompare(b.company,"es"))
@@ -914,7 +951,7 @@
       <colgroup><col style="width:13%"><col style="width:38%"><col style="width:15%"><col style="width:18%"><col style="width:16%"></colgroup>
       <thead><tr class="sg-print-client"><th colspan="5"><h2>${esc(title)}</h2><p>${esc(day)}</p></th></tr><tr><th>Cant.</th><th>Mercancía</th><th>Precio</th><th>Puesto</th><th>Empleado</th></tr></thead>
       <tbody>${column.map(item => '<tr' + (item.subtotal ? ' class="sg-work-print-group"' : "") + ">" + ["quantity","product","price","supplier","buyers"]
-        .map(field => "<td>" + esc(item[field]) + "</td>").join("") + "</tr>").join("")}</tbody></table></section>` : "<section></section>";
+        .map(field => "<td>" + (item.noLoad?(field==="product"?"<s>"+esc(item[field])+"</s> <b>NO SE CARGA</b>":field==="quantity"?"<s>"+esc(item[field])+"</s>":"—"):esc(item[field])) + "</td>").join("") + "</tr>").join("")}</tbody></table></section>` : "<section></section>";
     let html = "";
     for (let index = 0; index < columns.length; index += 2) {
       html += '<article><div class="sg-work-print-columns">' + renderColumn(columns[index]) + renderColumn(columns[index + 1]) + "</div></article>";
