@@ -1,8 +1,8 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.62";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.62";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.62";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.63";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.63";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.63";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.62";
+import { installOperations } from "./operations.js?v=10.0.0-rc.63";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -189,7 +189,7 @@ function decorateDaily() {
   addButton("Imprimir / PDF", () => { keepSelection(); window.sgPrint82(); }, options);
   addButton("Historial de cambios", () => window.sg10ShowOrderAudit(null,company.value,day.value), options);
   if (!summary) addButton("¿Quién pide hoy?", () => { sgNavDate = today(); go("resumenpedidos"); }, options);
-  options.append($("dailyRefresh"),$("dailyAll").closest("label"));
+  options.append($("dailyRefresh")); if(summary)options.append($("dailyAll").closest("label"));else $("dailyAll").closest("label").hidden=true;
   const instruction = [...sheet.children].find(node => node.classList.contains("muted") && node.textContent.includes("Desliza"));
   if (instruction) instruction.hidden = true;
 
