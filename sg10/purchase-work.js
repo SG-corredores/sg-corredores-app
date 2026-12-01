@@ -6,6 +6,7 @@
   const amountLabel = (row, amount) => (unit(row) === "pales" && window.sg10PalletText
     ? window.sg10PalletText(amount) : qty(amount)) + " " + sgUnitLabel({ quantityUnit: unit(row) }, amount);
   const productName = row => [d(row).product, d(row).variety].filter(Boolean).join(" · ");
+  const displayProduct = (row,kind=unit(row)) => kind==="pales"?productName(row).toLocaleUpperCase("es"):kind==="cajas"?productName(row).toLocaleLowerCase("es"):productName(row);
   const orderDate = row => d(row).date;
   const clientName = row => name(d(row).clientId);
   const normalize = value => String(value ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
@@ -490,7 +491,7 @@
     const day = sgClientDate();
     const rows = listRows(day, "", productFilter);
     const line = row => '<div class="sg-work-line pending"><label class="sg-work-select">' + check(row)
-      + "<span><b>" + esc(clientName(row)) + "</b> · " + esc(productName(row)) + " · " + esc(amountLabel(row, remaining(row))) + "</span></label>"
+      + "<span><b>" + esc(clientName(row)) + "</b> · " + esc(displayProduct(row)) + " · " + esc(amountLabel(row, remaining(row))) + "</span></label>"
       + badge(currentAssignee(row.id)) + (canEdit(row.id) && loaded ? '<button type="button" data-confirm-buy="' + esc(row.id)
         + '">Comprar</button>' : "") + "</div>";
     content.innerHTML = '<section class="card sg-work-list"><h2>Listas de compra</h2><div class="actions sg-work-toolbar">'
@@ -502,7 +503,7 @@
       + "</div>"
       + (rows.length ? (grouped ? [...groupsFor(rows)].map(([groupKey, lines]) =>
         '<details class="sg-work-group pending" data-group="' + esc(groupKey) + '"' + (opened.has(groupKey) ? " open" : "") + "><summary>"
-        + esc(productName(lines[0])) + " · " + esc(amountLabel(lines[0], groupTotal(lines))) + ' <span class="sg-work-badges">'
+        + esc(displayProduct(lines[0])) + " · " + esc(amountLabel(lines[0], groupTotal(lines))) + ' <span class="sg-work-badges">'
         + groupMemberIds(lines).map(badge).join("") + "</span></summary>" + lines.map(line).join("") + "</details>").join("") : rows.map(line).join(""))
         : loaded ? "<p>No hay mercancía pendiente para esta selección.</p>" : "") + "</section>";
     const panel = content.firstElementChild;
@@ -674,7 +675,7 @@
   }
 
   const loadKind = ({row,purchase}) => unit(row)==="pales" && purchase && !(Number(d(row).sgBoughtPallets)>0) && Number(d(row).boxes)>0 ? "cajas" : unit(row);
-  const loadProduct = (row,kind=unit(row)) => kind==="pales" ? productName(row).toLocaleUpperCase("es") : kind==="cajas" ? productName(row).toLocaleLowerCase("es") : productName(row);
+  const loadProduct = displayProduct;
   function loadGroups(rows) {
     const groups = new Map();
     for(const line of rows) {
@@ -687,7 +688,7 @@
       return '<tr><th colspan="3" style="color:#17613c;font-size:1.15em">'+esc(name(id))+'</th></tr>'+kinds.map(kind=>{
         const subset=lines.filter(line=>loadKind(line)===kind).sort((a,b)=>productName(a.row).localeCompare(productName(b.row),"es"));
         if(!subset.length)return "";
-        const label=({pales:"PALÉS",cajas:"Cajas",sacos:"Sacos",kg:"Kilos"})[kind]||kind;
+        const label=({pales:"PALETS",cajas:"cajas",sacos:"Sacos",kg:"Kilos"})[kind]||kind;
         return '<tr><th colspan="3" style="background:#e5efe8;color:#183b27">'+esc(label)+'</th></tr>'+subset.map(line=>loadRow(line,false)).join("");
       }).join("");
     }).join("");
@@ -838,7 +839,7 @@
     if (!suppliers.length && data.supplier) suppliers.push(data.supplier);
     const activeBuyer = currentAssignee(row.id);
     const creditedBuyers = [...new Set([activeBuyer, ...purchases.map(p => d(p).buyerId)].filter(uid => members.has(uid) || buyers.has(uid)).map(buyerKey))];
-    return { quantity: amountLabel(row, amount), product: prefix + (details ? productName(row) : [productName(row), data.notes].filter(Boolean).join(" · ")),
+    return { quantity: amountLabel(row, amount), product: prefix + (details ? displayProduct(row) : [displayProduct(row), data.notes].filter(Boolean).join(" · ")),
       price: prices.join(" · "), supplier: suppliers.join(" · "), buyers: creditedBuyers.map(person).join(" · ") };
   }
   function printOrders(client, day, summary = false) {
@@ -862,7 +863,7 @@
       const child = group.map(row => ({ ...printLine(row, remaining(row), "", true), product: "↳ " + clientName(row) }));
       const same = field => new Set(child.map(item => item[field])).size === 1 ? child[0][field] : "";
       return [{
-        quantity: amountLabel(group[0], groupTotal(group)), product: productName(group[0]), price: same("price"),
+        quantity: amountLabel(group[0], groupTotal(group)), product: displayProduct(group[0]), price: same("price"),
         supplier: same("supplier"), buyers: groupMemberIds(group).filter(Boolean).map(person).join(" · "), subtotal: true,
       }, ...child];
     }) : rows.map(row => printLine(row, remaining(row), clientName(row) + " · ", true));
