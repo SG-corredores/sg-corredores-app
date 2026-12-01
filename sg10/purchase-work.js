@@ -87,6 +87,8 @@
     return todayUnassigned ? !assigned : ownVisible(assigned);
   }
   window.sg10CanSeePendingOrder=canSeePendingOrder;
+  window.sg10PendingAssignmentState=()=>({loaded,error:teamError});
+  window.sg10ReloadAssignments=()=>{connect();return load();};
   const canAssignQueue = () => role==="owner" || sharedNames.has(trustedBuyerName(user?.id)) || ["kevin","santi"].includes(trustedBuyerName(user?.id));
   const inAssignmentQueue = () => assignmentQueue && canAssignQueue() && page === "resumenpedidos";
   const needsBuyer = row => !currentAssignee(row.id) && remaining(row) > 0;
@@ -156,7 +158,7 @@
       teamError = "";
     }).catch(error => {
       if (scope() === account) {
-        loaded = false;
+        // Preserve the last verified assignments on a transient refresh failure.
         teamError = err(error);
       }
     }).finally(() => {
@@ -203,6 +205,7 @@
   }
   setInterval(connect, 700);
   window.addEventListener("online", load);
+  setInterval(()=>{if(scope()&&(!loaded||teamError))void load();},12000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && scope()) load();
   });
@@ -679,7 +682,7 @@
       if (!inAssignmentQueue()) table.before(buyerFilter());
       decorateSummaryAssignments(sheet, table, heading);
     }
-    if(page==="quienpidehoy"){if(!sheet.querySelector(".sg-today-list-mode")){const modes=document.createElement("div");modes.className="sg-today-list-mode";modes.style.cssText="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0";for(const [flag,label] of [[false,"Mi lista"],[true,"Sin asignar"]]){const btn=document.createElement("button");btn.type="button";btn.className=flag===todayUnassigned?"primary":"secondary";btn.textContent=label;btn.setAttribute("aria-pressed",String(flag===todayUnassigned));btn.onclick=()=>{if(flag===todayUnassigned)return;todayUnassigned=flag;holdSelection=null;render();};modes.append(btn);}sheet.querySelector("h2").after(modes);}for(const tr of table.querySelectorAll("[data-order-id]")){const assigned=currentAssignee(tr.dataset.orderId);tr.classList.toggle("sg-today-claimed",!!assigned&&ownVisible(assigned));}if(!sheet.querySelector(".sg-today-claim-hint")){const hint=document.createElement("small");hint.className="sg-today-claim-hint";hint.textContent=todayUnassigned?"Selecciona varios productos y pulsa Asignarme.":"Solo productos asignados a ti o a tu grupo. Para añadir más, abre Sin asignar.";table.before(hint);}}
+    if(page==="quienpidehoy"){if(!sheet.querySelector(".sg-today-list-mode")){const modes=document.createElement("div");modes.className="sg-today-list-mode";modes.style.cssText="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0";for(const [flag,label] of [[false,"Mi lista"],[true,"Sin asignar"]]){const btn=document.createElement("button");btn.type="button";btn.className=flag===todayUnassigned?"primary":"secondary";btn.textContent=label;btn.setAttribute("aria-pressed",String(flag===todayUnassigned));btn.onclick=()=>{if(flag===todayUnassigned)return;todayUnassigned=flag;holdSelection=null;render();};modes.append(btn);}sheet.querySelector("h2").after(modes);}for(const tr of table.querySelectorAll("[data-order-id]")){const assigned=currentAssignee(tr.dataset.orderId);tr.classList.toggle("sg-today-claimed",!!assigned&&ownVisible(assigned));}if(!sheet.querySelector(".sg-today-claim-hint")){const hint=document.createElement("small");hint.className="sg-today-claim-hint";hint.textContent=!loaded?(teamError?"No se pudieron cargar las asignaciones. Pulsa Actualizar.":"Cargando tus asignaciones…"):todayUnassigned?"Selecciona varios productos y pulsa Asignarme.":"Solo productos asignados a ti o a tu grupo. Para añadir más, abre Sin asignar.";table.before(hint);}}
     enableLongSelection(sheet,table);
     if (!sheet.querySelector("[data-print-orders]")) {
       const section = document.createElement("div");
@@ -792,6 +795,7 @@
       + '<select aria-label="Cliente de recepción" id="sgReceptionClient">' + clientOptions + '</select>'
       + '<button type="button" data-reception-step="1" aria-label="Cliente siguiente">›</button>'
       + '<input type="date" aria-label="Fecha de recepción" id="sgReceptionDate" value="' + esc(day) + '"></div>'
+      + '<div class="actions"><button type="button" class="primary" data-reception-camera>📷 Recuento con cámara</button></div>'
       + '<table><thead><tr><th>Producto</th><th>Puesto</th><th>Recepción</th></tr></thead><tbody>'
       + loadGroups(rows.map(row => ({ row, purchase: true })))
       + '</tbody></table>' + (rows.length ? '<p class="muted">Desliza para cambiar de cliente.</p>' : '<p>Sin compras registradas para esta fecha.</p>') + "</section>";
@@ -799,6 +803,8 @@
   function decorateReception() {
     const panel = $("sgReception");
     if (!panel) return;
+    const camera=panel.querySelector("[data-reception-camera]");
+    if(camera)camera.onclick=()=>{if(typeof window.sg10Ops==="function")window.sg10Ops("camera");else toast("No se ha cargado la cámara. Actualiza la aplicación.");};
     const picker = $("sgReceptionClient") || $("sg10LoadCompany");
     const datePicker = $("sgReceptionDate") || $("sg10LoadDate");
     const clients = [...picker.options].map(option => option.value);
