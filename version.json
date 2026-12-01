@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.65",
+  "version": "10.0.0-rc.66",
   "news": [
+    "Palets en MAYÚSCULAS y cajas en minúsculas en pedidos, compras, recepción, cargas y documentos impresos, sin modificar los productos guardados.",
     "Pulsación larga sobre el producto para asignar comprador: selección múltiple, resaltado verde y acceso a los compradores autorizados.",
     "Importación de hasta 300 artículos de una vez; fotos de mayor resolución, tiempo de respuesta coordinado y contador de progreso. Los pedidos largos se guardan en una única operación.",
     "Selector de pedidos: todos los clientes disponibles, incluso sin pedidos previos; cambio de cliente estable y protección de pedidos sin guardar.",
