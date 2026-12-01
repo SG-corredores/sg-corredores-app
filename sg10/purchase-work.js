@@ -594,12 +594,15 @@
     if(table.dataset.sgLongSelection){table.sgRefreshSelection?.();return;}
     table.dataset.sgLongSelection="1";
     let timer,start;
+    document.getElementById("sg-buyer-selection-dock")?.remove();
     const bar=document.createElement("div");
-    bar.className="sg-work-actions sg-long-selection";
-    bar.style.cssText="position:fixed;left:8px;right:8px;bottom:80px;z-index:90;padding:8px;background:#fffdf7;color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:5px;align-items:center;box-shadow:0 4px 18px #092c2040;max-height:42dvh;overflow:auto";
+    bar.id="sg-buyer-selection-dock";
+    bar.className="sg-long-selection";
+    bar.style.cssText="position:fixed;left:8px;right:8px;bottom:80px;z-index:1100;padding:8px;background:#fffdf7;color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:5px;align-items:center;box-shadow:0 4px 18px #092c2040;max-height:42dvh;overflow:auto";
     bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-cancel>Cancelar</button>';
-    table.before(bar);
+    document.body.append(bar);
     const target=bar.querySelector("[data-target]"),assignButton=bar.querySelector("[data-assign]");
+    const launch=document.createElement("button");launch.type="button";launch.className="secondary";launch.textContent="✓ Seleccionar productos";launch.style.cssText="margin:5px 0;width:100%;min-height:40px";table.before(launch);launch.onclick=()=>{selection.active=true;paint();};
     const eligible=tr=>{const id=tr?.dataset.orderId;const row=id&&get("orders",id);return !!(loaded&&row&&canEdit(id)&&(remaining(row)>0||currentAssignee(id)));};
     const rows=()=>[...table.querySelectorAll("[data-order-id]")];
     function paint(){
@@ -607,7 +610,8 @@
       if(loaded)for(const id of chosen)if(!visible.has(id))chosen.delete(id);
       const old=target.value;target.innerHTML='<option value="">Elegir comprador…</option>'+memberOptions("",assignmentBuyers());if([...target.options].some(o=>o.value===old))target.value=old;
       bar.style.display=selection.active?"flex":"none";
-      const nav=$("nav");if(nav){bar.style.bottom=Math.max(8,window.innerHeight-nav.getBoundingClientRect().top+8)+"px";}
+      launch.textContent=selection.active?"✓ Selección activa · toca los productos":"✓ Seleccionar productos";
+      const nav=$("nav");if(nav){const top=nav.getBoundingClientRect().top;bar.style.bottom=(top>window.innerHeight/2?Math.max(8,window.innerHeight-top+8):80)+"px";}
       for(const ctrl of bar.querySelectorAll("button,select")){ctrl.style.cssText="margin:0;min-height:36px;font-size:14px;padding:5px 8px;flex:0 1 auto;max-width:100%";}
       bar.querySelector("[data-total]").style.flexBasis="100%";
       table.dataset.sgSelecting=selection.active?"1":"0";
@@ -616,9 +620,9 @@
       for(const ctrl of bar.querySelectorAll("[data-mine],[data-clear]"))ctrl.disabled=!chosen.size||assignmentBusy;
       for(const tr of rows()){
         const on=chosen.has(tr.dataset.orderId);tr.classList.toggle("sg-order-selected",on);tr.setAttribute("aria-selected",String(on));
-        tr.style.outline=on?"2px solid #26804c":"";tr.style.outlineOffset="-2px";
+        tr.style.outline=on?"3px solid #ba8c27":"";tr.style.outlineOffset="-3px";
         const product=tr.querySelector('[data-field="product"]');
-        if(product){product.style.userSelect="none";product.style.webkitTouchCallout="none";product.title="Toca para editar; mantén pulsado para asignar comprador";}
+        if(product){product.style.userSelect="none";product.style.webkitTouchCallout="none";product.style.touchAction="pan-y";product.title="Toca para editar; mantén pulsado para asignar comprador";let mark=product.querySelector(".sg-selection-mark");if(selection.active&&eligible(tr)){if(!mark){mark=document.createElement("span");mark.className="sg-selection-mark";mark.style.cssText="display:inline-block;margin-right:5px;color:#865b07;font-weight:900";product.prepend(mark);}mark.textContent=on?"☑":"☐";}else mark?.remove();}
       }
     }
     function toggle(tr){if(!eligible(tr))return;const id=tr.dataset.orderId;chosen.has(id)?chosen.delete(id):chosen.add(id);paint();}
@@ -662,7 +666,7 @@
   }
   function decorateOrders() {
     const sheet = $("dailySheet");
-    if (!sheet) {holdSelection=null;return;}
+    if (!sheet) {holdSelection=null;document.getElementById("sg-buyer-selection-dock")?.remove();return;}
     const table = sheet.querySelector("table");
     const heading = table?.querySelector("thead tr");
     if (!heading) return;
@@ -1101,6 +1105,7 @@
   render = function (...args) {
     connect();
     if (page !== "resumenpedidos") assignmentQueue = false;
+    if(!["hoja","pedidos","resumenpedidos","quienpidehoy"].includes(page)){holdSelection=null;document.getElementById("sg-buyer-selection-dock")?.remove();}
     if (page !== "micompra") {
       const result = baseRender.apply(this,args);
       if (page === "recepcion" || page === "cargas") decorateReception();
