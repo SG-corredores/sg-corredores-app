@@ -225,6 +225,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       + '<label>Etiqueta o código <input name="labels" maxlength="300"></label>'
       + '<label>Esperado (confirmable) <input name="expected" inputmode="decimal"></label>'
       + '<label>Recuento físico verificado <input name="counted" inputmode="decimal" required></label>'
+      + '<details><summary>Aprender formato del palet (opcional)</summary><p>Solo para un palet completo, homogéneo y físicamente comprobado. No uses fotos de palets a medio montar ni de mercancía mixta.</p><label class="sg10-check"><input type="checkbox" name="learnPallet"> Registrar este recuento como capacidad real de un palet completo</label><label>Producto exacto <input name="profileProduct" list="sg10ProfileProducts" maxlength="160" placeholder="Producto, variedad y calibre"></label><datalist id="sg10ProfileProducts">'+[...new Set(records.orders.concat(records.purchases).map(r=>String(r.data?.product||"").trim()).filter(Boolean))].sort().map(p=>'<option value="'+esc(p)+'"></option>').join("")+'</datalist><label>Puesto <input name="profileSupplier" maxlength="120" placeholder="Puesto (si se conoce)"></label><label>Unidad de embalaje <select name="profileUnit"><option value="cajas">Cajas</option><option value="sacos">Sacos</option></select></label><label>Base del palet <select name="profileBase"><option value="120x100">120 × 100</option><option value="120x80">Europalet 120 × 80</option></select></label></details>'
       + '<p data-difference></p><label class="sg10-check"><input name="confirmed" type="checkbox" required> He comprobado físicamente el número total, incluidas las unidades ocultas, y confirmo este recuento.</label>'
       + '<button data-submit>Confirmar y guardar recuento</button><p data-save role="status"></p></form>';
     const form = content.querySelector("form"), values = form.elements;
@@ -338,16 +339,21 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       if(mode!=="ia"&&kind==="pales"&&measured!==individual.count)return message.textContent="Para fracciones de palet utiliza el recuento físico.";
       if(!photo||photo.size>16_000_000||measured===null||!values.confirmed.checked)return message.textContent="Comprueba físicamente la mercancía, indica una cantidad válida y confirma la casilla.";
       const current=revision,company=values.company.value,day=values.date.value,labels=mode==="serie"?individual.labels:[...new Set(values.labels.value.split(",").map(x=>x.trim()).filter(Boolean))];
+      const readProfile=()=>values.learnPallet.checked?{product:values.profileProduct.value.trim(),supplier:values.profileSupplier.value.trim(),unit:values.profileUnit.value,base:values.profileBase.value,capacity:measured}:null;
+      const profile=readProfile();
+      if(profile&&(!profile.product||!Number.isSafeInteger(measured)||measured<1||kind==="pales"||(kind==="cajas"&&profile.unit!=="cajas")))return message.textContent="Para aprender indica el producto y cuenta las cajas o sacos de un único palet completo.";
+      const profileSnapshot=JSON.stringify(profile);
       event.submitter.disabled=true;
       try{
         const {api,workspace}=state();
         const originalHash=analyzedFile===photo&&hash?hash:await digest(photo);
         const photoHash=originalHash;
         if(current!==revision||!dialog.open||context!==scope()||photo!==values.photo.files[0]||company!==values.company.value||day!==values.date.value||kind!==values.kind.value||measured!==amount(validNumber(values.counted.value),kind)||!values.confirmed.checked||mode!==individual.mode.value||(mode!=="ia"&&(!individual.valid||measured!==individual.count))||(mode==="serie"&&JSON.stringify(labels)!==JSON.stringify(individual.labels)))throw Error("El recuento cambió; vuelve a verificarlo.");
-        const {error}=await api.from("sg10_camera_counts").insert({workspace_id:workspace,client_id:company,day,kind,measured,expected:Number.isFinite(expected)?expected:null,image_hash:photoHash,barcode_labels:labels});
+        if(JSON.stringify(readProfile())!==profileSnapshot)throw Error("El formato del palet cambió; vuelve a verificarlo.");
+        const {error}=await api.from("sg10_camera_counts").insert({workspace_id:workspace,client_id:company,day,kind,measured,expected:Number.isFinite(expected)?expected:null,image_hash:photoHash,barcode_labels:labels,pallet_profile:profile});
         if(error?.code==="23505")throw Error("Esta misma fotografía ya tiene un recuento confirmado para este cliente y fecha.");
         if(error)throw error;
-        values.confirmed.checked=false;message.textContent="Recuento verificado y registrado.";
+        values.confirmed.checked=false;message.textContent=profile?"Recuento guardado. Capacidad aprendida: "+measured+" "+profile.unit+" por palet "+profile.base+".":"Recuento verificado y registrado.";
       }catch(error){message.textContent=error.message;}
       finally{event.submitter.disabled=false;}
     };
