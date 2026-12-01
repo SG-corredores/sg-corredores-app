@@ -139,8 +139,56 @@ function sgMarketForecast(prices,day){
   return output.sort((a,b)=>Number(b.available)-Number(a.available)||Math.abs(b.change||0)-Math.abs(a.change||0)||a.product.localeCompare(b.product,"es"));
 }
 
+
+function sgCanUseMarket(){return Boolean(user&&!user.is_anonymous&&workspace&&(role==="owner"||user.id==="f6254109-e393-4a01-9bc1-5f39a0230367"));}
+function sgMarketNorm(v){return String(v??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();}
+function sgMarketQuestion(text,day){
+  const q=sgMarketNorm(text),aliases=[["mercabarna",/\b(mercabarna|barcelona)\b/],["mercamadrid",/\bmercamadrid\b/],["mercabilbao",/\bmercabilbao\b/],["mercavalencia",/\bmercavalencia\b/],["mercasevilla",/\bmercasevilla\b/],["mercalicante",/\bmercalicante\b/],["belgica",/\b(belga[s]?|belgica|belgium|belgie|belgique)\b/],["paises bajos",/\b(holanda|holandes[ae]s?|paises bajos|nederland)\b/],["francia",/\b(francia|frances[ae]s?|rungis)\b/],["italia",/\b(italia|italian[oa]s?)\b/],["marruecos",/\b(marruecos|marroqui(?:es)?)\b/],["alemania",/\b(alemania|aleman[ae]s?)\b/],["portugal",/\b(portugal|portugues[ae]s?)\b/],["agroejido",/\bagroejido\b/],["agroponiente",/\bagroponiente\b/],["belorta",/\bbelorta\b/],["vbt",/\bvbt\b/]];
+  const market=aliases.find(([,re])=>re.test(q));
+  if(!market&&!/\b(origen|subastas?|alhondigas?|cooperativas?|mayoristas?|cotizaciones?|mercados? extranjeros?)\b/.test(q))return null;
+  if(/^(anota|apunta|mete|anade|guarda|compra|modifica|cambia|elimina|anula)\b/.test(q))return null;
+  const stage=/\b(origen|subastas?|alhondigas?|cooperativas?)\b/.test(q)?"origin":/\bmayoristas?\b/.test(q)?"wholesale":"";
+  const shift=offset=>{const d=new Date(day+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)};
+  const iso=q.match(/\b(\d{4}-\d{2}-\d{2})\b/),explicit=Boolean(iso||/\b(ayer|anteayer|hoy|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/.test(q));
+  const date=iso?iso[1]:/\banteayer\b/.test(q)?shift(-2):/\bayer\b/.test(q)?shift(-1):spokenDate(text,day)||day;
+  let product=q.replace(/\b\d{4}-\d{2}-\d{2}\b/g," ");
+  for(const [,re] of aliases)product=product.replace(re," ");
+  product=product.replace(/\b(como|esta|estan|cuanto|cuantos|cuanta|a|de|del|en|el|la|los|las|un|una|que|tal|me|dime|dame|precio|precios|cotizacion|cotizaciones|ayer|anteayer|hoy|estuvo|estuvieron|hizo|hicieron|vendio|vendieron|cotizo|cotizaron|salio|salieron|se|ha|han|vendido|origen|subasta|subastas|alhondiga|alhondigas|cooperativa|cooperativas|mayorista|mayoristas|mercado|mercados|dia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|pasado|pasada)\b/g," ").replace(/[¿?¡!.,;()]/g," ").replace(/\s+/g," ").trim();
+  return {date,market:market?.[0]||"",stage,product,explicit};
+}
+function sgMarketProductMatch(product,query){const p=sgMarketNorm(product);return sgMarketNorm(query).split(/\s+/).filter(Boolean).every(w=>p.includes(w)||(/s$/.test(w)&&p.includes(w.slice(0,-1)))||(/es$/.test(w)&&p.includes(w.slice(0,-2))));}
+function sgMarketQuoteRows(briefs,q){
+  const seen=new Set(),out=[];
+  for(const brief of briefs)for(const row of Array.isArray(brief.report?.quotes)?brief.report.quotes:[]){
+    if(!row||typeof row.product!=="string"||typeof row.market!=="string"||typeof row.price!=="number"||!Number.isFinite(row.price)||row.price<0||typeof row.unit!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row.date||"")||row.date>brief.report_date||row.date>q.date)continue;
+    if(q.explicit&&row.date!==q.date||!sgMarketProductMatch(row.product,q.product))continue;
+    const market=sgMarketNorm([row.market,row.country,row.origin].filter(Boolean).join(" ")),stage=sgMarketNorm(row.stage);
+    const variants={"belgica":/belgica|belga|belgium|belgie|belgique|\bvbt\b|belorta/,"paises bajos":/paises bajos|holanda|nederland|netherlands/,"francia":/francia|france|rungis/,"italia":/italia|italy/,"marruecos":/marruecos|morocco|maroc/,"alemania":/alemania|germany|deutschland/,"portugal":/portugal/,"mercabarna":/mercabarna|barcelona/};
+    if(q.market&&!(variants[q.market]?variants[q.market].test(market):market.includes(q.market)))continue;
+    if(q.stage==="origin"&&!/origen|subasta|alhondiga|cooperativa|productor|farmgate/.test(stage))continue;
+    if(q.stage==="wholesale"&&!/mayorista|wholesale/.test(stage))continue;
+    const k=JSON.stringify([row.product,row.market,row.stage,row.date,row.unit,row.kind,row.price]);if(seen.has(k))continue;seen.add(k);out.push(row);
+  }
+  out.sort((a,b)=>b.date.localeCompare(a.date)||a.product.localeCompare(b.product,"es")||a.market.localeCompare(b.market,"es"));
+  if(!q.explicit){const latest=new Set();return out.filter(row=>{const k=JSON.stringify([row.product,row.market,row.stage,row.unit,row.kind]);if(latest.has(k))return false;latest.add(k);return true;});}return out;
+}
+async function sgMarketReadQuestion(q){
+  if(!sgCanUseMarket())return "El radar de mercado es privado y esta cuenta no tiene acceso.";
+  if(q.date>today())return "Esa fecha todavía no ha llegado.";
+  const d=new Date(q.date+"T12:00:00Z");if(!Number.isFinite(d.getTime()))return "Revisa la fecha de consulta.";
+  const start=new Date(d),end=new Date(d);start.setUTCDate(start.getUTCDate()-(q.explicit?0:30));end.setUTCDate(end.getUTCDate()+14);
+  const {data:briefs,error}=await api.from("sg10_market_briefs").select("report_date,report").eq("workspace_id",workspace).gte("report_date",start.toISOString().slice(0,10)).lte("report_date",end.toISOString().slice(0,10)).order("report_date",{ascending:false}).limit(46);
+  if(error)throw error;
+  const rows=sgMarketQuoteRows(briefs||[],q),context=[q.product,q.market,q.stage==="origin"?"en origen":"",q.date].filter(Boolean).join(" · ");
+  if(!rows.length)return "No tengo una cotización verificada para "+context+". Puede que aún no se haya publicado o recopilado. No voy a inventar un precio.";
+  return (q.explicit?"Cotizaciones del "+q.date:"Últimas cotizaciones disponibles")+":\n"+rows.slice(0,12).map(row=>{
+    const variation=typeof row.previous_price==="number"&&row.previous_price>0&&row.previous_date<row.date?((row.price/row.previous_price-1)*100).toFixed(1):null;
+    return row.product+", "+row.market+" ("+(row.stage||"eslabón no indicado")+"): "+fmt(row.price)+" "+row.unit+", "+row.date+" · "+(row.kind||"tipo no indicado")+(variation!==null?", variación "+variation+" % respecto al "+row.previous_date:"")+(typeof row.volume_kg==="number"&&row.volume_kg>=0?", volumen "+qty(row.volume_kg)+" kg":"")+(typeof row.url==="string"&&/^https:\/\/[^\s]+$/i.test(row.url)?". Fuente: "+row.url:"")+".";
+  }).join("\n");
+}
+
 function sgOpenCommercial(){
-  if(role!=="owner"||!user||user.is_anonymous)return;
+  if(!sgCanUseMarket())return;
   const scope=workspace+":"+user.id,dialog=operations.dialog("Herramientas comerciales"),content=dialog.querySelector("[data-content]");
   content.innerHTML='<div class="sg10-more-menu"><button type="button" data-tab="prices">Comparar puestos</button><button type="button" data-tab="groups">Compra agrupada</button><button type="button" data-tab="radar">Oportunidades</button><button type="button" data-tab="predict">Predicción de pedidos</button><button type="button" data-tab="market">Previsión de precios · 72 h</button></div><label>Producto<input type="search" data-query placeholder="Ej. aguacate calibre 14"></label><label>Fecha de consulta<input type="date" data-day></label><label>Historial<select data-days><option value="30">30 días</option><option value="90">90 días</option></select></label><div data-offer hidden><label>Precio ofrecido<input data-amount inputmode="decimal" placeholder="Ej. 1,60"></label><label>Unidad de precio<select data-unit><option value="kg">€/kg</option><option value="caja">€/caja</option><option value="pale">€/palet</option></select></label></div><label data-client-label hidden>Cliente<select data-client><option value="">Todos</option></select></label><button type="button" class="secondary" data-refresh>Actualizar datos</button><p data-status role="status"></p><div data-output></div>';
   const el=sel=>content.querySelector(sel),output=el("[data-output]"),status=el("[data-status]");
@@ -148,7 +196,7 @@ function sgOpenCommercial(){
   for(const row of records.clients){const opt=document.createElement("option");opt.value=row.id;opt.textContent=name(row.id);el("[data-client]").append(opt);}
   let tab="prices",data=null,cacheKey="",orderSource,purchaseSource,marketBrief=null,marketBriefDay="",marketBriefLoading=false,marketBriefError="";
   const e=html,number=v=>qty(Math.round(v*1000)/1000),money=v=>fmt(v),unit=u=>u==="pales"?"palets":u,pu=u=>u==="pale"?"palet":u;
-  const active=()=>role==="owner"&&!user?.is_anonymous&&workspace+":"+user?.id===scope;
+  const active=()=>sgCanUseMarket()&&workspace+":"+user?.id===scope;
   const match=product=>data.n(el("[data-query]").value).split(" ").every(word=>data.n(product).includes(word));
   async function loadMarketBrief(day,force=false){
     if(!active()||!dialog.open||marketBriefLoading||(!force&&marketBriefDay===day))return;
@@ -165,9 +213,9 @@ function sgOpenCommercial(){
     if(!marketBrief)return '<div class="card"><b>Informe diario de mercado</b><p>'+e(marketBriefError||"Todavía no hay un informe externo verificado.")+'</p></div>';
     const brief=marketBrief,report=brief.report||{};
     const sources=Array.isArray(report.sources)?report.sources:[];
-    const safeSource=url=>{try{const u=new URL(url);return u.protocol==="https:"&&["mercamadrid.es","mercasa.es","mapa.gob.es","aemet.es","mercasevilla.com","mercalicante.com","mercabarna.es","mercabilbao.eus","mercavalencia.es","juntadeandalucia.es","hortoinfo.es","pizarraalmeria.es","agroponiente.com","agroejido.com","casi.es","launion.es","vegacaniada.com","agrupa2.com"].some(domain=>u.hostname===domain||u.hostname.endsWith("."+domain))?u.href:"";}catch{return "";}};
+    const safeSource=url=>{try{const u=new URL(url);return u.protocol==="https:"&&["mercamadrid.es","mercasa.es","mapa.gob.es","aemet.es","mercasevilla.com","mercalicante.com","mercabarna.es","mercabilbao.eus","mercavalencia.es","juntadeandalucia.es","hortoinfo.es","pizarraalmeria.es","agroponiente.com","agroejido.com","casi.es","launion.es","vegacaniada.com","agrupa2.com","europa.eu","vlaanderen.be","vbt.eu","belorta.be","boerenbond.be","franceagrimer.fr","rnm.franceagrimer.fr","rungisinternational.com","indexbox.io"].some(domain=>u.hostname===domain||u.hostname.endsWith("."+domain))?u.href:"";}catch{return "";}};
     const signals=Array.isArray(report.signals)?report.signals:[];
-    const quotes=(Array.isArray(report.quotes)?report.quotes:[]).filter(q=>q&&typeof q.product==="string"&&typeof q.market==="string"&&typeof q.price==="number"&&Number.isFinite(q.price)&&q.price>=0&&typeof q.unit==="string"&&typeof q.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&q.date<=brief.report_date&&match(q.product));
+    const quotes=(Array.isArray(report.quotes)?report.quotes:[]).filter(q=>q&&typeof q.product==="string"&&typeof q.market==="string"&&typeof q.price==="number"&&Number.isFinite(q.price)&&q.price>=0&&typeof q.unit==="string"&&typeof q.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&q.date<=brief.report_date&&sgMarketProductMatch([q.product,q.market,q.country,q.origin].filter(Boolean).join(" "),el("[data-query]").value));
     const groups=new Map();
     for(const q of quotes){const key=JSON.stringify([q.product,q.stage||"Sin clasificar",q.unit]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(q);}
     const quoteCards=[...groups.values()].sort((a,b)=>a[0].product.localeCompare(b[0].product,"es")).map(rows=>{
@@ -250,7 +298,8 @@ function openMore() {
   const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Listas de compra","micompra"],
     ["Buscar producto","consultar"],["Herramientas comerciales","commercial"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Ajustes","ajustes"]];
   for (const [label,target] of sections) {
-    if (["portal","commercial"].includes(target) && (role !== "owner" || user?.is_anonymous)) continue;
+    if (target==="portal" && (role !== "owner" || user?.is_anonymous)) continue;
+    if (target==="commercial" && !sgCanUseMarket()) continue;
     const button=document.createElement("button");
     button.type="button";
     button.className="secondary";
@@ -1109,6 +1158,15 @@ window.aguSend = async function () {
   if (!text || !workspace || !user) return legacySend?.();
   const query = normalized(text);
   if (busy || assignmentCommandBusy) return;
+  const marketQuestion=sgMarketQuestion(text,today());
+  if(marketQuestion){
+    const account=currentScope();busy=true;input.value="";
+    $("aguBubble").textContent="Consultando cotizaciones publicadas…";
+    try{const response=await sgMarketReadQuestion(marketQuestion);if(account===currentScope())answer(response);}
+    catch(error){if(account===currentScope())answer("No se pudieron consultar las cotizaciones: "+error.message);}
+    finally{busy=false;}
+    return;
+  }
   const historical=parseLoadQuestion(text,today());
   if(historical){
     const account=currentScope();busy=true;input.value="";
