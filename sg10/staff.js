@@ -1,8 +1,8 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.65";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.65";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.65";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.66";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.66";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.66";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.65";
+import { installOperations } from "./operations.js?v=10.0.0-rc.66";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -373,8 +373,9 @@ function remainingOrder(order) {
 }
 function purchaseQuantity(data,isPurchase,amount) {
   const pallets = data.quantityUnit === "pales";
-  const value = isPurchase ? (pallets ? data.sgBoughtPallets : data.boxes) : amount;
-  if (Number(value)>0) return (pallets ? formatPallets(value) : qty(value)) + " " + (pallets && Number(value)<=1 ? "palet" : orderUnitLabel(data.quantityUnit,value));
+  const actualUnit = isPurchase && pallets && !(Number(data.sgBoughtPallets)>0) ? "cajas" : data.quantityUnit;
+  const value = isPurchase ? (actualUnit==="pales" ? data.sgBoughtPallets : data.boxes) : amount;
+  if (Number(value)>0) return (actualUnit==="pales" ? formatPallets(value) : qty(value)) + " " + sgUnitLabel({quantityUnit:actualUnit},value);
   return isPurchase && kilos(data)>0 ? qty(kilos(data))+" kg" : "";
 }
 purchases = () => {
@@ -388,7 +389,8 @@ purchases = () => {
     const quantity = purchaseQuantity(data,isPurchase,amount);
     const unit = data.priceUnit === "caja" ? "caja" : data.priceUnit === "pale" ? "palet" : "kg";
     const cost = data.priceCents==null&&data.price==null ? "—" : fmt(price(data))+"/"+unit;
-    const label = [quantity,data.product,data.variety].filter(Boolean).join(" ");
+    const displayUnit=isPurchase&&data.quantityUnit==="pales"&&!(Number(data.sgBoughtPallets)>0)?"cajas":data.quantityUnit||"cajas";
+    const label = [quantity,window.sgDisplayProduct(data,displayUnit)].filter(Boolean).join(" ");
     const line = '<tr class="'+status+'" data-kind="'+kind+'" data-purchase-line="'+html(row.id)+'"'
       + (isPurchase?' data-sg10-record="'+html(row.id)+'"':'') + '>'
       + '<td><button type="button" class="dailyCell" data-focus="pProduct">'+html(label)+'</button></td>'
@@ -569,15 +571,15 @@ function loadSheet() {
     const groups = companies.get(data.clientId) ?? new Map();
     const supplier = data.supplier || "Sin puesto";
     const list = groups.get(supplier) ?? [];
-    list.push([(unit === "pales" ? formatPallets(n) : qty(n)) + " " + orderUnitLabel(unit,n),
-      [data.product,data.variety].filter(Boolean).join(" "),supplier]);
+    list.push([(unit === "pales" ? formatPallets(n) : qty(n)) + " " + sgUnitLabel({quantityUnit:unit},n),
+      window.sgDisplayProduct(data,unit),supplier]);
     groups.set(supplier,list);
     companies.set(data.clientId,groups);
   }
   for (const row of purchases) {
     const x = d(row);
-    if (Number(x.boxes) > 0) add(x,Number(x.boxes),x.quantityUnit === "pales" ? "cajas" : x.quantityUnit || "cajas");
-    else if (x.quantityUnit === "pales" && Number(x.sgBoughtPallets) > 0) add(x,Number(x.sgBoughtPallets),"pales");
+    if (x.quantityUnit === "pales" && Number(x.sgBoughtPallets) > 0) add(x,Number(x.sgBoughtPallets),"pales");
+    else if (Number(x.boxes) > 0) add(x,Number(x.boxes),x.quantityUnit === "pales" ? "cajas" : x.quantityUnit || "cajas");
   }
   for (const row of orders) {
     const x = d(row);
