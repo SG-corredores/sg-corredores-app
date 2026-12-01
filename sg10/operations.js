@@ -821,6 +821,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       +esc(formatPallets(pending))+' palés</p><form><div data-lines></div><div class="sg10-tools"><button type="button" data-add>Añadir puesto</button>'
       +'<button type="submit" class="primary">Guardar reparto</button></div><p role="status" aria-live="polite"></p></form>';
     const form=root.querySelector("form");
+    form.noValidate=true;
     const lines=form.querySelector("[data-lines]");
     const feedback=form.querySelector("[role=status]");
     let request=crypto.randomUUID();
@@ -841,18 +842,18 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       row.querySelector("[data-remove]").onclick=()=>{row.remove();request=crypto.randomUUID();};
       lines.append(row);request=crypto.randomUUID();
     }
-    add();add();form.querySelector("[data-add]").onclick=add;
+    add();form.querySelector("[data-add]").onclick=add;
     form.onsubmit=async event=>{
       event.preventDefault();
       if(context!==scope())return;
-      const payload=[...lines.children].map(row=>{
+      const payload=[...lines.children].filter(row=>["supplier","amount","boxes","kg","price"].some(key=>row.querySelector('[name="'+key+'"]').value.trim())).map(row=>{
         const get=key=>row.querySelector('[name="'+key+'"]').value.trim();
         return {supplier:get("supplier"),amount:readPallets(get("amount")),boxes:get("boxes")?validNumber(get("boxes")):null,
           kg:get("kg")?validNumber(get("kg")):null,price:get("price")&&/^\d+(?:[.,]\d{1,2})?$/.test(get("price"))?validNumber(get("price")):get("price")?NaN:null,
           priceUnit:get("unit")};
       });
-      if(payload.length<2||payload.some(row=>!row.supplier||!number(row.amount)||[row.boxes,row.kg,row.price].some(Number.isNaN)))
-        return feedback.textContent="Introduce al menos dos puestos y cantidades válidas en palés completos o medios.";
+      if(!payload.length||payload.some(row=>!row.supplier||!number(row.amount)||[row.boxes,row.kg,row.price].some(Number.isNaN)))
+        return feedback.textContent="Introduce al menos un puesto y una cantidad válida. Completa o quita las filas parcialmente rellenadas.";
       if(new Set(payload.map(row=>normalized(row.supplier))).size!==payload.length)
         return feedback.textContent="Agrupa en una sola línea las compras del mismo puesto.";
       if(payload.reduce((sum,row)=>sum+row.amount,0)>pending)return feedback.textContent="El reparto supera los palés pendientes.";
@@ -860,7 +861,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       try{
         const {error}=await api.rpc("sg10_split_purchase",{space:workspace,order_id:orderId,request,lines:payload});
         if(error)throw error;
-        await sync(true);dialog.close();refresh();toast("Compras guardadas por puesto.");
+        await sync(true);dialog.close();refresh();const left=splitPalletsRemaining(orderId);toast(left>0?"Compra guardada. Quedan "+formatPallets(left)+" palés pendientes.":"Compra guardada. Pedido completo.");
       }catch(error){feedback.textContent=error.message;}
       finally{event.submitter.disabled=false;}
     };
