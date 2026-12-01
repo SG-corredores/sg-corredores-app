@@ -1,8 +1,8 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.105";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.106";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.105";
+import { installOperations } from "./operations.js?v=10.0.0-rc.106";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -253,6 +253,10 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
     menu.append(back);
     for(const [key,label] of sgRadarItems){const b=document.createElement("button");b.type="button";b.dataset.tab=key;b.textContent=label;menu.append(b);}
   }
+  const historic=document.createElement("label");historic.dataset.marketHistoryLabel="";historic.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap";
+  const historicCheck=document.createElement("input");historicCheck.type="checkbox";historicCheck.dataset.marketHistory="";historicCheck.style.cssText="width:20px;min-width:20px;height:20px";
+  historic.append(historicCheck,document.createTextNode("Mostrar referencias anteriores y semanales (no son precios del día)"));
+  content.querySelector("[data-day]").closest("label").after(historic);
   const el=sel=>content.querySelector(sel),output=el("[data-output]"),status=el("[data-status]");
   el("[data-day]").value=today();el("[data-day]").min="2000-01-01";el("[data-day]").max=today();
   if(!radarOnly)for(const row of records.clients){const opt=document.createElement("option");opt.value=row.id;opt.textContent=name(row.id);el("[data-client]").append(opt);}
@@ -278,19 +282,22 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
     const sources=Array.isArray(report.sources)?report.sources:[];
     const safeSource=url=>{try{const u=new URL(url);return u.protocol==="https:"&&["mercamadrid.es","mercasa.es","mapa.gob.es","aemet.es","mercasevilla.com","mercalicante.com","mercabarna.es","mercabilbao.eus","mercavalencia.es","juntadeandalucia.es","hortoinfo.es","pizarraalmeria.es","cultivot.com","valenciafruits.com","agroponiente.com","agroejido.com","casi.es","launion.es","vegacaniada.com","agrupa2.com","europa.eu","vlaanderen.be","vbt.eu","belorta.be","boerenbond.be","franceagrimer.fr","rnm.franceagrimer.fr","rungisinternational.com","indexbox.io","data.gouv.fr","bmel-statistik.de","govdata.de","data.gov.de","bmti.it","prezzietariffe.it","gpp.pt","agricultura.gov.pt","gov.uk","datos.madrid.es"].some(domain=>u.hostname===domain||u.hostname.endsWith("."+domain))?u.href:"";}catch{return "";}};
     const signals=Array.isArray(report.signals)?report.signals:[];
-    const filterQuote=q=>q&&typeof q.product==="string"&&typeof q.market==="string"&&typeof q.price==="number"&&Number.isFinite(q.price)&&q.price>=0&&typeof q.unit==="string"&&typeof q.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&q.date<=day&&sgMarketQuoteCategory(q,tab)&&sgMarketProductMatch([q.product,q.market,q.country,q.origin].filter(Boolean).join(" "),el("[data-query]").value);
-    let quotes=(Array.isArray(report.quotes)?report.quotes:[]).filter(q=>filterQuote(q)&&q.date===day);
+    const filterQuote=q=>q&&typeof q.product==="string"&&typeof q.market==="string"&&typeof q.price==="number"&&Number.isFinite(q.price)&&q.price>=0&&typeof q.unit==="string"&&typeof q.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&q.date<=day&&sgMarketQuoteCategory(q,tab)&&sgMarketProductMatch([q.product,q.market,q.country,q.origin,q.caliber||q.calibre,q.grade||q.quality].filter(Boolean).join(" "),el("[data-query]").value);
+    const exactDaily=q=>q.date===day&&q.period_type==="daily"&&(!q.period_start||q.period_start===day)&&(!q.period_end||q.period_end===day);
+    let quotes=(Array.isArray(report.quotes)?report.quotes:[]).filter(q=>filterQuote(q)&&exactDaily(q));
     let historyNotice="";
-    if(!quotes.length&&["compare","national","origin","international","report"].includes(tab)){
+    if(el("[data-market-history]").checked&&["compare","national","origin","international","report"].includes(tab)){
       const previous=new Map();
       for(const b of marketHistory)for(const q of Array.isArray(b.report?.quotes)?b.report.quotes:[]){
-        if(!filterQuote(q)||q.date>=day)continue;
+        if(!filterQuote(q)||exactDaily(q)||q.date>day)continue;
         const key=JSON.stringify([sgMarketNorm(q.product),sgMarketNorm(q.market),sgMarketNorm(q.country),sgMarketNorm(q.stage),sgMarketNorm(q.unit),sgMarketNorm(q.kind),q.period_type||""]);
         if(!previous.has(key)||previous.get(key).date<q.date)previous.set(key,q);
       }
-      quotes=[...previous.values()];
-      historyNotice='<p class="muted"><b>No hay datos del día seleccionado.</b> '+(quotes.length?'Últimas referencias anteriores encontradas (hasta 60 días). No son cotizaciones del '+e(day)+'.':'Tampoco hay referencias anteriores para esta búsqueda.')+'</p>'+sourceLinks;
+      const older=[...previous.values()];
+      if(!quotes.length){quotes=older;historyNotice='<p class="muted"><b>Sin cotización diaria del '+e(day)+'.</b> '+(older.length?'Se muestran referencias anteriores o semanales, NO precios del día.':'Tampoco hay referencias anteriores en los últimos 60 días.')+'</p>'+sourceLinks;}
+      else historyNotice='<p class="muted">Hay cotizaciones diarias exactas; se priorizan sobre las anteriores.</p>';
     }
+    if(!quotes.length&&!marketBriefError&&!historyNotice)historyNotice='<p><b>No hay cotizaciones diarias importadas para '+e(day)+'.</b> Activa las referencias anteriores o consulta el mercado original.</p>'+sourceLinks;
     if(marketBriefError)historyNotice='<p>'+e(marketBriefError)+'</p>'+sourceLinks;
     
     if(tab==="compare"){
@@ -303,18 +310,18 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
       const cards=[...comparable.values()].sort((a,b)=>a[0].product.localeCompare(b[0].product,"es")).map(rows=>{
         rows.sort((a,b)=>a.price-b.price||a.market.localeCompare(b.market,"es"));
         const unique=new Set(rows.map(q=>sgMarketNorm(q.market))),min=rows[0].price;
-        return '<div class="card"><b>'+e(rows[0].product)+'</b><p>'+e(rows[0].stage||"Eslabón no indicado")+' · '+e(rows[0].kind||"Tipo no indicado")+' · '+e(rows[0].unit)+'</p><p class="muted">'+(unique.size>1?'Precio más bajo entre '+unique.size+' mercados con datos comparables':'Solo una referencia: no se puede comparar')+'</p>'+rows.map(q=>{
+        return '<div class="card"><b>'+e(rows[0].product)+'</b><p>'+e(rows[0].stage||"Eslabón no indicado")+' · '+e(rows[0].kind||"Tipo no indicado")+' · '+e(rows[0].unit)+'</p><p class="muted">'+(unique.size>1?(rows[0].period_type==="daily"?'Precio más bajo entre ':'Referencia histórica entre ')+unique.size+' mercados con datos comparables':'Solo una referencia: no se puede comparar')+'</p>'+rows.map(q=>{
           const link=safeSource(q.url),difference=q.price-min;
-          return '<div class="item"><b>'+e(q.market)+' · '+e(money(q.price))+' '+e(q.unit)+'</b>'+(unique.size>1&&difference===0?' <span style="color:#17683a;font-weight:700">Más barato</span>':difference>0?'<p>+'+e(money(difference))+' '+e(q.unit)+' respecto al menor</p>':'')+'<p>'+e(sgMarketPeriodLabel(q))+'</p>'+(link?'<a target="_blank" rel="noopener noreferrer" href="'+e(link)+'">Fuente</a>':'')+'</div>';
+          return '<div class="item"><b>'+e(q.market)+' · '+e(money(q.price))+' '+e(q.unit)+'</b>'+(unique.size>1&&difference===0&&rows[0].period_type==="daily"?' <span style="color:#17683a;font-weight:700">Más barato</span>':difference>0?'<p>+'+e(money(difference))+' '+e(q.unit)+' respecto al menor</p>':'')+'<p>'+e(sgMarketPeriodLabel(q))+'</p>'+(link?'<a target="_blank" rel="noopener noreferrer" href="'+e(link)+'">Fuente</a>':'')+'</div>';
         }).join("")+'</div>';
       }).join("");
       return '<h3>Comparador de mercados · '+e(day)+'</h3>'+historyNotice+'<p class="muted">Misma variedad, fecha, unidad, tipo de precio y eslabón. Cotizaciones publicadas, no ofertas garantizadas. No incluyen transporte ni gastos.</p>'+(cards||'<p>No hay cotizaciones para ese producto y fecha.</p>');
     }
     const groups=new Map();
-    for(const q of quotes){const key=JSON.stringify([q.product,q.stage||"Sin clasificar",q.unit]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(q);}
+    for(const q of quotes){const key=JSON.stringify([q.product,q.stage||"Sin clasificar",q.unit,q.period_type||"",q.period_start||q.date,q.period_end||q.date]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(q);}
     const quoteCards=[...groups.values()].sort((a,b)=>a[0].product.localeCompare(b[0].product,"es")).map(rows=>{
       rows.sort((a,b)=>b.date.localeCompare(a.date)||a.price-b.price);
-      return '<div class="item"><b>'+e(rows[0].product)+'</b><p>'+e(rows[0].stage||"Eslabón sin identificar")+' · '+e(rows[0].unit)+'</p><div style="overflow-x:auto"><table><thead><tr><th>Mercado</th><th>Precio</th><th>Fecha</th><th>Tipo</th><th>Var.</th></tr></thead><tbody>'+rows.map(q=>{
+      return '<div class="item"><b>'+e(rows[0].product)+'</b><p>'+e(rows[0].stage||"Eslabón sin identificar")+' · '+e(rows[0].unit)+' · '+e(sgMarketPeriodLabel(rows[0]))+'</p><div style="overflow-x:auto"><table><thead><tr><th>Mercado</th><th>Precio</th><th>Fecha</th><th>Tipo</th><th>Var.</th></tr></thead><tbody>'+rows.map(q=>{
         const url=safeSource(q.url),previous=typeof q.previous_price==="number"&&q.previous_price>0&&typeof q.previous_date==="string"&&q.previous_date<q.date?(q.price/q.previous_price-1)*100:null;
         return '<tr><td>'+(url?'<a target="_blank" rel="noopener noreferrer" href="'+e(url)+'">'+e(q.market)+'</a>':e(q.market))+'</td><td><b>'+e(money(q.price))+'</b>'+(typeof q.volume_kg==="number"&&Number.isFinite(q.volume_kg)&&q.volume_kg>=0?'<br><small>'+e(number(q.volume_kg))+' kg</small>':'')+'</td><td>'+e(sgMarketPeriodLabel(q))+'</td><td>'+e(q.kind||"No indicado")+'</td><td>'+(previous===null?'—':e((previous>0?"+":"")+previous.toFixed(1)+" %")+'<br><small>'+e(q.previous_date)+'</small>')+'</td></tr>';
       }).join("")+'</tbody></table></div></div>';
@@ -342,6 +349,7 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
       if(show)node.style.removeProperty("display");
       else node.style.setProperty("display","none","important");
     };
+    showFilter(el("[data-market-history-label]"),["compare","report","national","origin","international"].includes(tab));
     showFilter(el("[data-offer]"),tab==="radar");
     showFilter(el("[data-client-label]"),tab==="predict");
     showFilter(el("[data-days]").closest("label"),!["groups","compare","report","national","origin","international","season"].includes(tab));
