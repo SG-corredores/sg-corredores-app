@@ -347,6 +347,43 @@ async function sync(silent=false){
     if(!silent)toast(err(error));
   }finally{syncing=false}
 }
+// An identical purchased line is unusual, but legitimate extra lots are allowed.
+function sgDuplicateSignature(x){
+  const n=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase().replace(/\s+/g,' ');
+  if(!x||['Cancelado','Anulado'].includes(x.status)||x.sgNoCarga===true||!x.clientId||!x.date||!n(x.product)||!n(x.supplier))return null;
+  const cents=x.priceCents!=null&&String(x.priceCents).trim()!==''?Number(x.priceCents):x.price!=null&&String(x.price).trim()!==''?Number(String(x.price).replace(',','.'))*100:NaN;
+  const unit=x.quantityUnit||'cajas',priceUnit=x.priceUnit==='palet'?'pale':x.priceUnit||'kg';
+  const quantity=Number(unit==='pales'&&Number(x.sgBoughtPallets)>0?x.sgBoughtPallets:x.boxes);
+  if(!Number.isFinite(cents)||cents<0||!Number.isFinite(quantity)||quantity<=0)return null;
+  return JSON.stringify([x.clientId,x.date,n(sgFruitProduct(x.product)),n(x.variety),n(x.caliber||x.calibre),unit,Math.round(quantity*1000),n(x.supplier),priceUnit,Math.round(cents)]);
+}
+function sgDuplicateMatches(lines,orders,purchases,collection='orders',id=null){
+  const candidates=[],seen=new Set(),matches=[];
+  for(const [kind,rows] of [['orders',orders],['purchases',purchases]])for(const row of rows){
+    if(kind===collection&&row.id===id)continue;
+    const x=row.data||{};
+    const sig=sgDuplicateSignature(x);
+    if(sig)candidates.push({kind,id:row.id,x,sig});
+  }
+  for(const x of lines){
+    const sig=sgDuplicateSignature(x);if(!sig)continue;
+    const found=candidates.some(c=>c.sig===sig&&!(collection==='purchases'&&c.kind==='orders'&&x.orderId&&c.id===x.orderId)&&!(collection==='orders'&&id&&c.kind==='purchases'&&c.x.orderId===id));
+    if((found||seen.has(sig))&&!matches.some(m=>sgDuplicateSignature(m)===sig))matches.push(x);
+    seen.add(sig);
+  }
+  return matches;
+}
+function sgConfirmDuplicateLines(lines,collection='orders',id=null){
+  const duplicates=sgDuplicateMatches(lines,records.orders,records.purchases,collection,id);
+  if(!duplicates.length)return true;
+  const summary=duplicates.slice(0,5).map(x=>{
+    const amount=x.priceCents!=null?Number(x.priceCents)/100:Number(String(x.price).replace(',','.'));
+    const quantity=x.quantityUnit==='pales'&&Number(x.sgBoughtPallets)>0?x.sgBoughtPallets:x.boxes;
+    return '• '+name(x.clientId)+': '+quantity+' '+(x.quantityUnit==='pales'?'palets':x.quantityUnit||'cajas')+' de '+x.product+' · '+fmt(amount)+'/'+(x.priceUnit==='pale'?'palet':x.priceUnit||'kg')+' · '+x.supplier;
+  }).join('\n');
+  return confirm('POSIBLE COMPRA DUPLICADA\n\nYa existe una línea con el mismo cliente, fecha, producto, cantidad, precio y puesto:\n'+summary+(duplicates.length>5?'\nY '+(duplicates.length-5)+' más.':'')+'\n\n¿Añadir igualmente? Pulsa Cancelar para revisar.');
+}
+
 async function save(t,body,id,expectedStamp){
   if(!api||!workspace||!user)throw Error('Sesión no iniciada.');
   const row={workspace_id:workspace,data:body,updated_by:user.id};
@@ -354,6 +391,7 @@ async function save(t,body,id,expectedStamp){
   if(window.sg10ValidatePurchase&&t==='purchases')window.sg10ValidatePurchase(row.data);
   const stamp=expectedStamp??(editing?.t===t&&editing.id===id?editing.stamp:get(t,id)?.updated_at);
   if(id&&!stamp)throw Error('Recarga el registro antes de editarlo.');
+  if(['orders','purchases'].includes(t)&&sgDuplicateSignature(body)!==sgDuplicateSignature(id?d(get(t,id)):null)&&!sgConfirmDuplicateLines([body],t,id))throw Error('Guardado cancelado. Revisa la posible compra duplicada.');
   const result=id
     ? await api.from(TABLES[t]).update(row).eq('workspace_id',workspace).eq('id',id).eq('updated_at',stamp).select('id,data,updated_at')
     : await api.from(TABLES[t]).insert({...row,id:crypto.randomUUID()}).select('id,data,updated_at');
@@ -942,7 +980,7 @@ el('siSave').onclick=async()=>{
     status.textContent='Revisa las líneas marcadas antes de guardar. Hace falta cliente, producto, cantidad, unidad y precio válido si lo introduces.';return;
   }
   const lines=items.map(({row,...item})=>({...item,date,clientId,sourceMessage:el('siText').value.slice(0,5500)}));
-  if(new Set(lines.map(x=>[norm(x.product),norm(x.variety),x.boxes,x.quantityUnit,x.price,x.priceUnit,norm(x.supplier)].join('|'))).size!==lines.length&&!confirm('Hay artículos idénticos en las nuevas líneas. ¿Añadirlos igualmente?'))return;
+  if(!sgConfirmDuplicateLines(lines))return;
   if(!confirm('¿Añadir '+lines.length+' artículos al pedido de '+name(clientId)+' del '+date+'? Se conservarán los pedidos existentes.'))return;
   b.disabled=true;file.disabled=true;el('siText').readOnly=true;el('siClient').disabled=true;el('siDate').disabled=true;el('siAdd').disabled=true;
   try{
