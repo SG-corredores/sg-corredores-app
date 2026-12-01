@@ -1,8 +1,8 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.67";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.67";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.67";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.68";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.68";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.68";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.67";
+import { installOperations } from "./operations.js?v=10.0.0-rc.68";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -371,6 +371,11 @@ function remainingOrder(order) {
     .reduce((sum,row)=>sum+(Number(row.data[key])||0),0);
   return Math.max(0,(Number(data.boxes)||0)-reserved);
 }
+function pendingPurchaseOrders(day=sgClientDate()) {
+  return records.orders.filter(row=>row.data.date===day&&activeLine(row)&&!donePurchase(row.data)&&remainingOrder(row)>0);
+}
+window.sg10PendingPurchaseClientIds=day=>new Set(pendingPurchaseOrders(day).map(row=>row.data.clientId));
+window.sg10PurchaseListActive=()=>page==="compras"&&!newPurchase&&editing?.t!=="purchases";
 function purchaseQuantity(data,isPurchase,amount) {
   const pallets = data.quantityUnit === "pales";
   const actualUnit = isPurchase && pallets && !(Number(data.sgBoughtPallets)>0) ? "cajas" : data.quantityUnit;
@@ -380,6 +385,9 @@ function purchaseQuantity(data,isPurchase,amount) {
 }
 purchases = () => {
   if (newPurchase || editing?.t==="purchases") return purchaseForm();
+  const pending=pendingPurchaseOrders();
+  const pendingClients=new Set(pending.map(row=>row.data.clientId));
+  if(sgNavClient&&!pendingClients.has(sgNavClient))sgNavClient="";
   const chosen = sgSelectedClient();
   const groups = new Map();
   function add(row,kind,amount) {
@@ -399,16 +407,15 @@ purchases = () => {
     if (!groups.has(data.clientId)) groups.set(data.clientId,[]);
     groups.get(data.clientId).push({line,data,displayUnit});
   }
-  for (const row of records.orders.filter(row=>sgClientMatch(row)&&activeLine(row)&&!donePurchase(row.data))) {
+  for (const row of pending.filter(row=>!chosen||row.data.clientId===chosen)) {
     const amount = remainingOrder(row);
     if (amount>0) add(row,"order",amount);
   }
-  for (const row of records.purchases.filter(row=>sgClientMatch(row)&&activeLine(row))) add(row,"purchase");
   const body = [...groups].sort(([a],[b])=>name(a).localeCompare(name(b),"es")).map(([id,rows])=>
     (chosen ? "" : '<tr class="purchase-company"><th colspan="3" scope="rowgroup">'+html(name(id))+'</th></tr>')+rows.sort((a,b)=>sgCompareMerchandise(a.data,b.data,a.displayUnit,b.displayUnit)).map(r=>r.line).join("")).join("");
-  return '<div class="card" id="purchaseSheet"><div class="sg10-page-tools"><button type="button" class="primary" data-new-purchase>+ Nueva compra</button></div>'
+  return '<div class="card" id="purchaseSheet"><h2>Pendiente de compra</h2><p class="muted">'+pendingClients.size+' clientes · '+pending.length+' artículos pendientes en esta fecha</p><div class="sg10-page-tools"><button type="button" class="primary" data-new-purchase>+ Nueva compra</button></div>'
     + '<table><thead><tr><th>Producto</th><th>Precio</th><th>Puesto</th></tr></thead><tbody>'+body+'</tbody></table>'
-    + (body?"":"<p>No hay compras ni pedidos pendientes para esta selección.</p>")+'</div>';
+    + (body?"":"<p>No queda mercancía pendiente de comprar en esta fecha.</p>")+'</div>';
 };
 
 function fillPurchaseOrder(order) {
