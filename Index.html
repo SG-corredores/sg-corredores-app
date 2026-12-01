@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.63"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.64"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -754,7 +754,7 @@ async function photo(file){
       source=new Image();
       await new Promise((resolve,reject)=>{source.onload=resolve;source.onerror=()=>reject(Error('Este navegador no puede leer '+file.name+'. Adjunta una foto JPEG, PNG o una captura.'));source.src=temporaryUrl;});
     }
-    const scale=Math.min(1,2600/Math.max(source.width,source.height)),canvas=document.createElement('canvas');
+    const scale=Math.min(1,3600/Math.max(source.width,source.height)),canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
     const context=canvas.getContext('2d');
     context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
@@ -776,7 +776,7 @@ function sgImportTextBackup(text,lugo){
     if(!m)return null;
     const q=m[1].includes('/')?Number(m[1].split('/')[0])/Number(m[1].split('/')[1]):Number(m[1].replace(',','.'));
     const p=m[3].trim(), unit=(m[2]||'').toLowerCase();
-    if(!(q>0)||!Number.isFinite(q)||!p||p.length>120||result.length>=100)return null;
+    if(!(q>0)||!Number.isFinite(q)||!p||p.length>120||result.length>=300)return null;
     const u=/^caja/.test(unit)?'cajas':/^pal/.test(unit)?'pales':/^saco/.test(unit)?'sacos':unit?'kg':lugo||q>5?'cajas':'pales';
     result.push({producto:p.charAt(0).toUpperCase()+p.slice(1),cantidad:q,unidad:u,unidadExplicita:!!unit,precio:null,lectura:line,duda:!unit&&!lugo&&q<=5?'Confirma la unidad; se ha aplicado el valor por defecto.':''});
   }
@@ -797,12 +797,14 @@ async function sgRunImport(localOnly=false){
   if(!texto&&!files.length){status.textContent='Añade texto o fotos.';return}
   if(files.length>4){status.textContent='Máximo cuatro fotos.';return}
   if(!el('siClient').value){status.textContent='Selecciona el cliente antes de interpretar.';return}
-  if(rows.children.length>=100){status.textContent='Guarda las líneas actuales antes de añadir más.';return}
+  if(rows.children.length>=300){status.textContent='Guarda las líneas actuales antes de añadir más.';return}
   const connection=api,space=workspace,uid=user?.id;
   rememberDraftScope();const importClient=el('siClient').value,importDate=el('siDate').value,lugoClient=isLugo();
   el('siClient').disabled=true;el('siDate').disabled=true;el('siAdd').disabled=true;
   button.disabled=true;el('siLocal').disabled=true;el('siSave').disabled=true;fileInput.disabled=true;input.readOnly=true;
   status.textContent=files.length?'Preparando fotos…':'Interpretando con IA…';
+  const started=Date.now();let phase=files.length?'Preparando fotos':'Interpretando con IA';
+  const progress=setInterval(()=>{status.textContent=phase+'… '+Math.floor((Date.now()-started)/1000)+' s. No cierres el importador.';},1000);
   try{
     let data;
     const backup=!files.length?sgImportTextBackup(texto,lugoClient):null;
@@ -810,21 +812,21 @@ async function sgRunImport(localOnly=false){
       if(localOnly){if(!backup)throw Error('No se puede separar el texto con seguridad. Usa la IA o añade líneas manualmente.');data=backup;}
       else{
         const fotos=await sgImportDeadline(()=>Promise.all(files.map(photo)),20000,'No se pudieron preparar las fotos a tiempo.');
-        status.textContent=files.length?'Fotos preparadas. Leyendo y revisando con IA…':'Interpretando con IA…';
+        phase=files.length?'Leyendo fotos con IA':'Interpretando con IA';status.textContent=phase+'…';
         data=await sgImportDeadline(async()=>{
           const {data,error}=await connection.functions.invoke('sg-interpretar',{body:{workspace:space,texto,fotos,correcciones:files.length?[]:learned(),...(lugoClient?{cliente:'Lugo',unidadPorDefecto:'cajas'}:{})}});
           if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.error||error.message);}
           if(!data?.ok||!Array.isArray(data.lineas)||!data.lineas.length)throw Error('La IA no devolvió líneas válidas.');
           return data;
-        },files.length?75000:45000,'La IA no ha respondido a tiempo.');
+        },135000,'La IA no ha respondido a tiempo.');
       }
     }catch(e){if(!backup||localOnly)throw e;data=backup;}
     if(uid!==user?.id||space!==workspace||importClient!==el('siClient').value||importDate!==el('siDate').value)return;
     if(!data?.ok||!Array.isArray(data.lineas))throw Error('La IA no devolvió un pedido válido.');
-    if(data.truncado)throw Error('El pedido contiene más de 100 líneas. Divide el texto o las fotos en dos partes.');
+    if(data.truncado)throw Error('La lectura supera los 300 artículos. No se ha añadido ninguna línea incompleta; prueba con una imagen por página.');
     if(!data.lineas.length)throw Error('La IA no encontró líneas. Revisa la foto o introduce texto.');
     // Append new lines to the same draft; saved orders remain untouched.
-    if(data.lineas.length+rows.children.length>100)throw Error('Máximo 100 artículos pendientes. Guarda las líneas actuales antes de interpretar las nuevas.');
+    if(data.lineas.length+rows.children.length>300)throw Error('Máximo 300 artículos pendientes. Guarda las líneas actuales antes de interpretar las nuevas.');
     importRequest=null;
     for(const x of data.lineas){
       const photoOrder=files.length>0;
@@ -848,7 +850,7 @@ async function sgRunImport(localOnly=false){
     fileInput.value='';input.value='';clearImportPreview();el('sgOCRStatus').textContent='';
     status.textContent=data.lineas.length+' líneas añadidas al borrador. '+(data.local?'Lectura directa del texto, sin IA. Revisa unidades y descripciones. ':'')+(data.revision==='realizada'?'Doble revisión completada. ':data.revision==='pendiente'?'Segunda revisión no completada. ':'')+'Revisa antes de guardar.';
   }catch(error){status.textContent=err(error)+' El texto y las fotos se conservan; puedes reintentar o añadir líneas manualmente.';}
-  finally{el('siLocal').disabled=false;button.disabled=false;el('siSave').disabled=false;fileInput.disabled=false;input.readOnly=false;el('siClient').disabled=false;el('siDate').disabled=false;el('siAdd').disabled=false}
+  finally{clearInterval(progress);el('siLocal').disabled=false;button.disabled=false;el('siSave').disabled=false;fileInput.disabled=false;input.readOnly=false;el('siClient').disabled=false;el('siDate').disabled=false;el('siAdd').disabled=false}
 }
 el('siParse').onclick=()=>sgRunImport(false);
 el('siLocal').onclick=()=>sgRunImport(true);
@@ -865,7 +867,7 @@ el('siSave').onclick=async()=>{
     return {row,product:sgFruitProduct(row.querySelector('.ip').value),boxes,quantityUnit:unit,price,variety:row.querySelector('.iv').value.trim(),supplier:row.querySelector('.is').value.trim(),priceUnit:row.querySelector('.ipu').value};
   });
   const status=el('siStatus');
-  if(!clientId||!date||!items.length||items.length>100||items.some(x=>!x.product||!Number.isFinite(x.boxes)||x.boxes<=0||!sgUnitValid(x.quantityUnit)||Number.isNaN(x.price))){
+  if(!clientId||!date||!items.length||items.length>300||items.some(x=>!x.product||!Number.isFinite(x.boxes)||x.boxes<=0||!sgUnitValid(x.quantityUnit)||Number.isNaN(x.price))){
     status.textContent='Revisa las líneas marcadas antes de guardar. Hace falta cliente, producto, cantidad, unidad y precio válido si lo introduces.';return;
   }
   const lines=items.map(({row,...item})=>({...item,date,clientId,sourceMessage:el('siText').value.slice(0,5500)}));
@@ -1430,7 +1432,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.63"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.64"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -1457,7 +1459,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.63"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.64"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}
