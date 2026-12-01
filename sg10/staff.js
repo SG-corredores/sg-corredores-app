@@ -897,10 +897,7 @@ function assistantDraft(rows, selectedClient, date, sourceMessage) {
     });
     const output = form.querySelector("[role=status]");
     if (lines.some(row => !row.product || !Number.isFinite(row.boxes) || row.boxes <= 0 || Number.isNaN(row.price))) return output.textContent = "Revisa los artículos.";
-    if(typeof sgConfirmDuplicateLines==="function"){
-      if(!sgConfirmDuplicateLines(lines))return output.textContent="Revisa la posible compra duplicada. No se ha guardado.";
-    }else if (new Set(lines.map(row => [normalized(row.product), normalized(row.variety),row.boxes,row.quantityUnit,row.price,row.priceUnit,normalized(row.supplier)].join("|"))).size !== lines.length)
-      return output.textContent = "Hay artículos repetidos. Revísalos.";
+    const duplicateLines=typeof sgDuplicateMatches==="function"?sgDuplicateMatches(lines,records.orders,records.purchases):[];
     event.submitter.disabled = true;
     try {
       const { error } = await api.rpc("sg10_staff_order", {space:workspace,request:requestId,lines});
@@ -913,6 +910,7 @@ function assistantDraft(rows, selectedClient, date, sourceMessage) {
       go("hoja");
       answer(lines.length === 1 ? "Pedido guardado en Supabase." : lines.length + " artículos guardados en Supabase.");
       toast("Pedido guardado.");
+      if(typeof sgShowDuplicateWarning==="function")sgShowDuplicateWarning(duplicateLines);
     } catch (error) { output.textContent = error.message; }
     finally { event.submitter.disabled = false; }
   };
