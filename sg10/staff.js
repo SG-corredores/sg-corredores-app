@@ -146,7 +146,7 @@ function sgMarketQuestion(text,day){
   const q=sgMarketNorm(text),aliases=[["mercabarna",/\b(mercabarna|barcelona)\b/],["mercamadrid",/\bmercamadrid\b/],["mercabilbao",/\bmercabilbao\b/],["mercavalencia",/\bmercavalencia\b/],["mercasevilla",/\bmercasevilla\b/],["mercalicante",/\bmercalicante\b/],["belgica",/\b(belga[s]?|belgica|belgium|belgie|belgique)\b/],["paises bajos",/\b(holanda|holandes[ae]s?|paises bajos|nederland)\b/],["francia",/\b(francia|frances[ae]s?|rungis)\b/],["italia",/\b(italia|italian[oa]s?)\b/],["marruecos",/\b(marruecos|marroqui(?:es)?)\b/],["alemania",/\b(alemania|aleman[ae]s?)\b/],["portugal",/\b(portugal|portugues[ae]s?)\b/],["agroejido",/\bagroejido\b/],["agroponiente",/\bagroponiente\b/],["belorta",/\bbelorta\b/],["vbt",/\bvbt\b/]];
   const market=aliases.find(([,re])=>re.test(q));
   if(!market&&!/\b(origen|subastas?|alhondigas?|cooperativas?|mayoristas?|cotizaciones?|mercados? extranjeros?)\b/.test(q))return null;
-  if(/^(anota|apunta|mete|anade|guarda|compra|modifica|cambia|elimina|anula)\b/.test(q))return null;
+  if(/^(anota|apunta|mete|anade|guarda|compra|modifica|cambia|elimina|anula)\b/.test(q)||(/\b(quien|quienes|cliente|clientes)\b/.test(q)&&/\b(llevo|llevaron|pide|pidio|cargado|carga|lleva)\b/.test(q)))return null;
   const stage=/\b(origen|subastas?|alhondigas?|cooperativas?)\b/.test(q)?"origin":/\bmayoristas?\b/.test(q)?"wholesale":"";
   const shift=offset=>{const d=new Date(day+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)};
   const iso=q.match(/\b(\d{4}-\d{2}-\d{2})\b/),explicit=Boolean(iso||/\b(ayer|anteayer|hoy|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/.test(q));
@@ -156,12 +156,16 @@ function sgMarketQuestion(text,day){
   product=product.replace(/\b(como|esta|estan|cuanto|cuantos|cuanta|a|de|del|en|el|la|los|las|un|una|que|tal|me|dime|dame|precio|precios|cotizacion|cotizaciones|ayer|anteayer|hoy|estuvo|estuvieron|hizo|hicieron|vendio|vendieron|cotizo|cotizaron|salio|salieron|se|ha|han|vendido|origen|subasta|subastas|alhondiga|alhondigas|cooperativa|cooperativas|mayorista|mayoristas|mercado|mercados|dia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|pasado|pasada)\b/g," ").replace(/[¿?¡!.,;()]/g," ").replace(/\s+/g," ").trim();
   return {date,market:market?.[0]||"",stage,product,explicit};
 }
-function sgMarketProductMatch(product,query){const p=sgMarketNorm(product);return sgMarketNorm(query).split(/\s+/).filter(Boolean).every(w=>p.includes(w)||(/s$/.test(w)&&p.includes(w.slice(0,-1)))||(/es$/.test(w)&&p.includes(w.slice(0,-2))));}
+function sgMarketProductMatch(product,query){const normalize=v=>sgMarketNorm(v).replace(/\bconference\b/g,"conferencia");const p=normalize(product);return normalize(query).split(/\s+/).filter(Boolean).every(w=>p.includes(w)||(/s$/.test(w)&&p.includes(w.slice(0,-1)))||(/es$/.test(w)&&p.includes(w.slice(0,-2))));}
+function sgMarketPeriodLabel(row){
+  const type={daily:"diaria",weekly:"semanal",monthly:"mensual"}[row.period_type];
+  return (type?type+" · ":"")+(row.period_start&&row.period_end&&row.period_start!==row.period_end?row.period_start+" a "+row.period_end:row.date);
+}
 function sgMarketQuoteRows(briefs,q){
   const seen=new Set(),out=[];
   for(const brief of briefs)for(const row of Array.isArray(brief.report?.quotes)?brief.report.quotes:[]){
     if(!row||typeof row.product!=="string"||typeof row.market!=="string"||typeof row.price!=="number"||!Number.isFinite(row.price)||row.price<0||typeof row.unit!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row.date||"")||row.date>brief.report_date||row.date>q.date)continue;
-    if(q.explicit&&row.date!==q.date||!sgMarketProductMatch(row.product,q.product))continue;
+    if(q.explicit&&(row.date!==q.date||["weekly","monthly"].includes(row.period_type))||!sgMarketProductMatch(row.product,q.product))continue;
     const market=sgMarketNorm([row.market,row.country,row.origin].filter(Boolean).join(" ")),stage=sgMarketNorm(row.stage);
     const variants={"belgica":/belgica|belga|belgium|belgie|belgique|\bvbt\b|belorta/,"paises bajos":/paises bajos|holanda|nederland|netherlands/,"francia":/francia|france|rungis/,"italia":/italia|italy/,"marruecos":/marruecos|morocco|maroc/,"alemania":/alemania|germany|deutschland/,"portugal":/portugal/,"mercabarna":/mercabarna|barcelona/};
     if(q.market&&!(variants[q.market]?variants[q.market].test(market):market.includes(q.market)))continue;
@@ -183,7 +187,7 @@ async function sgMarketReadQuestion(q){
   if(!rows.length)return "No tengo una cotización verificada para "+context+". Puede que aún no se haya publicado o recopilado. No voy a inventar un precio.";
   return (q.explicit?"Cotizaciones del "+q.date:"Últimas cotizaciones disponibles")+":\n"+rows.slice(0,12).map(row=>{
     const variation=typeof row.previous_price==="number"&&row.previous_price>0&&row.previous_date<row.date?((row.price/row.previous_price-1)*100).toFixed(1):null;
-    return row.product+", "+row.market+" ("+(row.stage||"eslabón no indicado")+"): "+fmt(row.price)+" "+row.unit+", "+row.date+" · "+(row.kind||"tipo no indicado")+(variation!==null?", variación "+variation+" % respecto al "+row.previous_date:"")+(typeof row.volume_kg==="number"&&row.volume_kg>=0?", volumen "+qty(row.volume_kg)+" kg":"")+(typeof row.url==="string"&&/^https:\/\/[^\s]+$/i.test(row.url)?". Fuente: "+row.url:"")+".";
+    return row.product+", "+row.market+" ("+(row.stage||"eslabón no indicado")+"): "+fmt(row.price)+" "+row.unit+", "+sgMarketPeriodLabel(row)+" · "+(row.kind||"tipo no indicado")+(variation!==null?", variación "+variation+" % respecto al "+row.previous_date:"")+(typeof row.volume_kg==="number"&&row.volume_kg>=0?", volumen "+qty(row.volume_kg)+" kg":"")+(typeof row.url==="string"&&/^https:\/\/[^\s]+$/i.test(row.url)?". Fuente: "+row.url:"")+".";
   }).join("\n");
 }
 
@@ -222,7 +226,7 @@ function sgOpenCommercial(){
       rows.sort((a,b)=>b.date.localeCompare(a.date)||a.price-b.price);
       return '<div class="item"><b>'+e(rows[0].product)+'</b><p>'+e(rows[0].stage||"Eslabón sin identificar")+' · '+e(rows[0].unit)+'</p><div style="overflow-x:auto"><table><thead><tr><th>Mercado</th><th>Precio</th><th>Fecha</th><th>Tipo</th><th>Var.</th></tr></thead><tbody>'+rows.map(q=>{
         const url=safeSource(q.url),previous=typeof q.previous_price==="number"&&q.previous_price>0&&typeof q.previous_date==="string"&&q.previous_date<q.date?(q.price/q.previous_price-1)*100:null;
-        return '<tr><td>'+(url?'<a target="_blank" rel="noopener noreferrer" href="'+e(url)+'">'+e(q.market)+'</a>':e(q.market))+'</td><td><b>'+e(money(q.price))+'</b>'+(typeof q.volume_kg==="number"&&Number.isFinite(q.volume_kg)&&q.volume_kg>=0?'<br><small>'+e(number(q.volume_kg))+' kg</small>':'')+'</td><td>'+e(q.date)+'</td><td>'+e(q.kind||"No indicado")+'</td><td>'+(previous===null?'—':e((previous>0?"+":"")+previous.toFixed(1)+" %")+'<br><small>'+e(q.previous_date)+'</small>')+'</td></tr>';
+        return '<tr><td>'+(url?'<a target="_blank" rel="noopener noreferrer" href="'+e(url)+'">'+e(q.market)+'</a>':e(q.market))+'</td><td><b>'+e(money(q.price))+'</b>'+(typeof q.volume_kg==="number"&&Number.isFinite(q.volume_kg)&&q.volume_kg>=0?'<br><small>'+e(number(q.volume_kg))+' kg</small>':'')+'</td><td>'+e(sgMarketPeriodLabel(q))+'</td><td>'+e(q.kind||"No indicado")+'</td><td>'+(previous===null?'—':e((previous>0?"+":"")+previous.toFixed(1)+" %")+'<br><small>'+e(q.previous_date)+'</small>')+'</td></tr>';
       }).join("")+'</tbody></table></div></div>';
     }).join("");
     const quoteSection='<h3>Cotizaciones publicadas</h3><p class="muted">Separadas por eslabón y unidad. El precio de origen no es el precio de venta mayorista. Consulta fecha, tipo de precio y fuente antes de comparar.</p>'+(quoteCards||'<p>No hay cotizaciones verificadas para este informe o filtro.</p>');
