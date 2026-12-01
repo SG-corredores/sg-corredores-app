@@ -235,7 +235,7 @@ function sgRenderMarketHome(){
 function sgOpenCommercial(initialTab="prices"){
   if(!sgCanUseMarket())return;
   const scope=workspace+":"+user.id,dialog=operations.dialog("Herramientas comerciales"),content=dialog.querySelector("[data-content]");
-  content.innerHTML='<div class="sg10-more-menu"><button type="button" data-tab="prices">Comparar puestos</button><button type="button" data-tab="groups">Compra agrupada</button><button type="button" data-tab="radar">Oportunidades</button><button type="button" data-tab="predict">Predicción de pedidos</button><button type="button" data-tab="report">Informe diario</button><button type="button" data-tab="national">Mercados nacionales</button><button type="button" data-tab="origin">Precios en origen</button><button type="button" data-tab="international">Mercados extranjeros</button><button type="button" data-tab="market">Previsión de precios · 72 h</button><button type="button" data-tab="season">Histórico y climatología</button></div><label>Producto<input type="search" data-query placeholder="Ej. aguacate calibre 14"></label><label>Fecha de consulta<input type="date" data-day></label><label>Historial<select data-days><option value="30">30 días</option><option value="90">90 días</option></select></label><div data-offer hidden><label>Precio ofrecido<input data-amount inputmode="decimal" placeholder="Ej. 1,60"></label><label>Unidad de precio<select data-unit><option value="kg">€/kg</option><option value="caja">€/caja</option><option value="pale">€/palet</option></select></label></div><label data-client-label hidden>Cliente<select data-client><option value="">Todos</option></select></label><button type="button" class="secondary" data-refresh>Actualizar datos</button><p data-status role="status"></p><div data-output></div>';
+  content.innerHTML='<div class="sg10-more-menu"><button type="button" data-tab="prices">Comparar puestos</button><button type="button" data-tab="groups">Compra agrupada</button><button type="button" data-tab="radar">Oportunidades</button><button type="button" data-tab="predict">Predicción de pedidos</button><button type="button" data-tab="report">Informe diario</button><button type="button" data-tab="national">Mercados nacionales</button><button type="button" data-tab="origin">Precios en origen</button><button type="button" data-tab="international">Mercados extranjeros</button><button type="button" data-tab="market">Previsión de precios · 72 h</button><button type="button" data-tab="season">Histórico y climatología</button></div><label>Producto<input type="search" data-query placeholder="Ej. aguacate calibre 14"></label><label>Fecha de consulta<input type="date" data-day></label><label>Historial<select data-days><option value="30">30 días</option><option value="90">90 días</option></select></label><div data-offer hidden style="display:none!important"><label>Precio ofrecido<input data-amount inputmode="decimal" placeholder="Ej. 1,60"></label><label>Unidad de precio<select data-unit><option value="kg">€/kg</option><option value="caja">€/caja</option><option value="pale">€/palet</option></select></label></div><label data-client-label hidden style="display:none!important">Cliente<select data-client><option value="">Todos</option></select></label><button type="button" class="secondary" data-refresh>Actualizar datos</button><p data-status role="status"></p><div data-output></div>';
   const el=sel=>content.querySelector(sel),output=el("[data-output]"),status=el("[data-status]");
   el("[data-day]").value=today();el("[data-day]").min="2000-01-01";el("[data-day]").max="2100-12-31";
   for(const row of records.clients){const opt=document.createElement("option");opt.value=row.id;opt.textContent=name(row.id);el("[data-client]").append(opt);}
@@ -288,7 +288,15 @@ function sgOpenCommercial(initialTab="prices"){
     if(!data||ck!==cacheKey||orderSource!==records.orders||purchaseSource!==records.purchases){
       data=sgCommercialStats(records.orders,records.purchases,day,days);cacheKey=ck;orderSource=records.orders;purchaseSource=records.purchases;
     }
-    el("[data-offer]").hidden=tab!=="radar";el("[data-client-label]").hidden=tab!=="predict";el("[data-days]").closest("label").hidden=["groups","report","national","origin","international","season"].includes(tab);
+    // Explicit display override: shared label/grid styles can override the native hidden attribute.
+    const showFilter=(node,show)=>{
+      node.hidden=!show;
+      if(show)node.style.removeProperty("display");
+      else node.style.setProperty("display","none","important");
+    };
+    showFilter(el("[data-offer]"),tab==="radar");
+    showFilter(el("[data-client-label]"),tab==="predict");
+    showFilter(el("[data-days]").closest("label"),!["groups","report","national","origin","international","season"].includes(tab));
     for(const b of content.querySelectorAll("[data-tab]")){b.classList.toggle("primary",b.dataset.tab===tab);b.setAttribute("aria-pressed",String(b.dataset.tab===tab));}
     if(externalTab()&&tab!=="market"){
       if(marketBriefDay!==day)void loadMarketBrief(day);
