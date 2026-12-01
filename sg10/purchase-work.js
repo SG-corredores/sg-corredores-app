@@ -877,7 +877,7 @@
     for (const item of lines) {
       const cost = Math.max(1, Math.ceil(item.product.length / 25), Math.ceil(item.buyers.length / 17),
         Math.ceil(item.price.length / 10), Math.ceil(item.supplier.length / 12), Math.ceil(item.quantity.length / 8));
-      if (current.length && weight + cost > 28) {
+      if (current.length && weight + cost > 36) {
         columns.push(current);
         current = [];
         weight = 0;
@@ -887,7 +887,7 @@
     }
     if (current.length) columns.push(current);
     const renderColumn = column => column ? `<section><table>
-      <colgroup><col style="width:17mm"><col style="width:49mm"><col style="width:19mm"><col style="width:23mm"><col style="width:22mm"></colgroup>
+      <colgroup><col style="width:13%"><col style="width:38%"><col style="width:15%"><col style="width:18%"><col style="width:16%"></colgroup>
       <thead><tr class="sg-print-client"><th colspan="5"><h2>${esc(title)}</h2><p>${esc(day)}</p></th></tr><tr><th>Cant.</th><th>Mercancía</th><th>Precio</th><th>Puesto</th><th>Empleado</th></tr></thead>
       <tbody>${column.map(item => '<tr' + (item.subtotal ? ' class="sg-work-print-group"' : "") + ">" + ["quantity","product","price","supplier","buyers"]
         .map(field => "<td>" + esc(item[field]) + "</td>").join("") + "</tr>").join("")}</tbody></table></section>` : "<section></section>";
@@ -899,7 +899,7 @@
   }
   // Prepare a self-contained printable document; never send business data to an external service.
   let printDocument="";
-  const printStyle="@page{size:A4 landscape;margin:8mm 13.5mm}body{margin:0;color:#111;background:#fff;font:8.5pt/1.1 Arial,sans-serif}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:grid;grid-template-columns:130mm 130mm;gap:10mm}h2,p{margin:0 0 2mm;text-align:center}h2{font-size:12pt;color:#174b35}h3{font-size:10pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:inherit}th,td{border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:1mm 0 2mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:130mm}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold}button,input,select{display:none!important}";
+  const printStyle="@page{size:A4 landscape;margin:8mm 10mm}body{margin:0;color:#111;background:#fff;font:8.5pt/1.1 Arial,sans-serif}main{width:100%;max-width:100%;box-sizing:border-box}article,.sg-work-print-columns>section{min-width:0}article{break-inside:avoid;page-break-inside:avoid}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4mm}h2,p{margin:0 0 2mm;text-align:center}h2{font-size:12pt;color:#174b35}h3{font-size:10pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:inherit}th,td{border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:1mm 0 2mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:100%;max-width:130mm}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold}button,input,select{display:none!important}";
   window.sg10NativePrintDocument=()=>{const html=printDocument;printDocument="";return html;};
   window.sg10PrintPrepared=(target,title="SG Corredores")=>{
     if(!target||!target.children.length){toast("No hay mercancía para imprimir.");return false;}
@@ -1062,9 +1062,9 @@
     for(const tr of table.tBodies[0].rows){
       if(tr.cells.length===1 && tr.cells[0].style.fontSize){current=tr.textContent.trim();kind="";chunk=null;continue;}
       if(!current)continue;
-      if(tr.cells.length===1){kind=tr.textContent.trim();if(chunk&&weight<31)addKind();else chunk=null;continue;}
+      if(tr.cells.length===1){kind=tr.textContent.trim();if(chunk&&weight<35)addKind();else chunk=null;continue;}
       const cost=Math.max(1,Math.ceil(tr.cells[0].textContent.length/45),Math.ceil(tr.cells[1].textContent.length/18));
-      if(!chunk||weight+cost>32)newPage();
+      if(!chunk||weight+cost>36)newPage();
       const row=tr.cloneNode(true);while(row.cells.length>2)row.deleteCell(2);
       chunk.append(row);weight+=cost;
     }
