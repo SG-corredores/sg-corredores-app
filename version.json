@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.93",
+  "version": "10.0.0-rc.94",
   "news": [
+    "Previsión de transporte por cliente: palets completos, preparación estimada desde cantidades y formatos aprendidos, fracciones, recepción y formatos pendientes. Apartado propietario Enseñar a la IA con preguntas guiadas y recuentos físicos.",
     "Recargar versión web: sin confirmación bloqueante en la APK, consulta la versión publicada y renueva la caché con indicador de estado.",
     "Estabilidad: corregido el bucle al recuperar la posición de Aguacatín y limitados los eventos de redimensionado del teclado, manteniendo las sugerencias de puestos y el resto de funciones.",
     "Precio y puesto: edición adaptada al teclado móvil, sugerencias de puestos flotantes y Aguacatín alineado con el walkie salvo posición elegida por el usuario.",
