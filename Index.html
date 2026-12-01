@@ -257,33 +257,62 @@ async function enter(){
    if(redeemed.error){sgStaffInviteNotice();$('loginError').prepend(redeemed.error.message+' · ');return;}
    localStorage.removeItem(sgStaffInviteKey);
  }
- let {data,error}=await api.from('sg_members').select('workspace_id,role').eq('user_id',user.id);if(error)throw error;if(!data?.length)throw Error('Este usuario no está registrado como miembro de SG Corredores.');workspace=data[0].workspace_id;role=data[0].role;await sync();$('login').style.display='none';$('app').style.display='block';go('inicio');clearInterval(timer);timer=setInterval(()=>sync(true),12000)}
+ let {data,error}=await api.from('sg_members').select('workspace_id,role').eq('user_id',user.id);if(error)throw error;if(!data?.length)throw Error('Este usuario no está registrado como miembro de SG Corredores.');workspace=data[0].workspace_id;role=data[0].role;await sync();$('login').style.display='none';$('app').style.display='block';go('inicio');clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)void sync(true)},12000)}
 async function logout(){clearInterval(timer);if(api)await api.auth.signOut({scope:'local'});user=null;workspace=null;records={clients:[],orders:[],purchases:[]};$('app').style.display='none';$('login').style.display='block'}
+let sgSyncScope=null;
+async function sgReadSyncRows(connection,table,space,previous,initial){
+  async function pages(columns){
+    const rows=[];
+    for(let offset=0;;offset+=500){
+      const result=await connection.from(table).select(columns).eq('workspace_id',space)
+        .order('id',{ascending:true}).range(offset,offset+499);
+      if(result.error)throw result.error;
+      rows.push(...result.data);
+      if(result.data.length<500)return rows;
+    }
+  }
+  if(initial)return pages('id,data,updated_at');
+  // A lightweight complete manifest also detects deletes and permission changes.
+  const manifest=await pages('id,updated_at');
+  const existing=new Map(previous.map(row=>[row.id,row]));
+  const changed=manifest.filter(row=>existing.get(row.id)?.updated_at!==row.updated_at);
+  const updated=new Map();
+  for(let offset=0;offset<changed.length;offset+=100){
+    const ids=changed.slice(offset,offset+100).map(row=>row.id);
+    const result=await connection.from(table).select('id,data,updated_at').eq('workspace_id',space).in('id',ids);
+    if(result.error)throw result.error;
+    for(const row of result.data)updated.set(row.id,row);
+  }
+  return manifest.map(row=>existing.get(row.id)?.updated_at===row.updated_at?existing.get(row.id):updated.get(row.id)).filter(Boolean);
+}
 async function sync(silent=false){
   if(!api||!workspace||syncing)return;
   syncing=true;
   const connection=api,space=workspace,uid=user?.id;
   try{
     const keys=Object.keys(TABLES);
-    const rows=await Promise.all(keys.map(async key=>{
-      const all=[];
-      for(let offset=0;;offset+=500){
-        const result=await connection.from(TABLES[key]).select('id,data,updated_at').eq('workspace_id',space)
-          .order('updated_at',{ascending:false}).order('id',{ascending:true}).range(offset,offset+499);
-        if(result.error)throw result.error;
-        all.push(...result.data);
-        if(result.data.length<500)return all;
-      }
-    }));
-    if(connection!==api||space!==workspace||uid!==user?.id)return;
-    keys.forEach((key,index)=>{records[key]=rows[index]});
+    const snapshot=records;
+    const previous=keys.map(key=>records[key]);
+    const initial=sgSyncScope?.connection!==connection||sgSyncScope?.space!==space||sgSyncScope?.uid!==uid||sgSyncScope?.records!==snapshot;
+    const rows=await Promise.all(keys.map((key,index)=>sgReadSyncRows(connection,TABLES[key],space,previous[index],initial)));
+    if(connection!==api||space!==workspace||uid!==user?.id||records!==snapshot)return;
+    // Do not overwrite a purchase/order saved while the network request was running.
+    if(keys.some((key,index)=>records[key]!==previous[index])){
+      setTimeout(()=>{if(connection===api&&space===workspace&&uid===user?.id)void sync(silent)},0);
+      return;
+    }
+    const changed=initial||keys.some((key,index)=>rows[index].length!==previous[index].length||rows[index].some(row=>!previous[index].includes(row)));
+    sgSyncScope={connection,space,uid,records:snapshot};
+    if(changed)keys.forEach((key,index)=>{records[key]=rows[index]});
     // Alphabetical display order; leave dates, IDs and stored records unchanged.
+    if(changed){
     const alphabet=new Intl.Collator('es',{sensitivity:'base',numeric:true});
     const field=(r,k)=>String(r?.data?.[k]??'').trim();
     records.clients.sort((a,b)=>alphabet.compare(field(a,'name'),field(b,'name')));
     const clientNames=new Map(records.clients.map(r=>[r.id,field(r,'name')]));
     for(const key of ['orders','purchases']){
       records[key].sort((a,b)=>alphabet.compare(clientNames.get(a.data?.clientId)||'',clientNames.get(b.data?.clientId)||'')||alphabet.compare(field(a,'product'),field(b,'product'))||alphabet.compare(field(a,'variety'),field(b,'variety'))||alphabet.compare(field(a,'caliber'),field(b,'caliber')));
+    }
     }
     lastSync=new Date();
     $('status').textContent='● Sincronizado · '+lastSync.toLocaleTimeString('es-ES');
@@ -310,7 +339,7 @@ async function save(t,body,id,expectedStamp){
   records[t]=[local,...records[t].filter(r=>r.id!==local.id)];
   return local.id;
 }
-async function remove(t,id){if(!confirm('¿Eliminar este registro?'))return;try{let {data,error}=await api.from(TABLES[t]).delete().eq('workspace_id',workspace).eq('id',id).select('id');if(error)throw error;if(!data?.length)throw Error('No se ha confirmado la eliminación.');editing=null;await sync();render();toast('Eliminado')}catch(e){toast(err(e))}}
+async function remove(t,id){if(!confirm('¿Eliminar este registro?'))return;try{let {data,error}=await api.from(TABLES[t]).delete().eq('workspace_id',workspace).eq('id',id).select('id');if(error)throw error;if(!data?.length)throw Error('No se ha confirmado la eliminación.');records[t]=records[t].filter(row=>row.id!==id);editing=null;await sync();render();toast('Eliminado')}catch(e){toast(err(e))}}
 function go(p){page=p;editing=null;render()}function edit(t,id){editing={t,id,stamp:get(t,id)?.updated_at};render();$('content').scrollTop=0}function cancel(){editing=null;render()}
 function options(selected){return records.clients.map(r=>`<option value="${esc(r.id)}" ${r.id===selected?'selected':''}>${esc(d(r).name)}</option>`).join('')}
 function render(){if($('app').style.display==='none')return;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.textContent.toLowerCase()===page));$('content').innerHTML=({inicio:home,clientes:clients,pedidos:orders,compras:purchases,comisiones:commissions,cargas:sgLoadReports,ajustes:settings}[page]||home)();if(page==='compras')toggleWeight()}
