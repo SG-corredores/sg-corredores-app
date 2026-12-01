@@ -1035,12 +1035,19 @@ function compactDailyEditor() {
   const customerLabel = customer.closest("label");
   const supplier = $("dailyEditSupplier");
   const supplierLabel = supplier?.closest("label");
+  const price = $("dailyEditPrice"), priceUnit = $("dailyEditPriceUnit");
+  if(price&&priceUnit&&!price.closest(".sg-order-price-row")){
+    const priceRow=document.createElement("div");priceRow.className="sg-order-price-row";
+    priceRow.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;grid-column:1/-1";
+    const priceLabel=price.closest("label"),unitLabel=priceUnit.closest("label");
+    if(priceLabel&&unitLabel){priceRow.append(priceLabel,unitLabel);grid.insertBefore(priceRow,details);}
+  }
   if (customerLabel) { customerLabel.classList.add("sg-order-client"); details.querySelector(".grid")?.prepend(customerLabel); if(customer.value){customerLabel.hidden=true;customerLabel.style.setProperty("display","none","important");} }
   if (supplierLabel) { supplierLabel.classList.add("sg-order-supplier"); supplierLabel.style.setProperty("grid-column","1/-1","important"); supplierLabel.style.setProperty("width","100%","important"); supplier.style.setProperty("width","100%","important"); supplier.placeholder="Puesto (opcional)"; supplier.enterKeyHint="done"; grid.insertBefore(supplierLabel,details); }
   details.classList.add("sg-order-extras");
   details.querySelector("summary").textContent = "Más opciones";
   details.open = false;
-  $("dailySave").textContent = "Guardar";
+  $("dailySave").textContent = !$("dailyDelete") && page==="hoja" ? "Guardar y seguir" : "Guardar";
   sgUnitAuto(q,unit);
 }
 new MutationObserver(compactDailyEditor).observe(document.body,{childList:true,subtree:true});
