@@ -41,6 +41,27 @@ Deno.serve(async (request) => {
       return [...new Uint8Array(data)].map(byte => byte.toString(16).padStart(2, "0")).join("");
     }
     const passwordFor = async (email: string) => "SG!a8-" + await digest("account", email);
+    if (body?.action === "list_existing" || body?.action === "reissue") {
+      const token = request.headers.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+      if (!token) return reply({ error: "Inicia sesión como administrador." }, 401);
+      const { data: { user }, error } = await admin.auth.getUser(token);
+      if (error || !user || user.is_anonymous) return reply({ error: "Inicia sesión como administrador." }, 401);
+      if (typeof body.workspace !== "string" || !uuid.test(body.workspace)) return reply({ error: "Empresa inválida." }, 400);
+      const owner = await admin.from("sg_members").select("user_id").eq("workspace_id", body.workspace).eq("user_id", user.id).eq("role", "owner").maybeSingle();
+      if (owner.error) throw owner.error;
+      if (!owner.data) return reply({ error: "Hace falta acceso de administrador." }, 403);
+      if (body.action === "list_existing") {
+        const list = await admin.rpc("sg10_list_pin_employees", { space: body.workspace, owner_id: user.id });
+        if (list.error) throw list.error;
+        return reply({ ok: true, employees: list.data });
+      }
+      if (typeof body.employee_id !== "string" || !uuid.test(body.employee_id)) return reply({ error: "Selecciona un empleado existente." }, 400);
+      const pin = newPin();
+      const rotated = await admin.rpc("sg10_reissue_employee_pin", { space: body.workspace, owner_id: user.id, employee_id: body.employee_id, p_digest: await digest("code",pin) });
+      if (rotated.error) throw rotated.error;
+      if (!rotated.data) return reply({ error: "No es una cuenta de PIN individual de esta empresa." }, 403);
+      return reply({ ok: true, pin });
+    }
     if (body?.action === "create") {
       const token = request.headers.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
       if (!token) return reply({ error: "Inicia sesión como administrador." }, 401);
