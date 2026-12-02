@@ -1,7 +1,7 @@
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.61";
 import { installAguacatin } from "./portal-aguacatin.js?v=foco";
 import { installCarousel } from "./portal-carousel.js";
-import { openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.89";
+import { customerInviteMessage, openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.128";
 
 const element = (id) => document.getElementById(id);
 const status = (message) => { element("status").textContent = message; };
@@ -452,13 +452,13 @@ element("team-invite").onsubmit=async event=>{
     const {data,error}=await api.rpc("sg10_company_invite",{space:scope.workspace,company:scope.company,employee:name});if(error)throw error;
     if(!teamAllowed()||selected()?.company!==scope.company||selected()?.workspace!==scope.workspace)return;
     if(!/^[a-f0-9]{64}$/.test(data||""))throw Error("No se pudo crear la invitación.");
-    const link=new URL("./instalar.html",location.href);link.searchParams.set("zona","clientes");link.hash="sg-acceso="+data;
-    element("team-link").value=link.href;
-    element("team-whatsapp").href="https://wa.me/?text="+encodeURIComponent("Hola "+name+", te invito a SG Corredores, Zona Clientes. Activa tu acceso personal: "+link.href);
+    const message="Hola "+name+",\n"+customerInviteMessage(data,true);
+    element("team-link").value=message;
+    element("team-whatsapp").href="https://wa.me/?text="+encodeURIComponent(message);
     element("team-share").hidden=false;element("team-name").value="";teamStatus("Invitación preparada.");await loadTeam();
   }catch(e){teamStatus(e.message);}finally{button.disabled=false;}
 };
-element("team-copy").onclick=async()=>{try{await navigator.clipboard.writeText(element("team-link").value);teamStatus("Enlace copiado.");}catch{element("team-link").focus();element("team-link").select();teamStatus("Selecciona y copia el enlace.");}};
+element("team-copy").onclick=async()=>{try{await navigator.clipboard.writeText(element("team-link").value);teamStatus("Invitación y código copiados.");}catch{element("team-link").focus();element("team-link").select();teamStatus("Selecciona y copia el enlace.");}};
 window.addEventListener("hashchange",()=>{if(location.hash==="#empresa-equipo"&&teamAllowed())void loadTeam();});
 async function openCompany(index) {
   inbox?.close();
