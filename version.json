@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.111",
+  "version": "10.0.0-rc.112",
   "news": [
+    "Jonny puede enseñar a Aguacatín formatos de palets mediante fotos, datos manuales, voz y ejemplos mixtos, compartiendo el aprendizaje con el propietario sin ampliar sus demás permisos.",
     "Vinculación de compradores: identificador de empleado visible en Ajustes y en el selector de cuentas; acceso directo de administrador para vincular correctamente cuentas existentes.",
     "Precio en Pedidos y Compras: teclado decimal propio en Android, con números, coma, borrar y paso directo a Puesto. Evita que el teclado alfabético aparezca en la casilla de precio.",
     "Impresión por cliente y comprador: medición real de filas, dos columnas por hoja antes de saltar de página, cantidades en una línea y cabeceras repetidas. Mantiene clientes separados y espacio para precio y puesto.",
