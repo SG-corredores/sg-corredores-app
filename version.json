@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.129",
+  "version": "10.0.0-rc.130",
   "news": [
+    "Cambiar fecha del pedido: botón visible en la cabecera de Pedidos.",
     "Pedidos: botón visible Cambiar fecha para trasladar varios productos pendientes a otra jornada.",
     "Invitaciones de clientes por WhatsApp: enlace de instalación limpio y código personal separado, activable desde el icono del iPhone o desde Android. Compatible con enlaces anteriores.",
     "Recepción: listado de mercancía visible al entrar; resumen de género pendiente plegado hasta seleccionarlo. Las confirmaciones conservan cliente, fecha y posición de la lista.",
