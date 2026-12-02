@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.109"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.110"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -1200,6 +1200,7 @@ function sgRestoreNextRow(anchor){
 function closeInlineEdit(){
   if(!inlineEdit||busy)return false;
   const state=inlineEdit;inlineEdit=null;
+  state.disposePriceKeypad?.();
   state.priceBox.remove();state.supplierBox.remove();
   state.priceButton.hidden=false;state.supplierButton.hidden=false;
   state.tr.classList.remove('sg-inline-editing');
@@ -1285,6 +1286,36 @@ function cell(order,field,purchase,redraw=()=>render(),trigger=null){
     document.activeElement?.blur();closeInlineEdit();
     if(sameView){redraw();sgRestoreNextRow(anchor);toast('Precio y puesto guardados.');}
   };
+  // Android IMEs occasionally ignore inputmode=decimal in dynamically focused cells.
+  // Provide a deterministic decimal keypad without changing the saved value format.
+  if(/Android/i.test(navigator.userAgent)&&window.matchMedia('(pointer:coarse)').matches){
+    p.readOnly=true;p.inputMode='none';p.setAttribute('aria-haspopup','dialog');
+    const keypad=document.createElement('div');
+    keypad.className='sg-price-keypad';keypad.hidden=true;keypad.setAttribute('role','group');keypad.setAttribute('aria-label','Teclado numérico de precio');
+    keypad.innerHTML='<div class="sg-price-keypad-head"><b>Precio</b><button type="button" data-key="hide" aria-label="Ocultar teclado">⌄</button></div><div class="sg-price-keypad-grid">'+['1','2','3','4','5','6','7','8','9',',','0','⌫'].map(key=>'<button type="button" tabindex="-1" data-key="'+key+'"'+(key==='⌫'?' aria-label="Borrar último carácter"':'')+'>'+key+'</button>').join('')+'<button type="button" tabindex="-1" data-key="clear">Borrar</button><button type="button" tabindex="-1" data-key="next" class="primary">Puesto →</button></div>';
+    document.body.append(keypad);
+    let selectAll=false;
+    const hide=()=>{keypad.hidden=true;document.body.classList.remove('sg-price-keypad-open');document.body.style.removeProperty('--sg-price-keypad-height');window.dispatchEvent(new Event('resize'));};
+    const show=()=>{if(inlineEdit!==state||p.disabled)return;if(!keypad.hidden)return;keypad.hidden=false;document.body.classList.add('sg-price-keypad-open');document.body.style.setProperty('--sg-price-keypad-height',Math.ceil(keypad.getBoundingClientRect().height)+'px');window.dispatchEvent(new Event('resize'));};
+    const enterKey=key=>{
+      if(key==='next'){if(check()){hide();s.focus({preventScroll:true});}return;}
+      if(key==='hide'){hide();p.blur();return;}
+      if(p.disabled||inlineEdit!==state)return;
+      let value=p.value.replace('.',',');
+      if(key==='clear'){value='';selectAll=false;}
+      else if(key==='⌫'){value=selectAll?'':value.slice(0,-1);selectAll=false;}
+      else {if(!/^[0-9,]$/.test(key))return;if(selectAll){value='';selectAll=false;}if(key===','){if(value.includes(','))return;value=(value||'0')+',';}else{if(value.includes(',')&&value.split(',')[1].length>=2)return;value+=key;}}
+      p.value=value;p.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    keypad.addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault();});
+    keypad.addEventListener('click',e=>{const key=e.target.closest('[data-key]')?.dataset.key;if(key)enterKey(key);});
+    p.addEventListener('focus',()=>{selectAll=!!p.value;show();});
+    p.addEventListener('click',show);
+    p.addEventListener('blur',hide);
+    p.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();hide();p.blur();}else if(e.key==='Backspace'||e.key==='Delete'||/^[0-9.,]$/.test(e.key)){e.preventDefault();enterKey(e.key==='Backspace'?'⌫':e.key==='Delete'?'clear':e.key==='.'?',':e.key);}});
+    state.disposePriceKeypad=()=>{hide();keypad.remove();};
+    window.sg10CloseOrderDialog=()=>{if(!keypad.hidden){hide();p.blur();return true;}if(inlineEdit===state){if(!busy){closeInlineEdit();redraw();}return true;}return state.previousClose?.()||false;};
+  }
   (field==='price'?p:s).focus({preventScroll:true});
   const bounds=root.getBoundingClientRect(),line=tr.getBoundingClientRect();
   if(line.top<bounds.top+12)root.scrollTop+=line.top-bounds.top-12;
@@ -1966,7 +1997,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.109"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.110"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -2033,7 +2064,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.109"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.110"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}
@@ -2261,6 +2292,15 @@ body.sg-santi #sgImport :is(label,button,input,select,textarea){font-size:18px!i
  body.sg-edit-mobile #app>#nav,body.sg-edit-mobile .sg10-walkie-shortcut,body.sg-edit-mobile #aguFloat:not(.aguExpanded){display:none!important}
  body.sg-edit-mobile #app>#content{scroll-padding-top:12px;scroll-padding-bottom:16px;padding-bottom:24px!important}
 }
+ .sg-price-keypad{position:fixed;bottom:0;left:0;right:0;z-index:11100;background:#edf3ed;color:#173c2b;border-top:2px solid #b99552;padding:6px 10px max(6px,env(safe-area-inset-bottom,0px));box-shadow:0 -4px 16px #163c2930;touch-action:manipulation}
+ .sg-price-keypad[hidden]{display:none!important}
+ .sg-price-keypad-head{display:flex;align-items:center;justify-content:space-between;margin:0 auto 4px;max-width:480px}
+ .sg-price-keypad-head button{padding:2px 14px;min-height:26px}
+ .sg-price-keypad-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-width:480px;margin:auto}
+ .sg-price-keypad-grid button{margin:0;min-height:38px;height:clamp(38px,6vh,52px);padding:3px;font-size:23px;background:#fff;color:#173c2b;border:1px solid #adc1b4;border-radius:8px;touch-action:manipulation}
+ .sg-price-keypad-grid button[data-key="clear"]{font-size:15px}
+ .sg-price-keypad-grid button[data-key="next"]{grid-column:span 2;font-size:17px;background:#174b35;color:#fff}
+ @media print{.sg-price-keypad{display:none!important}}
 </style>
 <script id="sg-mobile-edit-91-script">
 (function(){
@@ -2281,7 +2321,9 @@ body.sg-santi #sgImport :is(label,button,input,select,textarea){font-size:18px!i
  }
  function sync(reveal=false){
   const f=document.activeElement,editing=mobile()&&f?.matches?.(selector);
-  const h=Math.round(window.visualViewport?.height||window.innerHeight);
+  const available=Math.round(window.visualViewport?.height||window.innerHeight);
+  const keypadHeight=body.classList.contains('sg-price-keypad-open')?Number.parseFloat(body.style.getPropertyValue('--sg-price-keypad-height'))||0:0;
+  const h=Math.max(120,available-keypadHeight);
   const changed=editing&&(f!==lastField||h!==lastHeight||!wasEditing);
   if(body.classList.contains('sg-edit-mobile')!==!!editing)body.classList.toggle('sg-edit-mobile',!!editing);
   if(editing){
