@@ -617,9 +617,11 @@ function decorateDaily() {
     });
     addButton("🎙 Voz", () => { keepSelection(); dictateOrder(company.value, sgNavDate); });
     addButton("Importar pedido", () => { keepSelection(); window.sgImportOpen(); });
-    if ($("dailyMoveDate")) { const move=$("dailyMoveDate"); addButton("Cambiar fecha", () => move.click()); move.hidden=true; }
+
   }
 
+  const moveDate = $("dailyMoveDate");
+  if (moveDate) { moveDate.hidden = false; moveDate.style.gridColumn = "1/-1"; filters.append(moveDate); }
   const more = document.createElement("details");
   more.className = "sg10-order-more";
   more.innerHTML = '<summary>Más opciones</summary><div class="sg10-order-grid"></div>';
