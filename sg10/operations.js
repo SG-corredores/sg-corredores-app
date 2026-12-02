@@ -69,7 +69,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
   let invoiceError = "";
   const state = connection;
   const roleOwner = () => state().role === "owner" && !state().user?.is_anonymous;
-  const canTrainPallet = () => { const s=state(); return !!s.user && !s.user.is_anonymous && (roleOwner() || (s.role==="employee" && s.workspace==="abcdbeef-08b8-4d42-ac70-07ac691ae59a" && s.user.id==="540ef131-2520-45ba-813f-df5111fe0697")); };
+  const canTrainPallet = () => { const s=state(); return !!s.user && (roleOwner() || (s.role==="employee" && s.workspace==="abcdbeef-08b8-4d42-ac70-07ac691ae59a" && s.user.id==="540ef131-2520-45ba-813f-df5111fe0697")); };
   const scope = () => (state().workspace ?? "") + ":" + (state().user?.id ?? "");
   function setTarget(id) { target = id; }
 
