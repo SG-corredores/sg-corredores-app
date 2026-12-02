@@ -1,6 +1,8 @@
 {
-  "version": "10.0.0-rc.123",
+  "version": "10.0.0-rc.124",
   "news": [
+    "Pedidos: entrada en tres columnas como la hoja, sugerencias de productos del historial y selección de unidades al tocar cantidad o precio.",
+    "Avisos de nuevos pedidos: voz femenina independiente de Aguacatín, con ritmo suave.",
     "APK RC57: SDK de Firebase, registro de dispositivo autenticado y receptor nativo de avisos de pedidos; envío remoto pendiente de configurar credenciales de servidor.",
     "APK RC56: canal Android de pedidos nuevos con sonido y vibración, prueba local y acceso a sus ajustes. El envío nativo remoto requiere configurar Firebase.",
     "Recepción: artículos pendientes y parciales en rojo, completos confirmados en verde, resumen del género pendiente por cliente e inclusión de cantidades pendientes de compra.",
