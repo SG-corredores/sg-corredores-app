@@ -1,8 +1,8 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.124";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.125";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.124";
+import { installOperations } from "./operations.js?v=10.0.0-rc.125";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -1452,6 +1452,12 @@ function compactDailyEditor() {
   const box = $("dailyDialog");
   const q = $("dailyQty"), unit = $("dailyUnit"), product = $("dailyProduct"), customer = $("dailyEditClient");
   if (!box || box.hidden || !q || !unit || !product || !customer || q.dataset.compact33) return;
+  // Modern entry already has its own layout and unit controls. Do not migrate its grid.
+  if (q.closest(".sg-entry-table")) {
+    q.dataset.compact33 = "1";
+    if (unit.options[0]?.value === "") unit.options[0].textContent = "Auto";
+    return;
+  }
   const grid = q.closest(".sg-order-line")?.parentElement;
   const row = q.closest(".sg-order-fields");
   if (!grid || !row) return;
