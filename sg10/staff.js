@@ -1,8 +1,8 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.125";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.126";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
-import { installOperations } from "./operations.js?v=10.0.0-rc.125";
+import { installOperations } from "./operations.js?v=10.0.0-rc.126";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
 
 window.sg10PalletText = formatPallets;
@@ -814,7 +814,7 @@ function remainingOrder(order) {
   return Math.max(0,(Number(data.boxes)||0)-reserved);
 }
 function pendingPurchaseOrders(day=sgClientDate()) {
-  return records.orders.filter(row=>row.data.date===day&&activeLine(row)&&!donePurchase(row.data)&&remainingOrder(row)>0&&window.sg10CanSeePendingOrder?.(row.id)&&(window.sg10OrderNeedsPriceOrSupplier?.(row)!==false||records.purchases.some(p=>activeLine(p)&&p.data.orderId===row.id)));
+  return records.orders.filter(row=>row.data.date===day&&activeLine(row)&&window.sg10QuantityToSource(row)>0&&window.sg10CanSeePendingOrder?.(row.id));
 }
 window.sg10PendingPurchaseClientIds=day=>new Set(pendingPurchaseOrders(day).map(row=>row.data.clientId));
 window.sg10PurchaseListActive=()=>page==="compras"&&!newPurchase&&editing?.t!=="purchases";
@@ -850,7 +850,7 @@ purchases = () => {
     groups.get(data.clientId).push({line,data,displayUnit});
   }
   for (const row of pending.filter(row=>!chosen||row.data.clientId===chosen)) {
-    const amount = remainingOrder(row);
+    const amount = window.sg10QuantityToSource(row);
     if (amount>0) add(row,"order",amount);
   }
   const body = [...groups].sort(([a],[b])=>name(a).localeCompare(name(b),"es")).map(([id,rows])=>
@@ -873,9 +873,11 @@ function fillPurchaseOrder(order) {
   $("pSupplier").value=data.supplier||"";
   $("pPrice").value=priceInput(data);
   $("pPriceUnit").value=data.priceUnit||"kg";
-  $("pBoxes").value=data.quantityUnit==="pales"?0:remainingOrder(order);
+  const toSource=window.sg10QuantityToSource(order);
+  const pending=toSource>0?toSource:remainingOrder(order);
+  $("pBoxes").value=data.quantityUnit==="pales"?0:pending;
   const pallets=$("sg10PurchasePallets");
-  if (pallets) pallets.value=data.quantityUnit==="pales"?formatPallets(remainingOrder(order)):"";
+  if (pallets) pallets.value=data.quantityUnit==="pales"?formatPallets(pending):"";
 }
 function focusPurchase(field) {
   const input = $(field);
