@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.115",
+  "version": "10.0.0-rc.116",
   "news": [
+    "Cámara: diagnóstico del visor interno y botones de captura nativa de fotografía o vídeo con APK Android RC55 (1.6).",
     "Recepción: abre directamente la cámara trasera y permite hacer una foto o grabar vídeo sin sonido de hasta 30 segundos. Recuento sobre una imagen seleccionada del vídeo, con confirmación física. Galería de Zona Clientes compatible con APK 1.5.",
     "Zona Clientes: botón Elegir de la galería con selector nativo Android, vista previa y publicación de fotos guardadas en el móvil.",
     "Corrección del aprendizaje de palets de Jonny con sesión PIN: botones visibles, permisos de guardado y análisis de fotos autorizado para su cuenta concreta.",
