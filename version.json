@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.110",
+  "version": "10.0.0-rc.111",
   "news": [
+    "Vinculación de compradores: identificador de empleado visible en Ajustes y en el selector de cuentas; acceso directo de administrador para vincular correctamente cuentas existentes.",
     "Precio en Pedidos y Compras: teclado decimal propio en Android, con números, coma, borrar y paso directo a Puesto. Evita que el teclado alfabético aparezca en la casilla de precio.",
     "Impresión por cliente y comprador: medición real de filas, dos columnas por hoja antes de saltar de página, cantidades en una línea y cabeceras repetidas. Mantiene clientes separados y espacio para precio y puesto.",
     "Radar conectado directamente a Mercasa, DEFRA y Comisión Europea: referencias publicadas por fecha, histórico desde 2017 y comparación solo con unidades verificadas.",

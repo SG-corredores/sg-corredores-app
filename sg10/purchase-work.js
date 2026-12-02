@@ -370,7 +370,7 @@
     dialog.className = "sg-work-team";
     dialog.innerHTML = '<h2>Gestionar compradores</h2><form><label>Comprador<select name="buyer"></select></label>'
       + '<label>Nombre<input name="name" required maxlength="60"></label>'
-      + '<label>Cuenta del empleado<select name="accountLink"></select></label>'
+      + '<label>Cuenta del empleado<select name="accountLink"></select></label><p class="muted">Comprueba el identificador de empleado que aparece en Ajustes del dispositivo antes de vincular una cuenta.</p>'
       + '<div class="actions"><button type="submit" class="primary">Guardar comprador</button>'
       + '<button type="button" data-close>Cerrar</button></div><p role="status"></p></form>';
     const form = dialog.querySelector("form");
@@ -383,7 +383,7 @@
       name.value = entry?.name || "";
       const candidates = membersSorted().filter(member =>
         !buyerByAccount.has(member.id) || buyerByAccount.get(member.id) === value);
-      accountLink.innerHTML = '<option value="">Sin cuenta vinculada</option>' + memberOptions(entry?.employeeId,candidates);
+      accountLink.innerHTML = '<option value="">Sin cuenta vinculada</option>' + memberOptions(entry?.employeeId,candidates.map(m=>({...m,name:m.name+" · "+m.id.slice(0,12)})));
       accountLink.value = entry?.employeeId || "";
     }
     options();
