@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "643458300881",
+    "project_id": "sg-corredores-8d9e6",
+    "storage_bucket": "sg-corredores-8d9e6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:643458300881:android:ae0a156fdceb9f1f4fbef0",
+        "android_client_info": {
+          "package_name": "es.sgcorredores.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDd9tiAtZtksSXgNYrV7W4eN5wZJSvhguk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

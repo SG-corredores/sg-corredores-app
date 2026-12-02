@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.122";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.123";
 
-export const version = "10.0.0-rc.122";
+export const version = "10.0.0-rc.123";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -55,7 +55,20 @@ export async function invoke(api, fn, body) {
   return data;
 }
 
+const nativeFcm=()=>/SGNativeFCM\/1/.test(navigator.userAgent);
+let fcmPending=null;
+window.sgNativeFcmReceive=(id,token,error)=>{if(fcmPending?.id!==id)return;const req=fcmPending;fcmPending=null;clearTimeout(req.timer);if(error||!token)req.reject(Error(error||"Firebase no devolvió el identificador."));else req.resolve(token);};
+function requestNativeToken(){if(fcmPending)return Promise.reject(Error("Registro de dispositivo en curso."));return new Promise((resolve,reject)=>{const id=crypto.randomUUID();const timer=setTimeout(()=>{if(fcmPending?.id===id){fcmPending=null;reject(Error("No respondió Firebase. Vuelve a probar."));}},20000);fcmPending={id,timer,resolve,reject};location.href="./native-fcm-token?id="+encodeURIComponent(id);});}
 export async function subscribePush(api, workspace, user) {
+  if(nativeFcm()){
+    const token=await requestNativeToken();
+    const old=localStorage.getItem("sg10-native-fcm-token:"+user);
+    if(old&&old!==token){const result=await api.from("sg10_native_push_devices").delete().eq("token",old).eq("user_id",user);if(result.error)throw result.error;}
+    const {error}=await api.from("sg10_native_push_devices").upsert({token,workspace_id:workspace,user_id:user,updated_at:new Date().toISOString()},{onConflict:"token"});
+    if(error)throw error;
+    localStorage.setItem("sg10-native-fcm-token:"+user,token);
+    return;
+  }
   if (!("PushManager" in window) || !("Notification" in window)) throw Error(/SGCorredoresAndroid/.test(navigator.userAgent)?"La APK todavía no está conectada al servicio push nativo. Puedes comprobar su sonido en la campana.":"Este navegador no ofrece avisos push. En iPhone abre la app desde el icono de inicio.");
   if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") throw Error("Activa las notificaciones en los ajustes del dispositivo.");
   await navigator.serviceWorker.register("./sw.js");
@@ -77,6 +90,11 @@ export async function subscribePush(api, workspace, user) {
 }
 
 export async function detachPush(api, user) {
+  if(nativeFcm()){
+    const key="sg10-native-fcm-token:"+user,token=localStorage.getItem(key);
+    if(token){const {error}=await api.from("sg10_native_push_devices").delete().eq("token",token).eq("user_id",user);if(error)throw error;localStorage.removeItem(key);}
+    return;
+  }
   const registration = await navigator.serviceWorker?.getRegistration();
   const subscription = await registration?.pushManager?.getSubscription();
   if (!subscription) return;
@@ -103,6 +121,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     } catch { return null; }
   }
   async function restorePush() {
+    if (!portal&&nativeFcm()){if(currentPushPreference()==="on"){await subscribePush(api,space,user);if(active){pushReady=true;draw();}}return;}
     if (portal || !("Notification" in window) || Notification.permission !== "granted" || currentPushPreference() === "off") return;
     const registration = await navigator.serviceWorker?.getRegistration();
     const previous = await registration?.pushManager?.getSubscription();
@@ -124,7 +143,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       button.textContent = "🔔 Avisos" + (unreadCount ? " (" + unreadCount + ")" : "");
     }
     if (!expanded) return;
-    const nativeAlertTools=!portal&&/SGNativeAlerts\/1/.test(navigator.userAgent)?'<div class="sg10-tools"><button data-native-alert-test>Probar sonido Android</button><button data-native-alert-settings>Ajustes de sonido Android</button></div><p class="muted">Prueba local del sonido. Recepción en segundo plano pendiente de conectar Firebase.</p>':'';
+    const nativeAlertTools=!portal&&/SGNativeAlerts\/1/.test(navigator.userAgent)?'<div class="sg10-tools"><button data-native-alert-test>Probar sonido Android</button><button data-native-alert-settings>Ajustes de sonido Android</button></div><p class="muted">Prueba local del sonido. El registro Firebase requiere activar los avisos; el envío desde el servidor debe estar configurado.</p>':'';
     panel.innerHTML = nativeAlertTools + '<div class="sg10-tools"><button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
       + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Voz solo para pedidos nuevos</label><button type="button" data-test-voice>Probar sonido</button>' : '')
       + (portal ? '<details><summary>Preferencias de avisos push</summary>' + Object.entries(names).map(([kind,label]) =>

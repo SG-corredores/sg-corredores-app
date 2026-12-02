@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' version '8.7.3' }
+plugins { id 'com.android.application' version '8.7.3'; id 'com.google.gms.google-services' version '4.4.4' }
 android {
  namespace 'es.sgcorredores.mobile'
  compileSdk 35
@@ -6,8 +6,8 @@ android {
   applicationId 'es.sgcorredores.mobile'
   minSdk 26
   targetSdk 34
-  versionCode 56
-  versionName '10.0.0-rc.56'
+  versionCode 57
+  versionName '10.0.0-rc.57'
  }
  signingConfigs {
   release {
@@ -23,3 +23,5 @@ android {
   release { signingConfig signingConfigs.release }
  }
 }
+
+dependencies { implementation 'com.google.firebase:firebase-messaging:25.0.1' }
