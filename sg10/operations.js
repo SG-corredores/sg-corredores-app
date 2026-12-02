@@ -311,7 +311,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     const switchMode=individual.mode.onchange;
     individual.mode.onchange=()=>{
       if(analyzing){revision++;}
-      values.counted.value="";values.labels.value="";values.confirmed.checked=false;feedback.textContent="";
+      values.counted.value="";values.labels.value="";values.confirmed.checked=false;observations=null;feedback.textContent="";
       const ai=individual.mode.value==="ia";
       values.counted.readOnly=!ai;form.querySelector("[data-ai]").hidden=!ai;
       switchMode();compare();
@@ -378,8 +378,11 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           const image=imageData(bitmap);
           const {api,workspace}=state();
           const barcode="BarcodeDetector" in window?new BarcodeDetector().detect(bitmap).catch(()=>[]):Promise.resolve([]);
+          let samples=[],corrections=0,hint="";
+          if(article){try{const history=await api.from("sg10_camera_counts").select("measured,article_feedback").eq("workspace_id",workspace).eq("kind",kind).eq("article_feedback->>product_key",productKey).order("confirmed_at",{ascending:false}).limit(30);if(!active())return;if(!history.error){samples=history.data.filter(r=>Array.isArray(r.article_feedback?.counts)&&r.article_feedback.counts.some(n=>typeof n==="number"));const under=samples.filter(r=>r.article_feedback.counts.some(n=>typeof n==="number"&&n<Number(r.measured))).length;const over=samples.filter(r=>r.article_feedback.counts.some(n=>typeof n==="number"&&n>Number(r.measured))).length;corrections=samples.filter(r=>r.article_feedback.counts.some(n=>typeof n==="number"&&n!==Number(r.measured))).length;if(under)hint+=" En recuentos previos de mercancía comparable se omitieron bultos: revisa los límites, filas posteriores y capas parcialmente visibles sin extrapolar ocultos.";if(over)hint+=" En recuentos previos hubo duplicados: revisa que no cuentes dos caras de una misma caja.";}}catch{}}
+          if(!active())return;
           const countMaterial=article?.unit==="sacos"?"sacos":kind;
-          const request=async(method)=>invoke(api,"sg10-aguacatin",{workspace,mode:"imagen",text:"Cuenta exclusivamente "+countMaterial+" visibles, "+method+". Cuenta cada objeto físico una sola vez. No cuentes etiquetas, huecos, listones ni caras distintas de la misma caja. No extrapoles cajas ocultas. Si no puedes distinguirlas, devuelve cantidad null y explica por qué. Detalla subtotales por filas o capas. Además identifica la fruta o verdura visible, sin inventar variedad ni calibre y sin usar el pedido como prueba. Si hay productos diferentes, responde MIXTO; si no es posible distinguirlo, DESCONOCIDO. Empieza el campo respuesta con una línea PRODUCTO: seguida solo del nombre genérico del producto o MIXTO/DESCONOCIDO, luego un salto de línea y los detalles del recuento.",image});
+          const request=async(method)=>invoke(api,"sg10-aguacatin",{workspace,mode:"imagen",text:"Cuenta exclusivamente "+countMaterial+" visibles, "+method+". Cuenta cada objeto físico una sola vez. No cuentes etiquetas, huecos, listones ni caras distintas de la misma caja. No extrapoles cajas ocultas. Si no puedes distinguirlas, devuelve cantidad null y explica por qué. Detalla subtotales por filas o capas. Además identifica la fruta o verdura visible, sin inventar variedad ni calibre y sin usar el pedido como prueba. Si hay productos diferentes, responde MIXTO; si no es posible distinguirlo, DESCONOCIDO. Empieza el campo respuesta con una línea PRODUCTO: seguida solo del nombre genérico del producto o MIXTO/DESCONOCIDO, luego un salto de línea y los detalles del recuento."+hint,image});
           feedback.textContent="Primer recuento: filas y capas…";
           const a=await request("de arriba hacia abajo, separando las filas y capas");
           if(!active())return;
@@ -402,7 +405,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           const first=document.createElement("p"),second=document.createElement("p");first.textContent="Análisis 1: "+(a.respuesta||"Sin detalle");second.textContent="Análisis 2: "+(b.respuesta||"Sin detalle");detail.append(summary,first,second);
           feedback.replaceChildren(title,detail);
           if(agreed)values.counted.value=String(aCount);
-          if(article){try{const history=await api.from("sg10_camera_counts").select("measured,article_feedback").eq("workspace_id",workspace).eq("kind",kind).eq("article_feedback->>product_key",productKey).order("confirmed_at",{ascending:false}).limit(30);if(active()&&!history.error){const samples=history.data.filter(r=>r.article_feedback?.counts?.some(n=>typeof n==="number"));const corrections=samples.filter(r=>r.article_feedback.counts.some(n=>typeof n==="number"&&n!==Number(r.measured))).length;const note=document.createElement("p");note.textContent="Aprendizaje previo de este artículo: "+samples.length+" recuentos con IA, "+corrections+" con diferencias frente al total físico."+(corrections?" Revisa especialmente los bultos ocultos.":"");feedback.append(note);}}catch{}}
+          if(article&&samples.length){const note=document.createElement("p");note.textContent="Aprendizaje previo de este artículo: "+samples.length+" recuentos con IA, "+corrections+" con diferencias frente al total físico."+(corrections?" Se han aplicado avisos de revisión aprendidos.":"");feedback.append(note);}
           if(!article&&!training&&client&&!values.expected.value){
             try{const expected=await expectedCount(client,day,kind);if(active()&&expected!==null&&!values.expected.value)values.expected.value=String(expected);}catch{if(active()){const note=document.createElement("p");note.textContent="No se pudo consultar el esperado.";feedback.append(note);}}
           }

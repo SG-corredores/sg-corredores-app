@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.118",
+  "version": "10.0.0-rc.119",
   "news": [
+    "El doble análisis reutiliza avisos de errores anteriores del mismo producto sin mostrar a la IA la cantidad pedida ni los totales históricos.",
     "Recepción y Cargas: botón Contar con cámara por artículo, cantidad esperada automática y aprendizaje de recuentos físicos confirmados; acceso de empleados con PIN.",
     "Recuento con cámara: Aguacatín identifica el producto en los dos análisis, muestra discrepancias y permite corregir el nombre antes de aprender el formato de un palet completo.",
     "Cámara: diagnóstico del visor interno y botones de captura nativa de fotografía o vídeo con APK Android RC55 (1.6).",
