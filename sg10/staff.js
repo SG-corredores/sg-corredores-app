@@ -617,6 +617,7 @@ function decorateDaily() {
     });
     addButton("🎙 Voz", () => { keepSelection(); dictateOrder(company.value, sgNavDate); });
     addButton("Importar pedido", () => { keepSelection(); window.sgImportOpen(); });
+    if ($("dailyMoveDate")) { const move=$("dailyMoveDate"); addButton("Cambiar fecha", () => move.click()); move.hidden=true; }
   }
 
   const more = document.createElement("details");
