@@ -856,7 +856,7 @@
       groups.get(id).push({product,supplier,text});
     }
     const clients=[...groups].sort(([a],[b])=>a===selected?-1:b===selected?1:name(a).localeCompare(name(b),"es"));
-    return '<details open style="margin:10px 0"><summary style="font-weight:700">Género pendiente por cliente · '+clients.length+' clientes</summary>'+
+    return '<details id="sgReceptionPending" style="margin:10px 0"><summary style="font-weight:700">Género pendiente por cliente · '+clients.length+' clientes</summary>'+
       (clients.length?clients.map(([id,items])=>'<section style="border:1px solid #d6ded9;border-radius:8px;margin:6px 0;padding:8px"><strong>'+esc(name(id))+' · '+items.length+' artículos</strong>'+items.sort((a,b)=>a.product.localeCompare(b.product,"es")).map(item=>'<div style="color:#c43b30;font-weight:600;margin:4px 0">'+esc(item.product)+' — '+esc(item.text)+(item.supplier?' · '+esc(item.supplier):'')+'</div>').join("")+'</section>').join(""):'<p style="color:#208b49;font-weight:700">✓ No queda mercancía pendiente.</p>')+'</details>';
   }
   function loadRow({ row, purchase, outstanding, noLoad: skipped, unallocated }, showClient) {
@@ -911,7 +911,7 @@
     const clientOptions = visibleClients.map(row => '<option value="' + esc(row.id) + '"' + (row.id === client ? " selected" : "") + ">" + esc(d(row).name) + "</option>").join("");
     const rows = lines.filter(line => d(line.row).clientId === client).sort((a,b) =>
       Number(receiptState(a).complete)-Number(receiptState(b).complete) || productName(a.row).localeCompare(productName(b.row),"es"));
-    return '<section class="card" id="sgReception" data-client="' + esc(client) + '"><h2>Recepción</h2>'
+    return '<section class="card" id="sgReception" data-client="' + esc(client) + '" data-reception-day="' + esc(day) + '"><h2>Recepción</h2>'
       + '<div class="sg-reception-filters"><button type="button" data-reception-step="-1" aria-label="Cliente anterior">‹</button>'
       + '<select aria-label="Cliente de recepción" id="sgReceptionClient">' + clientOptions + '</select>'
       + '<button type="button" data-reception-step="1" aria-label="Cliente siguiente">›</button>'
@@ -1319,8 +1319,20 @@
     if (page !== "quienpidehoy") todayUnassigned = false;
     if(!["hoja","pedidos","resumenpedidos","quienpidehoy"].includes(page)){holdSelection=null;document.getElementById("sg-buyer-selection-dock")?.remove();}
     if (page !== "micompra") {
+      // Keep the user's view on refresh, but never expand the summary on first entry.
+      const root=$("content"), before=page==="recepcion"?$("sgReception"):null;
+      const snapshot=before?.hasAttribute("data-reception-day")?{
+        client:before.dataset.client,day:before.dataset.receptionDay,scroll:root.scrollTop,
+        expanded:before.querySelector("#sgReceptionPending")?.open===true
+      }:null;
       const result = baseRender.apply(this,args);
       if (page === "recepcion" || page === "cargas") decorateReception();
+      const after=page==="recepcion"?$("sgReception"):null;
+      if(snapshot&&after&&snapshot.client===after.dataset.client&&snapshot.day===after.dataset.receptionDay){
+        const summary=after.querySelector("#sgReceptionPending");
+        if(summary)summary.open=snapshot.expanded;
+        root.scrollTop=snapshot.scroll;
+      }
       return result;
     }
     if ($("app").style.display === "none") return;
