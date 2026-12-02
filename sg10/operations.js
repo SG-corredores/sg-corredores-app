@@ -137,7 +137,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     const dialog = openDialog(existing ? "Editar publicación" : "Publicar fotografía");
     const content = dialog.querySelector("[data-content]");
     const clientOptions = renderOptions(state().records.clients,existing?.client_id);
-    const nativeGallery=/SGCorredoresAndroid\/1\.[234]\b/.test(navigator.userAgent);
+    const nativeGallery=/SGCorredoresAndroid\/1\.[2-5]\b/.test(navigator.userAgent);
     content.innerHTML = '<form>' + (nativeGallery ? '<button type="button" class="secondary" data-gallery-pick>🖼 Elegir de la galería</button><details><summary>Otros archivos o cámara</summary>' : '') + '<label>Elegir una foto de la galería <input name="image" type="file" accept="image/*"></label>' + (nativeGallery ? '</details>' : '') + '<img class="sg10-photo-preview" alt="Vista previa de la foto" hidden>'
       + '<button type="submit" class="primary">' + (existing ? 'Guardar cambios' : 'Publicar foto') + '</button><p role="status" aria-live="polite"></p>'
       + '<details' + (existing ? ' open' : '') + '><summary>Detalles y visibilidad</summary>'
@@ -239,7 +239,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       + renderOptions(records.clients) + '</select></label><label>Fecha <input name="date" type="date" required value="' + esc(date())
       + '"></label><label>Material a contar <select name="kind"><option>cajas</option><option>bultos</option><option value="pales">palés</option></select></label>'
       + '<p>Fotografía toda la mercancía con buena luz, sin recortar los extremos. Si hay cajas ocultas, comprueba físicamente el total.</p>'
-      + '<label>Foto <input name="photo" type="file" accept="image/*" capture="environment" required></label>'
+      + '<div class="sg10-tools"><button type="button" class="primary" data-open-camera>📷 Abrir cámara</button></div><section data-live-camera hidden><video data-live-video autoplay muted playsinline style="width:100%;max-height:55vh;object-fit:contain;background:#111;border-radius:12px"></video><div class="sg10-tools"><button type="button" class="primary" data-take-photo>Hacer foto</button><button type="button" data-record-video>Grabar vídeo</button><button type="button" data-stop-camera>Cerrar cámara</button></div></section><p data-camera-status role="status" aria-live="polite"></p><details data-media-files><summary>Elegir foto o vídeo guardado</summary><label>Foto <input name="photo" type="file" accept="image/*"></label><label>Vídeo <input name="clip" type="file" accept="video/*"></label></details><section data-video-review hidden><video data-recorded-video controls muted playsinline preload="metadata" style="width:100%;max-height:45vh;object-fit:contain;background:#111;border-radius:12px"></video><p>Pausa el vídeo cuando se vea toda la mercancía y utiliza ese fotograma para el recuento. No se suman los fotogramas.</p><button type="button" class="primary" data-use-frame>Usar imagen del vídeo</button></section>'
       + '<a data-photo-link target="_blank" rel="noopener noreferrer" hidden><img class="sg10-photo-preview" data-preview alt="Foto del recuento"></a>'
       + '<label>Método de recuento <select name="countMode"><option value="ia">Estimación IA (doble análisis)</option><option value="marcas">Numerar bultos sobre la foto</option><option value="serie">Escanear etiquetas únicas en directo</option></select></label>'
       + '<div data-individual></div><div data-ai><button type="button" data-analyze>Realizar doble recuento</button><div data-vision role="status" aria-live="polite"></div></div>'
@@ -310,16 +310,29 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       feedback.textContent="";compare();
     }
     form.oninput=(event)=>{if(event.target!==values.confirmed)values.confirmed.checked=false;compare();};
-    values.photo.onchange=()=>{
-      invalidate();individual.reset();individual.photo(values.photo.files[0]);
-      if(photoUrl)URL.revokeObjectURL(photoUrl);
-      const photo=values.photo.files[0];photoUrl=photo?URL.createObjectURL(photo):null;
+    let selectedPhoto=null,stream=null,recorder=null,recordTimer=null,clipUrl=null,cameraGeneration=0,recordParts=[];
+    const liveSection=form.querySelector("[data-live-camera]"),live=form.querySelector("[data-live-video]"),recorded=form.querySelector("[data-recorded-video]"),review=form.querySelector("[data-video-review]"),cameraStatus=form.querySelector("[data-camera-status]"),openCamera=form.querySelector("[data-open-camera]"),takePhoto=form.querySelector("[data-take-photo]"),recordButton=form.querySelector("[data-record-video]");
+    const validDialog=()=>dialog.open&&context===scope();
+    function selectCountPhoto(photo){
+      selectedPhoto=photo;invalidate();individual.reset();if(photo)individual.photo(photo);
+      if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl=photo?URL.createObjectURL(photo):null;
       photoLink.hidden=!photoUrl;
-      if(photoUrl){preview.src=photoUrl;photoLink.href=photoUrl;}else{preview.removeAttribute("src");photoLink.removeAttribute("href");}
-    };
+      if(photoUrl){preview.src=photoUrl;photoLink.href=photoUrl;cameraStatus.textContent="Imagen preparada. Realiza el doble recuento y confirma el total físico.";}else{preview.removeAttribute("src");photoLink.removeAttribute("href");}
+    }
+    function clearClip(){recorded.pause();recorded.removeAttribute("src");recorded.load();if(clipUrl)URL.revokeObjectURL(clipUrl);clipUrl=null;review.hidden=true;}
+    function stopCamera(discard=true){cameraGeneration++;clearTimeout(recordTimer);recordTimer=null;if(recorder&&recorder.state!=="inactive"){if(discard){recorder.onstop=null;recorder.ondataavailable=null;}try{recorder.stop();}catch{}}recorder=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;live.srcObject=null;liveSection.hidden=true;recordButton.textContent="Grabar vídeo";takePhoto.disabled=false;openCamera.disabled=false;}
+    async function startCamera(){if(!validDialog()||analyzing||stream)return;const generation=++cameraGeneration;openCamera.disabled=true;cameraStatus.textContent="Abriendo cámara trasera…";try{if(!navigator.mediaDevices?.getUserMedia)throw Error("Cámara en directo no disponible");const result=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});if(!validDialog()||generation!==cameraGeneration){result.getTracks().forEach(t=>t.stop());return;}stream=result;live.srcObject=result;liveSection.hidden=false;await live.play().catch(()=>{});cameraStatus.textContent="Elige hacer una foto o grabar vídeo.";recordButton.disabled=typeof MediaRecorder==="undefined";}catch(error){if(validDialog()&&generation===cameraGeneration){cameraStatus.textContent="No se pudo abrir la cámara. Comprueba el permiso de cámara o selecciona un archivo.";form.querySelector("[data-media-files]").open=true;}}finally{if(generation===cameraGeneration)openCamera.disabled=false;}}
+    async function frameFrom(video){if(!video.videoWidth||!video.videoHeight)throw Error("La cámara o el vídeo aún no tiene una imagen disponible.");const canvas=document.createElement("canvas"),scale=Math.min(1,2400/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.94));if(!blob)throw Error("No se pudo obtener la imagen.");return new File([blob],"recuento-"+Date.now()+".jpg",{type:"image/jpeg"});}
+    function showClip(file){if(!validDialog()||!file?.size)return;clearClip();selectCountPhoto(null);clipUrl=URL.createObjectURL(file);recorded.src=clipUrl;review.hidden=false;cameraStatus.textContent="Vídeo listo. Busca la imagen más clara y pulsa Usar imagen del vídeo.";}
+    openCamera.onclick=startCamera;form.querySelector("[data-stop-camera]").onclick=()=>{stopCamera();cameraStatus.textContent="Cámara cerrada.";};
+    takePhoto.onclick=async()=>{if(!stream||analyzing)return;try{const generation=cameraGeneration;const photo=await frameFrom(live);if(!validDialog()||generation!==cameraGeneration)return;clearClip();stopCamera();selectCountPhoto(photo);}catch(error){cameraStatus.textContent=error.message;}};
+    recordButton.onclick=()=>{if(!stream||analyzing)return;if(recorder?.state==="recording"){clearTimeout(recordTimer);recorder.stop();recordButton.disabled=true;return;}try{const activeStream=stream;recordParts=[];const types=["video/webm;codecs=vp8","video/webm","video/mp4"];const mime=types.find(t=>MediaRecorder.isTypeSupported(t));const instance=mime?new MediaRecorder(activeStream,{mimeType:mime}):new MediaRecorder(activeStream);recorder=instance;instance.ondataavailable=e=>{if(e.data.size)recordParts.push(e.data);};instance.onerror=()=>{stopCamera();cameraStatus.textContent="Error al grabar. Prueba con una foto.";};instance.onstop=()=>{if(recorder!==instance||!validDialog())return;const clip=new Blob(recordParts,{type:instance.mimeType||"video/webm"});stopCamera(false);recordButton.disabled=false;showClip(clip);};instance.start(250);recordButton.textContent="Detener vídeo";takePhoto.disabled=true;cameraStatus.textContent="Grabando vídeo sin sonido (máximo 30 segundos).";recordTimer=setTimeout(()=>{if(instance.state==="recording"){instance.stop();recordButton.disabled=true;}},30000);}catch(error){cameraStatus.textContent="No se pudo grabar: "+error.message;}};
+    form.querySelector("[data-use-frame]").onclick=async()=>{if(analyzing||!validDialog())return;try{recorded.pause();const currentClip=clipUrl;const frame=await frameFrom(recorded);if(validDialog()&&currentClip===clipUrl)selectCountPhoto(frame);}catch(error){cameraStatus.textContent=error.message;}};
+    values.photo.onchange=()=>{if(values.photo.files[0]){stopCamera();clearClip();selectCountPhoto(values.photo.files[0]);}};
+    values.clip.onchange=()=>{if(values.clip.files[0]){stopCamera();showClip(values.clip.files[0]);}};
     values.kind.onchange=()=>{invalidate();individual.reset();values.expected.value="";compare();};
     for(const field of [values.company,values.date])field.onchange=()=>{invalidate(false);individual.reset();values.expected.value="";compare();};
-    dialog.addEventListener("close",()=>{revision++;if(photoUrl)URL.revokeObjectURL(photoUrl);},{once:true});
+    dialog.addEventListener("close",()=>{revision++;stopCamera();clearClip();if(photoUrl)URL.revokeObjectURL(photoUrl);},{once:true});
     function imageData(bitmap){
       const canvas=document.createElement("canvas");
       let factor=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
@@ -333,11 +346,11 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       throw Error("No se pudo preparar la foto. Haz otra fotografía.");
     }
     analyze.onclick=async()=>{
-      const photo=values.photo.files[0], kind=values.kind.value;
+      const photo=selectedPhoto, kind=values.kind.value;
       if(!photo||photo.size>16_000_000){feedback.textContent="Elige una foto de hasta 16 MB.";return;}
       if(analyzing)return;
       invalidate();const current=revision,client=values.company.value,day=values.date.value;
-      const active=()=>current===revision&&dialog.open&&context===scope()&&photo===values.photo.files[0]&&kind===values.kind.value;
+      const active=()=>current===revision&&dialog.open&&context===scope()&&photo===selectedPhoto&&kind===values.kind.value;
       analyze.disabled=true;analyzing=true;feedback.textContent="Preparando fotografía de alta resolución…";
       try{
         const bitmap=await createImageBitmap(photo);
@@ -376,7 +389,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       event.preventDefault();
       if(context!==scope()||analyzing)return;
       individual.stop();
-      const photo=values.photo.files[0],kind=values.kind.value,measured=amount(validNumber(values.counted.value),kind),expected=validNumber(values.expected.value);
+      const photo=selectedPhoto,kind=values.kind.value,measured=amount(validNumber(values.counted.value),kind),expected=validNumber(values.expected.value);
       const message=form.querySelector("[data-save]");
       const mode=individual.mode.value;
       if(mode!=="ia"&&(!individual.valid||measured!==individual.count))return message.textContent="Completa el recuento individual antes de guardar.";
@@ -395,7 +408,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
         const {api,workspace}=state();
         const originalHash=analyzedFile===photo&&hash?hash:await digest(photo);
         const photoHash=originalHash;
-        if(current!==revision||!dialog.open||context!==scope()||photo!==values.photo.files[0]||company!==values.company.value||day!==values.date.value||kind!==values.kind.value||measured!==amount(validNumber(values.counted.value),kind)||!values.confirmed.checked||mode!==individual.mode.value||(mode!=="ia"&&(!individual.valid||measured!==individual.count))||(mode==="serie"&&JSON.stringify(labels)!==JSON.stringify(individual.labels)))throw Error("El recuento cambió; vuelve a verificarlo.");
+        if(current!==revision||!dialog.open||context!==scope()||photo!==selectedPhoto||company!==values.company.value||day!==values.date.value||kind!==values.kind.value||measured!==amount(validNumber(values.counted.value),kind)||!values.confirmed.checked||mode!==individual.mode.value||(mode!=="ia"&&(!individual.valid||measured!==individual.count))||(mode==="serie"&&JSON.stringify(labels)!==JSON.stringify(individual.labels)))throw Error("El recuento cambió; vuelve a verificarlo.");
         if(JSON.stringify(readProfile())!==profileSnapshot)throw Error("El formato del palet cambió; vuelve a verificarlo.");
         const {error}=await api.from("sg10_camera_counts").insert({workspace_id:workspace,client_id:company,day,kind,measured,expected:Number.isFinite(expected)?expected:null,image_hash:photoHash,barcode_labels:labels,pallet_profile:profile});
         if(error?.code==="23505")throw Error("Esta misma fotografía ya tiene un recuento confirmado para este cliente y fecha.");
@@ -405,6 +418,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       }catch(error){message.textContent=error.message;}
       finally{event.submitter.disabled=false;}
     };
+    if(!training)void startCamera();
   }
 
   function invoiceView() {
