@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.113",
+  "version": "10.0.0-rc.114",
   "news": [
+    "Zona Clientes: botón Elegir de la galería con selector nativo Android, vista previa y publicación de fotos guardadas en el móvil.",
     "Corrección del aprendizaje de palets de Jonny con sesión PIN: botones visibles, permisos de guardado y análisis de fotos autorizado para su cuenta concreta.",
     "Jonny puede enseñar a Aguacatín formatos de palets mediante fotos, datos manuales, voz y ejemplos mixtos, compartiendo el aprendizaje con el propietario sin ampliar sus demás permisos.",
     "Vinculación de compradores: identificador de empleado visible en Ajustes y en el selector de cuentas; acceso directo de administrador para vincular correctamente cuentas existentes.",
