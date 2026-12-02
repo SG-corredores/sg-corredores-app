@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.121";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.122";
 
-export const version = "10.0.0-rc.121";
+export const version = "10.0.0-rc.122";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -56,7 +56,7 @@ export async function invoke(api, fn, body) {
 }
 
 export async function subscribePush(api, workspace, user) {
-  if (!("PushManager" in window) || !("Notification" in window)) throw Error("Este navegador no ofrece avisos push. En iPhone abre la app desde el icono de inicio.");
+  if (!("PushManager" in window) || !("Notification" in window)) throw Error(/SGCorredoresAndroid/.test(navigator.userAgent)?"La APK todavía no está conectada al servicio push nativo. Puedes comprobar su sonido en la campana.":"Este navegador no ofrece avisos push. En iPhone abre la app desde el icono de inicio.");
   if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") throw Error("Activa las notificaciones en los ajustes del dispositivo.");
   await navigator.serviceWorker.register("./sw.js");
   const registration = await navigator.serviceWorker.ready;
@@ -124,7 +124,8 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       button.textContent = "🔔 Avisos" + (unreadCount ? " (" + unreadCount + ")" : "");
     }
     if (!expanded) return;
-    panel.innerHTML = '<div class="sg10-tools"><button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
+    const nativeAlertTools=!portal&&/SGNativeAlerts\/1/.test(navigator.userAgent)?'<div class="sg10-tools"><button data-native-alert-test>Probar sonido Android</button><button data-native-alert-settings>Ajustes de sonido Android</button></div><p class="muted">Prueba local del sonido. Recepción en segundo plano pendiente de conectar Firebase.</p>':'';
+    panel.innerHTML = nativeAlertTools + '<div class="sg10-tools"><button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
       + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Voz solo para pedidos nuevos</label><button type="button" data-test-voice>Probar sonido</button>' : '')
       + (portal ? '<details><summary>Preferencias de avisos push</summary>' + Object.entries(names).map(([kind,label]) =>
         '<label class="sg10-check"><input type="checkbox" data-kind="' + kind + '"' + (muted.includes(kind) ? '' : ' checked') + '> ' + esc(label) + '</label>').join('') + '</details>' : '<p class="muted">Avisos en la campana. Solo los pedidos nuevos tienen voz dentro de la app. Activa el sonido con pantalla apagada para recibir un aviso del sistema por pedido nuevo (Chrome compatible).</p>')
@@ -180,6 +181,8 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     const control = target.closest("button");
     if (!control) return;
     try {
+      if (control.hasAttribute("data-native-alert-test")) location.href="./native-alert-test";
+      if (control.hasAttribute("data-native-alert-settings")) location.href="./native-alert-settings";
       if (control.hasAttribute("data-close")) open(false);
       if (control.hasAttribute("data-test-voice") && !voice?.test()) errorMessage(Error("Activa los avisos por voz para probar el sonido."));
       if (control.hasAttribute("data-mark")) await update({read_through:Math.max(readThrough,eventRows[0]?.id ?? 0)});

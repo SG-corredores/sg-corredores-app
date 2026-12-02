@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.121",
+  "version": "10.0.0-rc.122",
   "news": [
+    "APK RC56: canal Android de pedidos nuevos con sonido y vibración, prueba local y acceso a sus ajustes. El envío nativo remoto requiere configurar Firebase.",
     "Recepción: artículos pendientes y parciales en rojo, completos confirmados en verde, resumen del género pendiente por cliente e inclusión de cantidades pendientes de compra.",
     "Recepción y Cargas: anotar cajas, sacos o bultos realmente recibidos por artículo, mostrar faltantes y sobrantes sin cambiar pedido ni compra, y corregir el total posteriormente.",
     "El doble análisis reutiliza avisos de errores anteriores del mismo producto sin mostrar a la IA la cantidad pedida ni los totales históricos.",
