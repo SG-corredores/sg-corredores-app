@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.127";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.128";
 
-export const version = "10.0.0-rc.127";
+export const version = "10.0.0-rc.128";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -329,6 +329,18 @@ export async function redeemDirectInvite(api, token, customer) {
   return session.user;
 }
 
+export function customerInviteCode(token,direct=true) {
+  if (!/^[a-f0-9]{64}$/.test(token||"")) throw Error("Código no válido");
+  const binary=token.match(/../g).map(pair=>String.fromCharCode(parseInt(pair,16))).join("");
+  return (direct?"SGC-":"SGE-")+btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+export function customerInviteMessage(token,direct=true) {
+  const link=new URL("./portal.html",location.href);
+  return "SG Corredores te invita a la Zona Clientes.\n\n1. Abre este enlace en Safari (iPhone) o Chrome (Android):\n"+link.href+
+    "\n2. En iPhone, pulsa Compartir > Añadir a pantalla de inicio. En Android, abre el menú y selecciona Instalar aplicación. Si ya tienes el icono, abre directamente SG Clientes.\n3. Abre el icono SG Clientes y pulsa Introducir código de cliente. Copia el código de abajo o pega este mensaje completo.\n\nCódigo de cliente:\n"+customerInviteCode(token,direct)+
+    "\n\n"+(direct?"Pulsa Activar acceso.":"Confirma el correo al que va dirigida la invitación.")+" Código personal, de un solo uso, válido durante 7 días. No lo compartas.";
+}
+
 export async function prepareWhatsAppInvite(api, workspace, email, company, target) {
   target.textContent = "Preparando invitación…";
     const direct = email === null;
@@ -345,7 +357,7 @@ export async function prepareWhatsAppInvite(api, workspace, email, company, targ
     const instructions = direct
       ? "Abre el enlace en tu móvil y pulsa Activar acceso. El enlace caduca en 7 días y solo se puede usar una vez."
       : "Abre el enlace y confirma tu correo electrónico. La invitación es válida durante 7 días.";
-    const text = "SG Corredores te invita a " + (company === null ? "la app de empleados" : "la Zona Clientes")
+    const text = company !== null ? customerInviteMessage(token,direct) : "SG Corredores te invita a " + (company === null ? "la app de empleados" : "la Zona Clientes")
       + ".\n\n📲 Instala SG Corredores en tu móvil:\niPhone: abre el enlace en Safari y sigue la guía para instalar el icono antes de activar el acceso.\nAndroid: abre el enlace en Chrome, pulsa ⋮ y elige Instalar aplicación o Añadir a pantalla de inicio. Si WhatsApp abre su navegador interno, abre el enlace en Chrome antes de activar el acceso.\nNo compartas tu invitación.\n\n" + instructions + "\n" + invitation.href;
 
     const share = document.createElement("a");
