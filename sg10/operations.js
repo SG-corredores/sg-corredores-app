@@ -243,10 +243,11 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       + '<a data-photo-link target="_blank" rel="noopener noreferrer" hidden><img class="sg10-photo-preview" data-preview alt="Foto del recuento"></a>'
       + '<label>Método de recuento <select name="countMode"><option value="ia">Estimación IA (doble análisis)</option><option value="marcas">Numerar bultos sobre la foto</option><option value="serie">Escanear etiquetas únicas en directo</option></select></label>'
       + '<div data-individual></div><div data-ai><button type="button" data-analyze>Realizar doble recuento</button><div data-vision role="status" aria-live="polite"></div></div>'
+      + '<section class="sgnotice"><strong>Producto detectado por Aguacatín</strong><p data-product-detection role="status" aria-live="polite">Realiza el doble recuento para identificar el producto.</p><label>Producto exacto <input name="profileProduct" list="sg10ProfileProducts" maxlength="160" placeholder="Producto, variedad y calibre"></label><p>Confirma o corrige el nombre. Para enseñar su capacidad, marca Aprender formato del palet únicamente si es un palet completo y homogéneo.</p></section>'
       + '<label>Etiqueta o código <input name="labels" maxlength="300"></label>'
       + '<label>Esperado (confirmable) <input name="expected" inputmode="decimal"></label>'
       + '<label>Recuento físico verificado <input name="counted" inputmode="decimal" required></label>'
-      + '<details><summary>Aprender formato del palet (opcional)</summary><p>Solo para un palet completo, homogéneo y físicamente comprobado. No uses fotos de palets a medio montar ni de mercancía mixta.</p><label class="sg10-check"><input type="checkbox" name="learnPallet"> Registrar este recuento como capacidad real de un palet completo</label><label>Producto exacto <input name="profileProduct" list="sg10ProfileProducts" maxlength="160" placeholder="Producto, variedad y calibre"></label><datalist id="sg10ProfileProducts">'+[...new Set(records.orders.concat(records.purchases).map(r=>String(r.data?.product||"").trim()).filter(Boolean))].sort().map(p=>'<option value="'+esc(p)+'"></option>').join("")+'</datalist><label>Puesto <input name="profileSupplier" maxlength="120" placeholder="Puesto (si se conoce)"></label><label>Unidad de embalaje <select name="profileUnit"><option value="cajas">Cajas</option><option value="sacos">Sacos</option></select></label><label>Base del palet <select name="profileBase"><option value="120x100">120 × 100</option><option value="120x80">Europalet 120 × 80</option></select></label><label>Formato de caja o saco <input name="profilePackaging" maxlength="160" placeholder="Ej. cartón 40 × 30, 10 kg"></label><label>Cajas por capa (opcional) <input name="profileLayer" type="number" min="1" step="1"></label><label>Número de capas (opcional) <input name="profileLayers" type="number" min="1" step="1"></label></details>'
+      + '<details><summary>Aprender formato del palet (opcional)</summary><p>Solo para un palet completo, homogéneo y físicamente comprobado. No uses fotos de palets a medio montar ni de mercancía mixta.</p><label class="sg10-check"><input type="checkbox" name="learnPallet"> Registrar este recuento como capacidad real de un palet completo</label><datalist id="sg10ProfileProducts">'+[...new Set(records.orders.concat(records.purchases).map(r=>String(r.data?.product||"").trim()).filter(Boolean))].sort().map(p=>'<option value="'+esc(p)+'"></option>').join("")+'</datalist><label>Puesto <input name="profileSupplier" maxlength="120" placeholder="Puesto (si se conoce)"></label><label>Unidad de embalaje <select name="profileUnit"><option value="cajas">Cajas</option><option value="sacos">Sacos</option></select></label><label>Base del palet <select name="profileBase"><option value="120x100">120 × 100</option><option value="120x80">Europalet 120 × 80</option></select></label><label>Formato de caja o saco <input name="profilePackaging" maxlength="160" placeholder="Ej. cartón 40 × 30, 10 kg"></label><label>Cajas por capa (opcional) <input name="profileLayer" type="number" min="1" step="1"></label><label>Número de capas (opcional) <input name="profileLayers" type="number" min="1" step="1"></label></details>'
       + '<p data-difference></p><label class="sg10-check"><input name="confirmed" type="checkbox" required> He comprobado físicamente el número total, incluidas las unidades ocultas, y confirmo este recuento.</label>'
       + '<button data-submit>Confirmar y guardar recuento</button><p data-save role="status"></p></form>';
     const form = content.querySelector("form"), values = form.elements;
@@ -274,7 +275,8 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       questions.querySelector("[data-training-next]").onclick=()=>{const next=nextQuestion();if(next){const field=values[next[0]];field.focus();field.scrollIntoView({block:"center"});}};
       form.addEventListener("input",paint);form.addEventListener("change",paint);paint();
     }
-    const feedback=form.querySelector("[data-vision]"), analyze=form.querySelector("[data-analyze]");
+    const feedback=form.querySelector("[data-vision]"), analyze=form.querySelector("[data-analyze]"), productFeedback=form.querySelector("[data-product-detection]");
+    const detectedProduct=result=>{const line=String(result?.respuesta||"").match(/^\s*PRODUCTO:\s*([^\r\n]+)/im);const raw=typeof result?.producto==="string"?result.producto:line?.[1]||"";const name=raw.trim().slice(0,160);return /^(?:desconocido|indeterminado|no identificable|no se distingue|mixto|varios|null|ninguno)(?:\b|$)/i.test(name)?"":name;};
     let hash=null, analyzedFile=null, photoUrl=null, revision=0, analyzing=false;
     const preview=form.querySelector("[data-preview]"), photoLink=form.querySelector("[data-photo-link]");
     const amount=(value,kind)=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&(kind==="pales"?Number.isInteger(value*2):Number.isSafeInteger(value))?value:null;
@@ -316,7 +318,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     const nativeCapture=/SGCorredoresAndroid\/1\.6\b/.test(navigator.userAgent);
     const nativeControls=form.querySelector("[data-native-capture]");nativeControls.hidden=!nativeCapture;
     function selectCountPhoto(photo){
-      selectedPhoto=photo;invalidate();individual.reset();if(photo)individual.photo(photo);
+      selectedPhoto=photo;invalidate();values.profileProduct.value="";productFeedback.textContent="Realiza el doble recuento para identificar el producto.";individual.reset();if(photo)individual.photo(photo);
       if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl=photo?URL.createObjectURL(photo):null;
       photoLink.hidden=!photoUrl;
       if(photoUrl){preview.src=photoUrl;photoLink.href=photoUrl;cameraStatus.textContent="Imagen preparada. Realiza el doble recuento y confirma el total físico.";}else{preview.removeAttribute("src");photoLink.removeAttribute("href");}
@@ -352,7 +354,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       const photo=selectedPhoto, kind=values.kind.value;
       if(!photo||photo.size>16_000_000){feedback.textContent="Elige una foto de hasta 16 MB.";return;}
       if(analyzing)return;
-      invalidate();const current=revision,client=values.company.value,day=values.date.value;
+      invalidate();const current=revision,client=values.company.value,day=values.date.value,productBefore=values.profileProduct.value;
       const active=()=>current===revision&&dialog.open&&context===scope()&&photo===selectedPhoto&&kind===values.kind.value;
       analyze.disabled=true;analyzing=true;feedback.textContent="Preparando fotografía de alta resolución…";
       try{
@@ -361,7 +363,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           const image=imageData(bitmap);
           const {api,workspace}=state();
           const barcode="BarcodeDetector" in window?new BarcodeDetector().detect(bitmap).catch(()=>[]):Promise.resolve([]);
-          const request=async(method)=>invoke(api,"sg10-aguacatin",{workspace,mode:"imagen",text:"Cuenta exclusivamente "+kind+" visibles, "+method+". Cuenta cada objeto físico una sola vez. No cuentes etiquetas, huecos, listones ni caras distintas de la misma caja. No extrapoles cajas ocultas. Si no puedes distinguirlas, devuelve cantidad null y explica por qué. Detalla subtotales por filas o capas.",image});
+          const request=async(method)=>invoke(api,"sg10-aguacatin",{workspace,mode:"imagen",text:"Cuenta exclusivamente "+kind+" visibles, "+method+". Cuenta cada objeto físico una sola vez. No cuentes etiquetas, huecos, listones ni caras distintas de la misma caja. No extrapoles cajas ocultas. Si no puedes distinguirlas, devuelve cantidad null y explica por qué. Detalla subtotales por filas o capas. Además identifica la fruta o verdura visible, sin inventar variedad ni calibre y sin usar el pedido como prueba. Si hay productos diferentes, responde MIXTO; si no es posible distinguirlo, DESCONOCIDO. Empieza el campo respuesta con una línea PRODUCTO: seguida solo del nombre genérico del producto o MIXTO/DESCONOCIDO, luego un salto de línea y los detalles del recuento.",image});
           feedback.textContent="Primer recuento: filas y capas…";
           const a=await request("de arriba hacia abajo, separando las filas y capas");
           if(!active())return;
@@ -374,6 +376,9 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           const aCount=amount(a.cantidad,kind),bCount=amount(b.cantidad,kind);
           values.labels.value=[...new Set([...labels.map(x=>x.rawValue),...(Array.isArray(a.etiquetas)?a.etiquetas:[]),...(Array.isArray(b.etiquetas)?b.etiquetas:[])].filter(x=>typeof x==="string"))].join(", ").slice(0,300);
           const agreed=aCount!==null&&aCount===bCount;
+          const pa=detectedProduct(a),pb=detectedProduct(b),same=pa&&pb&&normalized(pa)===normalized(pb);
+          productFeedback.textContent=same?"Producto probable: "+pa+". Confirma o corrige.":pa||pb?"Identificación no concluyente: "+(pa||"desconocido")+" / "+(pb||"desconocido")+". Indica el producto manualmente.":"Producto no identificado o mercancía mixta. Indica el producto manualmente.";
+          if(same&&!productBefore.trim()&&values.profileProduct.value===productBefore)values.profileProduct.value=pa;
           const title=document.createElement("strong");
           title.textContent=agreed?"Ambos análisis coinciden: "+aCount+" visibles. Estimación, no certificación.":"Recuento no fiable: "+(aCount??"indeterminado")+" / "+(bCount??"indeterminado")+". Revisa físicamente o toma otra foto.";
           const detail=document.createElement("details"), summary=document.createElement("summary");summary.textContent="Ver los dos análisis";
