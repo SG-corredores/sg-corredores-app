@@ -855,11 +855,16 @@
         ? '<button type="button" data-order-receipt="'+esc(row.id)+'" aria-label="'+esc(label+product)+'"'+(received?' class="primary" style="background:#208b49;color:white;opacity:1" disabled>✓ Recibido':' class="secondary" style="white-space:nowrap;min-height:40px">✓ Recibir')+'</button>'
         : '<small>Pendiente</small>';
     const countedUnit=loadKind({row,purchase}), countExpected=countedUnit==="pales"&&purchase?Number(x.sgBoughtPallets):amount;
+    const canRecordQuantity=(purchase||String(x.supplier||"").trim())&&["cajas","sacos","bultos"].includes(countedUnit)&&Number.isSafeInteger(countExpected)&&countExpected>0;
+    const actual=typeof x.sgReceivedQuantity==="number"&&x.sgReceivedUnit===countedUnit&&Number.isSafeInteger(x.sgReceivedQuantity)&&x.sgReceivedQuantity>=0?x.sgReceivedQuantity:null;
+    const delta=actual===null?0:actual-countExpected;
+    const actualLabel=actual===null||!canRecordQuantity?"":'<small style="display:block;font-weight:700;color:'+(delta?"#ad3827":"#208b49")+'">Recibidas: '+esc(qty(actual))+' '+esc(countedUnit)+(delta?' · '+(delta<0?"Faltan ":"Sobran ")+esc(qty(Math.abs(delta))):" · Coincide")+'</small>';
+    const actualControl=canRecordQuantity?'<button type="button" class="secondary" style="min-height:36px;margin-top:4px" data-actual-receipt="'+esc(row.id)+'" data-actual-source="'+(purchase?"purchases":"orders")+'" data-actual-expected="'+esc(countExpected)+'" data-actual-unit="'+esc(countedUnit)+'" aria-label="'+esc("Anotar cantidad recibida de "+product)+'">'+(actual===null?"Cantidad recibida":"Cambiar cantidad")+'</button>':"";
     const cameraControl=["cajas","sacos","bultos","pales"].includes(countedUnit)&&Number.isFinite(countExpected)&&countExpected>0?'<button type="button" class="secondary" style="min-height:36px;margin-top:4px" data-article-camera="'+esc(row.id)+'" data-article-source="'+(purchase?"purchases":"orders")+'" data-article-amount="'+esc(countExpected)+'" data-article-unit="'+esc(countedUnit)+'" aria-label="'+esc("Contar "+product+" con cámara")+'">📷 Contar</button>':"";
     return '<tr class="' + (received ? "done" : "pending") + '"><td><span class="sg-load-cell">'
       + (showClient ? '<small>' + esc(clientName(row)) + '</small>' : '')
-      + '<b>' + esc([quantity, product].filter(Boolean).join(" ")) + '</b></span></td><td><span class="sg-load-cell">'
-      + esc(x.supplier || "—") + '</span></td><td>' + control + cameraControl + '</td></tr>';
+      + '<b>' + esc([quantity, product].filter(Boolean).join(" ")) + '</b>'+actualLabel+'</span></td><td><span class="sg-load-cell">'
+      + esc(x.supplier || "—") + '</span></td><td>' + control + actualControl + cameraControl + '</td></tr>';
   }
 
   function reception(showLoads = false) {
@@ -898,6 +903,26 @@
       const source=button.dataset.articleSource,row=get(source,button.dataset.articleCamera),x=d(row);
       if(!row||cancelled.has(x.status)||noLoad(source==="orders"?row:get("orders",x.orderId)))return toast("Actualiza la recepción antes de contar.");
       window.sg10Ops("cameraArticle",{source,id:row.id,expected:Number(button.dataset.articleAmount),unit:button.dataset.articleUnit});
+    };
+    for(const button of panel.querySelectorAll("[data-actual-receipt]"))button.onclick=()=>{
+      const source=button.dataset.actualSource,id=button.dataset.actualReceipt,row=get(source,id),x=d(row),expected=Number(button.dataset.actualExpected),kind=button.dataset.actualUnit,account=scope();
+      if(!row||!["orders","purchases"].includes(source)||cancelled.has(x.status)||noLoad(source==="orders"?row:get("orders",x.orderId))||source==="orders"&&(!String(x.supplier||"").trim()||linked(row).length))return toast("Actualiza la recepción antes de anotar.");
+      const current=x.sgReceivedUnit===kind&&Number.isSafeInteger(x.sgReceivedQuantity)&&x.sgReceivedQuantity>=0?x.sgReceivedQuantity:expected;
+      const dialog=document.createElement("dialog");dialog.className="sg10-dialog";
+      dialog.innerHTML='<form style="padding:16px;display:grid;gap:12px;min-width:0"><h2>Cantidad recibida</h2><strong>'+esc(productName(row))+'</strong><p>Pedido / compra: '+esc(qty(expected))+' '+esc(kind)+'</p><label>¿Cuántas han llegado realmente?<input name="actual" type="number" inputmode="numeric" min="0" max="100000" step="1" required value="'+esc(current)+'"></label><p data-delta role="status"></p><p class="muted">No se modifica el pedido ni la compra. Si faltan cajas puedes actualizar el total cuando llegue el resto.</p><div class="actions"><button type="submit" class="primary">Guardar cantidad</button><button type="button" data-cancel>Cancelar</button></div><p data-error role="status"></p></form>';
+      document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+      const form=dialog.querySelector("form"),input=form.elements.actual,note=dialog.querySelector("[data-delta]"),error=dialog.querySelector("[data-error]");
+      const paint=()=>{const n=input.valueAsNumber;note.textContent=!Number.isSafeInteger(n)||n<0||n>100000?"Introduce una cantidad entera válida.":n===expected?"Coincide con lo anotado.":(n<expected?"Faltan ":"Sobran ")+qty(Math.abs(n-expected))+" "+kind;};
+      input.oninput=paint;paint();dialog.querySelector("[data-cancel]").onclick=()=>dialog.close();
+      form.onsubmit=async e=>{e.preventDefault();const n=input.valueAsNumber,latest=get(source,id);if(!Number.isSafeInteger(n)||n<0||n>100000)return;if(scope()!==account||!latest||latest.updated_at!==row.updated_at){error.textContent="El registro cambió. Cierra y vuelve a abrirlo.";return;}const submit=form.querySelector("[type=submit]");submit.disabled=true;
+        try{
+          const body={...d(latest),sgReceivedQuantity:n,sgReceivedUnit:kind,sgReceivedQuantityAt:new Date().toISOString(),sgReceivedQuantityBy:user.id};
+          const table=source==="orders"?"sg_orders":"sg_purchases";
+          const result=await api.from(table).update({data:body,updated_by:user.id}).eq("workspace_id",workspace).eq("id",id).eq("updated_at",latest.updated_at).select("id,data,updated_at");
+          if(result.error)throw result.error;if(!result.data?.length)throw Error("El registro cambió en otro dispositivo. Actualiza la lista.");
+          if(scope()!==account)return;const saved=result.data[0];records[source]=[saved,...records[source].filter(r=>r.id!==id)];dialog.close();if(page==="recepcion"||page==="cargas")render();toast("Cantidad recibida guardada.");
+        }catch(e){error.textContent=err(e);submit.disabled=false;}
+      };dialog.showModal();input.focus();input.select();
     };
     const picker = $("sgReceptionClient") || $("sg10LoadCompany");
     const datePicker = $("sgReceptionDate") || $("sg10LoadDate");
