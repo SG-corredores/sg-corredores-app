@@ -71,6 +71,21 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
   const roleOwner = () => state().role === "owner" && !state().user?.is_anonymous;
   const canTrainPallet = () => { const s=state(); return !!s.user && (roleOwner() || (s.role==="employee" && s.workspace==="abcdbeef-08b8-4d42-ac70-07ac691ae59a" && s.user.id==="540ef131-2520-45ba-813f-df5111fe0697")); };
   const scope = () => (state().workspace ?? "") + ":" + (state().user?.id ?? "");
+  let galleryPhotoRequest = null;
+  const previousNativePhotoReceive = window.sgNativePhotoReceive;
+  window.sgNativePhotoReceive = function(id,kind,value) {
+    const req=galleryPhotoRequest;
+    if(!req || req.id!==id) return previousNativePhotoReceive?.call(this,id,kind,value) ?? false;
+    if(req.scope!==scope() || !req.dialog.open){galleryPhotoRequest=null;return false;}
+    try {
+      if(kind==="start"){req.chunks=[];req.status.textContent="Recibiendo fotografía…";}
+      else if(kind==="chunk"){req.chunks.push(value);}
+      else if(kind==="end"){const raw=atob(req.chunks.join(""));const bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);req.photos.push(new File([bytes],"galeria-"+(req.photos.length+1)+".jpg",{type:"image/jpeg"}));req.chunks=[];}
+      else if(kind==="done"){galleryPhotoRequest=null;if(req.photos.length===1){req.select(req.photos[0]);}else{req.status.textContent=req.photos.length?"Selecciona una sola foto por publicación.":"No se seleccionó ninguna foto.";}}
+      else if(kind==="error"){galleryPhotoRequest=null;req.status.textContent=String(value||"No se pudo leer la foto. Usa Otros archivos.");}
+      return true;
+    }catch(error){galleryPhotoRequest=null;req.status.textContent="No se pudo recibir la foto: "+error.message;return false;}
+  };
   function setTarget(id) { target = id; }
 
   async function loadGallery() {
@@ -122,8 +137,8 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     const dialog = openDialog(existing ? "Editar publicación" : "Publicar fotografía");
     const content = dialog.querySelector("[data-content]");
     const clientOptions = renderOptions(state().records.clients,existing?.client_id);
-    content.innerHTML = '<form><label>Elige una foto <input name="image" type="file" accept="image/*" '
-      + (!existing ? "required" : "") + '></label><img class="sg10-photo-preview" alt="Vista previa de la foto" hidden>'
+    const nativeGallery=/SGCorredoresAndroid\/1\.[234]\b/.test(navigator.userAgent);
+    content.innerHTML = '<form>' + (nativeGallery ? '<button type="button" class="secondary" data-gallery-pick>🖼 Elegir de la galería</button><details><summary>Otros archivos o cámara</summary>' : '') + '<label>Elegir una foto de la galería <input name="image" type="file" accept="image/*"></label>' + (nativeGallery ? '</details>' : '') + '<img class="sg10-photo-preview" alt="Vista previa de la foto" hidden>'
       + '<button type="submit" class="primary">' + (existing ? 'Guardar cambios' : 'Publicar foto') + '</button><p role="status" aria-live="polite"></p>'
       + '<details' + (existing ? ' open' : '') + '><summary>Detalles y visibilidad</summary>'
       + '<label>Producto (opcional) <input name="product" maxlength="120" value="' + esc(existing?.product)
@@ -135,19 +150,21 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     const form = content.querySelector("form");
     form.elements.unit.value = existing?.unit ?? "";
     const preview = form.querySelector(".sg10-photo-preview");
-    let previewUrl;
-    function releasePreview() { if (previewUrl) URL.revokeObjectURL(previewUrl); }
-    dialog.addEventListener("close",releasePreview,{once:true});
-    form.elements.image.onchange = () => {
-      releasePreview();
-      const file = form.elements.image.files[0];
-      previewUrl = file ? URL.createObjectURL(file) : null;
-      preview.hidden = true;
-      preview.onload = () => { preview.hidden = false; };
-      if (previewUrl) preview.src = previewUrl;
-      else preview.removeAttribute("src");
-    };
+    let previewUrl, selectedPhoto=null, saving=false;
+    const status=form.querySelector("[role=status]");
     const started = scope();
+    function releasePreview() { if (previewUrl) URL.revokeObjectURL(previewUrl);previewUrl=null; }
+    dialog.addEventListener("close",()=>{releasePreview();if(galleryPhotoRequest?.dialog===dialog)galleryPhotoRequest=null;},{once:true});
+    function selectPhoto(file) {
+      if(!file || saving || started!==scope() || !dialog.open)return;
+      releasePreview();selectedPhoto=file;
+      previewUrl=URL.createObjectURL(file);preview.hidden=true;
+      preview.onload=()=>{preview.hidden=false;};preview.onerror=()=>{preview.hidden=true;status.textContent="Foto seleccionada. Se comprobará al publicar.";};
+      preview.src=previewUrl;status.textContent="Foto seleccionada. Pulsa Publicar foto para continuar.";
+    }
+    form.elements.image.onchange=()=>selectPhoto(form.elements.image.files[0]);
+    const galleryPick=form.querySelector("[data-gallery-pick]");
+    if(galleryPick)galleryPick.onclick=()=>{if(saving||started!==scope())return;const id=crypto.randomUUID();galleryPhotoRequest={id,scope:started,dialog,status,select:selectPhoto,photos:[],chunks:[]};status.textContent="Selecciona una fotografía de tu móvil.";location.href="./native-photos?id="+encodeURIComponent(id);};
     form.onsubmit = async (event) => {
       event.preventDefault();
       if (started !== scope()) return;
@@ -156,7 +173,8 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       const raw = get("price");
       const price = raw ? validNumber(raw) : null;
       const unit = price == null ? null : get("unit");
-      const file = form.elements.image.files[0];
+      const file = selectedPhoto;
+      if(!existing&&!file){status.textContent="Elige una fotografía antes de publicar.";return;}
       const selected = [...form.elements.clients.selectedOptions].map(option => option.value);
       const companyIds = selected.includes("") || !selected.length ? [null] : selected;
       const feedback = form.querySelector("[role=status]");
@@ -165,7 +183,8 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       }
       let path = existing?.image_path;
       let uploaded = false;
-      event.submitter.disabled = true;
+      saving=true;event.submitter.disabled = true;
+      if(galleryPick)galleryPick.disabled=true;form.elements.image.disabled=true;
       feedback.textContent = file ? "Preparando la fotografía…" : "Guardando los cambios…";
       try {
         if (file) {
@@ -192,7 +211,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       } catch (error) {
         if (uploaded) await removeOrphan(api,workspace,path);
         feedback.textContent = error.message;
-      } finally { event.submitter.disabled = false; }
+      } finally { saving=false;event.submitter.disabled = false;if(galleryPick)galleryPick.disabled=false;form.elements.image.disabled=false; }
     };
   }
 
