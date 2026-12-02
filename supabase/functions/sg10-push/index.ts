@@ -22,6 +22,50 @@ function allowedEndpoint(endpoint: string) {
   }
 }
 
+
+type NativeJob={job_id:number;lease_token:string;device_token:string|null;event_id:number;kind:string};
+function b64url(bytes:Uint8Array){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");}
+const enc=new TextEncoder();
+let cachedFcm:{project:string;access:string;until:number}|null=null;
+async function fcmAuth(){
+ if(cachedFcm&&cachedFcm.until>Date.now()+60000)return cachedFcm;
+ const raw=Deno.env.get("FCM_SERVICE_ACCOUNT_JSON");if(!raw)throw Error("fcm_not_configured");
+ const a=JSON.parse(raw);if(a.type!=="service_account"||!a.private_key||!a.client_email||!/^[-a-z0-9]{4,80}$/.test(a.project_id))throw Error("fcm_bad_config");
+ const now=Math.floor(Date.now()/1000);
+ const unsigned=b64url(enc.encode(JSON.stringify({alg:"RS256",typ:"JWT"})))+"."+b64url(enc.encode(JSON.stringify({iss:a.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600})));
+ const key=await crypto.subtle.importKey("pkcs8",Uint8Array.from(atob(a.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"")),c=>c.charCodeAt(0)),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+ const assertion=unsigned+"."+b64url(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(unsigned))));
+ const res=await fetch("https://oauth2.googleapis.com/token",{method:"POST",body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}),signal:AbortSignal.timeout(8000)});
+ if(!res.ok)throw Error("fcm_oauth_"+res.status);
+ const value=await res.json();if(!value.access_token)throw Error("fcm_no_token");
+ cachedFcm={project:a.project_id,access:value.access_token,until:Date.now()+Number(value.expires_in||3600)*1000};return cachedFcm;
+}
+async function sendNative(db:any){
+ const stats={claimed:0,sent:0,failed:0,configured:!!Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")};
+ if(!stats.configured)return stats;
+ const {data,error}=await db.rpc("sg10_claim_native_push",{p_limit:24});if(error){console.error("native claim",error.code);return {...stats,error:"claim"};}
+ const jobs:NativeJob[]=data??[];stats.claimed=jobs.length;
+ if(!jobs.length)return stats;
+ let auth:Awaited<ReturnType<typeof fcmAuth>>|null=null;
+ try{auth=await fcmAuth();}catch{console.error("FCM credential authentication failed");}
+ for(let i=0;i<jobs.length;i+=8){
+ await Promise.all(jobs.slice(i,i+8).map(async job=>{
+ let result="done";
+ if(job.device_token){
+ result="retry";
+ if(auth)try{
+ const response=await fetch("https://fcm.googleapis.com/v1/projects/"+auth.project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+auth.access,"Content-Type":"application/json"},body:JSON.stringify({message:{token:job.device_token,data:{kind:job.kind,event:String(job.event_id)},android:{priority:"HIGH",ttl:"3600s"}}}),signal:AbortSignal.timeout(8000)});
+ if(response.ok){stats.sent++;result="done";}
+ else{const body=await response.json().catch(()=>({}));if(body?.error?.details?.some((d:any)=>d.errorCode==="UNREGISTERED"))result="gone";console.error("FCM send status",response.status);}
+ }catch{console.error("FCM transport failed");}
+ if(result!=="done")stats.failed++;
+ }
+ const finish=await db.rpc("sg10_finish_native_push",{p_id:job.job_id,p_lease:job.lease_token,p_result:result});if(finish.error)console.error("native finish",finish.error.code);
+ }));
+ }
+ return stats;
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST") return new Response(null, { status: 405 });
   const worker = await authenticateWorker(request);
@@ -31,16 +75,21 @@ Deno.serve(async (request) => {
     publicKey: Deno.env.get("VAPID_PUBLIC_KEY") ?? "",
     privateKey: Deno.env.get("VAPID_PRIVATE_KEY") ?? "",
   };
-  if (!vapid.subject || !vapid.publicKey || !vapid.privateKey) return Response.json({ error: "Faltan secretos VAPID." }, { status: 503 });
+  
   const { db, checkOnly } = worker;
+  if (!vapid.subject || !vapid.publicKey || !vapid.privateKey) {
+    if(checkOnly)return Response.json({error:"Faltan secretos VAPID.",native_configured:!!Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")},{status:503});
+    return Response.json({web_error:"Faltan secretos VAPID.",native:await sendNative(db)});
+  }
   if (checkOnly) {
     try {
       webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
-      return Response.json({ ready: true, public_key: vapid.publicKey });
+      return Response.json({ ready: true, public_key: vapid.publicKey, native_configured: !!Deno.env.get("FCM_SERVICE_ACCOUNT_JSON") });
     } catch {
       return Response.json({ error: "Configuración VAPID no válida." }, { status: 503 });
     }
   }
+  const native = await sendNative(db);
   const { data, error } = await db.rpc("sg10_claim_push", { p_limit: 24 });
   if (error) return Response.json({ error: error.code }, { status: 500 });
   const timestamp=new Intl.DateTimeFormat("es-ES",{dateStyle:"short",timeStyle:"short",timeZone:"Europe/Madrid"});
@@ -66,5 +115,5 @@ Deno.serve(async (request) => {
       if (finish.error) console.error("sg10-push completion", finish.error.code);
     }));
   }
-  return Response.json({ claimed: jobs.length, sent, failed });
+  return Response.json({ claimed: jobs.length, sent, failed, native });
 });
