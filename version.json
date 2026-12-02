@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.120",
+  "version": "10.0.0-rc.121",
   "news": [
+    "Recepción: artículos pendientes y parciales en rojo, completos confirmados en verde, resumen del género pendiente por cliente e inclusión de cantidades pendientes de compra.",
     "Recepción y Cargas: anotar cajas, sacos o bultos realmente recibidos por artículo, mostrar faltantes y sobrantes sin cambiar pedido ni compra, y corregir el total posteriormente.",
     "El doble análisis reutiliza avisos de errores anteriores del mismo producto sin mostrar a la IA la cantidad pedida ni los totales históricos.",
     "Recepción y Cargas: botón Contar con cámara por artículo, cantidad esperada automática y aprendizaje de recuentos físicos confirmados; acceso de empleados con PIN.",
