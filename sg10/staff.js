@@ -1216,7 +1216,9 @@ function assistantDraft(rows, selectedClient, date, sourceMessage) {
     event.preventDefault();
     if (context !== currentScope()) return dialog.close();
     const clientId = form.elements.client.value;
-    const date = form.elements.date.value;
+    const date = window.sgConfirmDeliveryDate(form.elements.date.value);
+    if(!date)return;
+    if(form.elements.date.value!==date){form.elements.date.value=date;requestId=crypto.randomUUID();}
     const lines = [...form.querySelectorAll("fieldset")].map(row => {
       const field = name => row.querySelector('[name="' + name + '"]').value.trim();
       const quantityUnit = field("unit");
