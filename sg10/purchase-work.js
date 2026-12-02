@@ -854,10 +854,12 @@
       : String(x.supplier||"").trim()&&!purchase
         ? '<button type="button" data-order-receipt="'+esc(row.id)+'" aria-label="'+esc(label+product)+'"'+(received?' class="primary" style="background:#208b49;color:white;opacity:1" disabled>✓ Recibido':' class="secondary" style="white-space:nowrap;min-height:40px">✓ Recibir')+'</button>'
         : '<small>Pendiente</small>';
+    const countedUnit=loadKind({row,purchase}), countExpected=countedUnit==="pales"&&purchase?Number(x.sgBoughtPallets):amount;
+    const cameraControl=["cajas","sacos","bultos","pales"].includes(countedUnit)&&Number.isFinite(countExpected)&&countExpected>0?'<button type="button" class="secondary" style="min-height:36px;margin-top:4px" data-article-camera="'+esc(row.id)+'" data-article-source="'+(purchase?"purchases":"orders")+'" data-article-amount="'+esc(countExpected)+'" data-article-unit="'+esc(countedUnit)+'" aria-label="'+esc("Contar "+product+" con cámara")+'">📷 Contar</button>':"";
     return '<tr class="' + (received ? "done" : "pending") + '"><td><span class="sg-load-cell">'
       + (showClient ? '<small>' + esc(clientName(row)) + '</small>' : '')
       + '<b>' + esc([quantity, product].filter(Boolean).join(" ")) + '</b></span></td><td><span class="sg-load-cell">'
-      + esc(x.supplier || "—") + '</span></td><td>' + control + '</td></tr>';
+      + esc(x.supplier || "—") + '</span></td><td>' + control + cameraControl + '</td></tr>';
   }
 
   function reception(showLoads = false) {
@@ -891,6 +893,12 @@
     if (!panel) return;
     const camera=panel.querySelector("[data-reception-camera]");
     if(camera)camera.onclick=()=>{if(typeof window.sg10Ops==="function")window.sg10Ops("camera");else toast("No se ha cargado la cámara. Actualiza la aplicación.");};
+    for(const button of panel.querySelectorAll("[data-article-camera]"))button.onclick=()=>{
+      if(typeof window.sg10Ops!=="function")return toast("No se ha cargado la cámara. Actualiza la aplicación.");
+      const source=button.dataset.articleSource,row=get(source,button.dataset.articleCamera),x=d(row);
+      if(!row||cancelled.has(x.status)||noLoad(source==="orders"?row:get("orders",x.orderId)))return toast("Actualiza la recepción antes de contar.");
+      window.sg10Ops("cameraArticle",{source,id:row.id,expected:Number(button.dataset.articleAmount),unit:button.dataset.articleUnit});
+    };
     const picker = $("sgReceptionClient") || $("sg10LoadCompany");
     const datePicker = $("sgReceptionDate") || $("sg10LoadDate");
     const clients = [...picker.options].map(option => option.value);

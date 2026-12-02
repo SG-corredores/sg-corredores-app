@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.117",
+  "version": "10.0.0-rc.118",
   "news": [
+    "Recepción y Cargas: botón Contar con cámara por artículo, cantidad esperada automática y aprendizaje de recuentos físicos confirmados; acceso de empleados con PIN.",
     "Recuento con cámara: Aguacatín identifica el producto en los dos análisis, muestra discrepancias y permite corregir el nombre antes de aprender el formato de un palet completo.",
     "Cámara: diagnóstico del visor interno y botones de captura nativa de fotografía o vídeo con APK Android RC55 (1.6).",
     "Recepción: abre directamente la cámara trasera y permite hacer una foto o grabar vídeo sin sonido de hasta 30 segundos. Recuento sobre una imagen seleccionada del vídeo, con confirmación física. Galería de Zona Clientes compatible con APK 1.5.",

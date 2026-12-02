@@ -229,9 +229,15 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     await loadGallery();
   }
 
-  function cameraForm(training=false) {
+  function cameraForm(training=false,article=null) {
     if(training&&!canTrainPallet())throw Error("No tienes permiso para enseñar formatos de palets.");
-    const dialog = openDialog(training?"Enseñar a la IA · formatos de palets":"Recuento preciso de mercancía");
+    if(article&&!["orders","purchases"].includes(article.source))throw Error("Artículo no válido.");
+    const sourceRow=article?state().records[article.source].find(r=>r.id===article.id):null;
+    const item=sourceRow?.data;
+    if(article&&(!item||!["cajas","sacos","bultos","pales"].includes(article.unit)||!Number.isFinite(article.expected)||article.expected<=0))throw Error("Artículo no disponible.");
+    const articleProduct=item?[item.product,item.variety,item.caliber].filter(Boolean).join(" · ").slice(0,160):"";
+    const productKey=normalized(articleProduct);
+    const dialog = openDialog(article?"Contar · "+articleProduct:training?"Enseñar a la IA · formatos de palets":"Recuento preciso de mercancía");
     const {records} = state();
     const context = scope();
     const content = dialog.querySelector("[data-content]");
@@ -251,6 +257,15 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       + '<p data-difference></p><label class="sg10-check"><input name="confirmed" type="checkbox" required> He comprobado físicamente el número total, incluidas las unidades ocultas, y confirmo este recuento.</label>'
       + '<button data-submit>Confirmar y guardar recuento</button><p data-save role="status"></p></form>';
     const form = content.querySelector("form"), values = form.elements;
+    if(article){
+      values.company.value=item.clientId;values.date.value=item.date;values.kind.value=article.unit==="sacos"?"bultos":article.unit;
+      values.expected.value=String(article.expected);values.profileProduct.value=articleProduct;values.profileSupplier.value=item.supplier||"";values.profileUnit.value=article.unit==="sacos"?"sacos":"cajas";
+      for(const field of [values.company,values.date,values.kind])field.disabled=true;
+      values.expected.readOnly=true;values.profileProduct.required=true;
+      const tip=document.createElement("section");tip.className="sgnotice";tip.textContent="Artículo seleccionado: "+articleProduct+" · "+article.expected+" "+article.unit+". Fotografía solo esta mercancía. Confirma la cantidad REAL, aunque sea distinta de la pedida. No confirma la recepción automáticamente.";form.prepend(tip);
+      values.learnPallet.closest("details").hidden=true;values.learnPallet.checked=false;
+      form.querySelector("[data-submit]").textContent="Guardar recuento y aprendizaje";
+    }
     if(training){
       values.learnPallet.checked=true;
       values.learnPallet.disabled=true;
@@ -277,7 +292,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     }
     const feedback=form.querySelector("[data-vision]"), analyze=form.querySelector("[data-analyze]"), productFeedback=form.querySelector("[data-product-detection]");
     const detectedProduct=result=>{const line=String(result?.respuesta||"").match(/^\s*PRODUCTO:\s*([^\r\n]+)/im);const raw=typeof result?.producto==="string"?result.producto:line?.[1]||"";const name=raw.trim().slice(0,160);return /^(?:desconocido|indeterminado|no identificable|no se distingue|mixto|varios|null|ninguno)(?:\b|$)/i.test(name)?"":name;};
-    let hash=null, analyzedFile=null, photoUrl=null, revision=0, analyzing=false;
+    let hash=null, analyzedFile=null, photoUrl=null, revision=0, analyzing=false, observations=null;
     const preview=form.querySelector("[data-preview]"), photoLink=form.querySelector("[data-photo-link]");
     const amount=(value,kind)=>typeof value==="number"&&Number.isFinite(value)&&value>=0&&(kind==="pales"?Number.isInteger(value*2):Number.isSafeInteger(value))?value:null;
     async function expectedCount(client,day,kind) {
@@ -307,7 +322,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
         ? a===b ? "Coincide con el esperado (no garantiza que el recuento sea correcto)." : Math.abs(a-b) + (a>b ? " faltantes." : " sobrantes.") : "";
     }
     function invalidate(clearCount=true){
-      revision++;hash=null;analyzedFile=null;values.confirmed.checked=false;
+      revision++;hash=null;analyzedFile=null;observations=null;values.confirmed.checked=false;
       if(clearCount){values.counted.value="";values.labels.value="";}
       feedback.textContent="";compare();
     }
@@ -318,10 +333,10 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     const nativeCapture=/SGCorredoresAndroid\/1\.6\b/.test(navigator.userAgent);
     const nativeControls=form.querySelector("[data-native-capture]");nativeControls.hidden=!nativeCapture;
     function selectCountPhoto(photo){
-      selectedPhoto=photo;invalidate();values.profileProduct.value="";productFeedback.textContent="Realiza el doble recuento para identificar el producto.";individual.reset();if(photo)individual.photo(photo);
+      selectedPhoto=photo;invalidate();values.profileProduct.value=article?articleProduct:"";productFeedback.textContent="Realiza el doble recuento para identificar el producto.";individual.reset();if(photo)individual.photo(photo);
       if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl=photo?URL.createObjectURL(photo):null;
       photoLink.hidden=!photoUrl;
-      if(photoUrl){preview.src=photoUrl;photoLink.href=photoUrl;cameraStatus.textContent="Imagen preparada. Realiza el doble recuento y confirma el total físico.";}else{preview.removeAttribute("src");photoLink.removeAttribute("href");}
+      if(photoUrl){preview.src=photoUrl;photoLink.href=photoUrl;cameraStatus.textContent="Imagen preparada. Realiza el doble recuento y confirma el total físico.";if(article&&individual.mode.value==="ia"&&!analyzing)queueMicrotask(()=>{if(validDialog()&&selectedPhoto===photo&&!analyzing)void analyze.onclick();});}else{preview.removeAttribute("src");photoLink.removeAttribute("href");}
     }
     function clearClip(){recorded.pause();recorded.removeAttribute("src");recorded.load();if(clipUrl)URL.revokeObjectURL(clipUrl);clipUrl=null;review.hidden=true;}
     function stopCamera(discard=true){cameraGeneration++;clearTimeout(recordTimer);recordTimer=null;if(recorder&&recorder.state!=="inactive"){if(discard){recorder.onstop=null;recorder.ondataavailable=null;}try{recorder.stop();}catch{}}recorder=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;live.srcObject=null;liveSection.hidden=true;recordButton.textContent="Grabar vídeo";takePhoto.disabled=false;openCamera.disabled=false;}
@@ -363,7 +378,8 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           const image=imageData(bitmap);
           const {api,workspace}=state();
           const barcode="BarcodeDetector" in window?new BarcodeDetector().detect(bitmap).catch(()=>[]):Promise.resolve([]);
-          const request=async(method)=>invoke(api,"sg10-aguacatin",{workspace,mode:"imagen",text:"Cuenta exclusivamente "+kind+" visibles, "+method+". Cuenta cada objeto físico una sola vez. No cuentes etiquetas, huecos, listones ni caras distintas de la misma caja. No extrapoles cajas ocultas. Si no puedes distinguirlas, devuelve cantidad null y explica por qué. Detalla subtotales por filas o capas. Además identifica la fruta o verdura visible, sin inventar variedad ni calibre y sin usar el pedido como prueba. Si hay productos diferentes, responde MIXTO; si no es posible distinguirlo, DESCONOCIDO. Empieza el campo respuesta con una línea PRODUCTO: seguida solo del nombre genérico del producto o MIXTO/DESCONOCIDO, luego un salto de línea y los detalles del recuento.",image});
+          const countMaterial=article?.unit==="sacos"?"sacos":kind;
+          const request=async(method)=>invoke(api,"sg10-aguacatin",{workspace,mode:"imagen",text:"Cuenta exclusivamente "+countMaterial+" visibles, "+method+". Cuenta cada objeto físico una sola vez. No cuentes etiquetas, huecos, listones ni caras distintas de la misma caja. No extrapoles cajas ocultas. Si no puedes distinguirlas, devuelve cantidad null y explica por qué. Detalla subtotales por filas o capas. Además identifica la fruta o verdura visible, sin inventar variedad ni calibre y sin usar el pedido como prueba. Si hay productos diferentes, responde MIXTO; si no es posible distinguirlo, DESCONOCIDO. Empieza el campo respuesta con una línea PRODUCTO: seguida solo del nombre genérico del producto o MIXTO/DESCONOCIDO, luego un salto de línea y los detalles del recuento.",image});
           feedback.textContent="Primer recuento: filas y capas…";
           const a=await request("de arriba hacia abajo, separando las filas y capas");
           if(!active())return;
@@ -377,6 +393,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           values.labels.value=[...new Set([...labels.map(x=>x.rawValue),...(Array.isArray(a.etiquetas)?a.etiquetas:[]),...(Array.isArray(b.etiquetas)?b.etiquetas:[])].filter(x=>typeof x==="string"))].join(", ").slice(0,300);
           const agreed=aCount!==null&&aCount===bCount;
           const pa=detectedProduct(a),pb=detectedProduct(b),same=pa&&pb&&normalized(pa)===normalized(pb);
+          observations={counts:[aCount,bCount],detected:[pa,pb],details:[String(a.respuesta||"").slice(0,1400),String(b.respuesta||"").slice(0,1400)]};
           productFeedback.textContent=same?"Producto probable: "+pa+". Confirma o corrige.":pa||pb?"Identificación no concluyente: "+(pa||"desconocido")+" / "+(pb||"desconocido")+". Indica el producto manualmente.":"Producto no identificado o mercancía mixta. Indica el producto manualmente.";
           if(same&&!productBefore.trim()&&values.profileProduct.value===productBefore)values.profileProduct.value=pa;
           const title=document.createElement("strong");
@@ -385,7 +402,8 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           const first=document.createElement("p"),second=document.createElement("p");first.textContent="Análisis 1: "+(a.respuesta||"Sin detalle");second.textContent="Análisis 2: "+(b.respuesta||"Sin detalle");detail.append(summary,first,second);
           feedback.replaceChildren(title,detail);
           if(agreed)values.counted.value=String(aCount);
-          if(!training&&client&&!values.expected.value){
+          if(article){try{const history=await api.from("sg10_camera_counts").select("measured,article_feedback").eq("workspace_id",workspace).eq("kind",kind).eq("article_feedback->>product_key",productKey).order("confirmed_at",{ascending:false}).limit(30);if(active()&&!history.error){const samples=history.data.filter(r=>r.article_feedback?.counts?.some(n=>typeof n==="number"));const corrections=samples.filter(r=>r.article_feedback.counts.some(n=>typeof n==="number"&&n!==Number(r.measured))).length;const note=document.createElement("p");note.textContent="Aprendizaje previo de este artículo: "+samples.length+" recuentos con IA, "+corrections+" con diferencias frente al total físico."+(corrections?" Revisa especialmente los bultos ocultos.":"");feedback.append(note);}}catch{}}
+          if(!article&&!training&&client&&!values.expected.value){
             try{const expected=await expectedCount(client,day,kind);if(active()&&expected!==null&&!values.expected.value)values.expected.value=String(expected);}catch{if(active()){const note=document.createElement("p");note.textContent="No se pudo consultar el esperado.";feedback.append(note);}}
           }
           if(active()){values.confirmed.checked=false;compare();if(training)form.dispatchEvent(new Event("change"));}
@@ -411,6 +429,9 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       if(profile?.perLayer&&profile?.layers&&profile.perLayer*profile.layers!==measured)return message.textContent="Las cajas por capa × capas deben coincidir con el recuento real; corrige o deja estos campos vacíos.";
       if(training&&!canTrainPallet())return message.textContent="No tienes permiso para enseñar formatos de palets.";
       const profileSnapshot=JSON.stringify(profile);
+      const confirmedProduct=values.profileProduct.value.trim();
+      if(article&&!confirmedProduct)return message.textContent="Confirma o corrige el nombre del producto.";
+      const articleFeedback=article?{source:article.source,record_id:article.id,ordered_product:articleProduct,product:confirmedProduct,product_key:normalized(confirmedProduct),unit:article.unit,supplier:String(item.supplier||"").slice(0,120),mode,counts:observations?.counts||[],detected:observations?.detected||[],details:observations?.details||[]}:null;
       event.submitter.disabled=true;
       try{
         const {api,workspace}=state();
@@ -418,10 +439,11 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
         const photoHash=originalHash;
         if(current!==revision||!dialog.open||context!==scope()||photo!==selectedPhoto||company!==values.company.value||day!==values.date.value||kind!==values.kind.value||measured!==amount(validNumber(values.counted.value),kind)||!values.confirmed.checked||mode!==individual.mode.value||(mode!=="ia"&&(!individual.valid||measured!==individual.count))||(mode==="serie"&&JSON.stringify(labels)!==JSON.stringify(individual.labels)))throw Error("El recuento cambió; vuelve a verificarlo.");
         if(JSON.stringify(readProfile())!==profileSnapshot)throw Error("El formato del palet cambió; vuelve a verificarlo.");
-        const {error}=await api.from("sg10_camera_counts").insert({workspace_id:workspace,client_id:company,day,kind,measured,expected:Number.isFinite(expected)?expected:null,image_hash:photoHash,barcode_labels:labels,pallet_profile:profile});
+        if(article&&confirmedProduct!==values.profileProduct.value.trim())throw Error("El producto cambió; vuelve a verificarlo.");
+        const {error}=await api.from("sg10_camera_counts").insert({workspace_id:workspace,client_id:company,day,kind,measured,expected:Number.isFinite(expected)?expected:null,image_hash:photoHash,barcode_labels:labels,pallet_profile:profile,...(articleFeedback?{article_feedback:articleFeedback}:{})});
         if(error?.code==="23505")throw Error("Esta misma fotografía ya tiene un recuento confirmado para este cliente y fecha.");
         if(error)throw error;
-        values.confirmed.checked=false;message.textContent=profile?"Recuento guardado. Capacidad aprendida: "+measured+" "+profile.unit+" por palet "+profile.base+".":"Recuento verificado y registrado.";
+        values.confirmed.checked=false;message.textContent=profile?"Recuento guardado. Capacidad aprendida: "+measured+" "+profile.unit+" por palet "+profile.base+".":article?"Recuento guardado como ejemplo del artículo. "+(measured===expected?"Coincide con lo pedido.":measured<expected?"Faltan "+(expected-measured)+" "+article.unit+".":"Sobran "+(measured-expected)+" "+article.unit+"."):"Recuento verificado y registrado.";
         if(profile)window.sgTransportInvalidate?.();
       }catch(error){message.textContent=error.message;}
       finally{event.submitter.disabled=false;}
@@ -1042,7 +1064,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       }
     }
   }
-  const actions={editPhoto:photoForm,removePhoto,camera:()=>cameraForm(false),trainPallet:()=>cameraForm(true),loadInvoices,invoiceDate:setInvoiceDate,importInvoices,reviewInvoice,clients:clientForm,previewClients,rules:ruleForm,splitPurchase};
+  const actions={editPhoto:photoForm,removePhoto,camera:()=>cameraForm(false),cameraArticle:article=>cameraForm(false,article),trainPallet:()=>cameraForm(true),loadInvoices,invoiceDate:setInvoiceDate,importInvoices,reviewInvoice,clients:clientForm,previewClients,rules:ruleForm,splitPurchase};
   window.sg10Ops=(action,...args)=>Promise.resolve().then(()=>actions[action]?.(...args)).catch(error=>toast(error.message));
   return {dialog:openDialog,splitPalletsRemaining,previewClients,settingsView,invoiceView,galleryView,commissionStatus,configureRate,decoratePurchase,afterRender,setTarget};
 }
