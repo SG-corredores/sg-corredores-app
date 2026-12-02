@@ -128,7 +128,9 @@
   #sg-work-print article, #sg-work-print .sg-work-print-columns > section { min-width: 0; }
   #sg-work-print article { break-inside: avoid; page-break-inside: avoid; }
   #sg-work-print > article + article, #sg-work-print > section + section { page-break-before: always; break-before: page; }
-  #sg-work-print .sg-work-print-columns { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 4mm; }
+  #sg-work-print .sg-work-print-columns { display: table; width:100%; table-layout:fixed; border-spacing:0; }
+  #sg-work-print .sg-work-print-columns > section { display:table-cell; width:50%; vertical-align:top; box-sizing:border-box; padding:0 2mm; }
+  #sg-work-print .sg-work-print-columns td:first-child { white-space:nowrap; overflow-wrap:normal; font-size:8pt; }
   #sg-work-print h2, #sg-work-print p { margin: 0 0 1mm; text-align: center; color: black; }
   #sg-work-print h2 { font-size: 12pt; }
   #sg-work-print h3 { font-size: 10pt; margin: 1mm 0; }

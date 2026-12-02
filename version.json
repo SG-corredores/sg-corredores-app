@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.108",
+  "version": "10.0.0-rc.109",
   "news": [
+    "Impresión por cliente y comprador: medición real de filas, dos columnas por hoja antes de saltar de página, cantidades en una línea y cabeceras repetidas. Mantiene clientes separados y espacio para precio y puesto.",
     "Radar conectado directamente a Mercasa, DEFRA y Comisión Europea: referencias publicadas por fecha, histórico desde 2017 y comparación solo con unidades verificadas.",
     "Radar: selección de variedad, nombres completos de las cotizaciones, calibre, calidad y origen separados. No mezcla variedades ni datos genéricos con específicos.",
     "Radar: precios diarios exactos por defecto; referencias históricas y semanales solo al activarlas, con fecha y tipo de cotización visibles. Se evita presentar precios antiguos como actuales.",

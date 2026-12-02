@@ -1010,35 +1010,60 @@
     return printSheet(day, lines.length ? [{title,lines}] : []);
   }
   function printPages({title,lines}, day) {
-    const columns = [];
-    let current = [];
-    let weight = 0;
-    for (const item of lines) {
-      const cost = Math.max(1, Math.ceil((item.product.length+(item.reason?item.reason.length+22:0)) / 25), Math.ceil(item.buyers.length / 17),
-        Math.ceil(item.price.length / 10), Math.ceil(item.supplier.length / 12), Math.ceil(item.quantity.length / 8));
-      if (current.length && weight + cost > 36) {
-        columns.push(current);
-        current = [];
-        weight = 0;
-      }
-      current.push(item);
-      weight += cost;
-    }
-    if (current.length) columns.push(current);
+    // Use real row heights at a conservative A4 landscape print width.
+    // The entire client is paginated in order, two full columns per sheet.
+    const fields = ["quantity","product","price","supplier","buyers"];
+    const renderRow = item => '<tr' + (item.subtotal ? ' class="sg-work-print-group"' : "") + ">" + fields
+      .map(field => "<td>" + (item.noLoad?(field==="product"?"<s>"+esc(item[field])+"</s> <b>NO SE CARGA</b>"+(item.reason?"<div style=\"font-size:0.92em;white-space:pre-wrap\">Motivo: "+esc(item.reason)+"</div>":""):field==="quantity"?"<s>"+esc(item[field])+"</s>":"—"):esc(item[field])) + "</td>").join("") + "</tr>";
     const renderColumn = column => column ? `<section><table>
-      <colgroup><col style="width:13%"><col style="width:38%"><col style="width:15%"><col style="width:18%"><col style="width:16%"></colgroup>
+      <colgroup><col style="width:15%"><col style="width:36%"><col style="width:15%"><col style="width:18%"><col style="width:16%"></colgroup>
       <thead><tr class="sg-print-client"><th colspan="5"><h2>${esc(title)}</h2><p>${esc(day)}</p></th></tr><tr><th>Cant.</th><th>Mercancía</th><th>Precio</th><th>Puesto</th><th>Empleado</th></tr></thead>
-      <tbody>${column.map(item => '<tr' + (item.subtotal ? ' class="sg-work-print-group"' : "") + ">" + ["quantity","product","price","supplier","buyers"]
-        .map(field => "<td>" + (item.noLoad?(field==="product"?"<s>"+esc(item[field])+"</s> <b>NO SE CARGA</b>"+(item.reason?"<div style=\"font-size:0.92em;white-space:pre-wrap\">Motivo: "+esc(item.reason)+"</div>":""):field==="quantity"?"<s>"+esc(item[field])+"</s>":"—"):esc(item[field])) + "</td>").join("") + "</tr>").join("")}</tbody></table></section>` : "<section></section>";
-    let html = "";
-    for (let index = 0; index < columns.length; index += 2) {
-      html += '<article><div class="sg-work-print-columns">' + renderColumn(columns[index]) + renderColumn(columns[index + 1]) + "</div></article>";
+      <tbody>${column.map(renderRow).join("")}</tbody></table></section>` : "<section></section>";
+    const columns = [];
+    let frame;
+    try {
+      frame=document.createElement("iframe");
+      frame.setAttribute("aria-hidden","true");
+      frame.tabIndex=-1;
+      frame.style.cssText="position:fixed;left:-10000px;top:0;width:130mm;height:185mm;visibility:hidden;pointer-events:none;border:0";
+      document.body.append(frame);
+      const doc=frame.contentDocument;
+      doc.open();
+      doc.write('<!doctype html><html><head><meta charset="utf-8"><style>'+printStyle+'</style></head><body><main>'+renderColumn([])+'</main><div id="sg-height" style="height:180mm"></div></body></html>');
+      doc.close();
+      const table=doc.querySelector("table"), body=table.tBodies[0], limit=doc.getElementById("sg-height").getBoundingClientRect().height;
+      if(!limit||!table.getBoundingClientRect().height)throw Error("Print layout unavailable");
+      let current=[];
+      for(const item of lines){
+        body.insertAdjacentHTML("beforeend",renderRow(item));
+        if(current.length && table.getBoundingClientRect().height>limit){
+          columns.push(current);
+          current=[];
+          body.innerHTML=renderRow(item);
+        }
+        current.push(item);
+      }
+      if(current.length)columns.push(current);
+    }catch(error){
+      // Conservative fallback if the embedded browser cannot measure layout.
+      columns.length=0;
+      let current=[],weight=0;
+      for(const item of lines){
+        const cost=Math.max(1,Math.ceil((String(item.product||"").length+(item.reason?item.reason.length+22:0))/25),Math.ceil(String(item.buyers||"").length/17),Math.ceil(String(item.price||"").length/10),Math.ceil(String(item.supplier||"").length/12),Math.ceil(String(item.quantity||"").length/12));
+        if(current.length&&weight+cost>39){columns.push(current);current=[];weight=0;}
+        current.push(item);weight+=cost;
+      }
+      if(current.length)columns.push(current);
+    }finally{frame?.remove();}
+    let html="";
+    for(let index=0;index<columns.length;index+=2){
+      html+='<article><div class="sg-work-print-columns">'+renderColumn(columns[index])+renderColumn(columns[index+1])+"</div></article>";
     }
     return html;
   }
   // Prepare a self-contained printable document; never send business data to an external service.
   let printDocument="";
-  const printStyle="@page{size:A4 landscape;margin:8mm 10mm}body{margin:0;color:#111;background:#fff;font:8.5pt/1.1 Arial,sans-serif}main{width:100%;max-width:100%;box-sizing:border-box}article,.sg-work-print-columns>section{min-width:0}article{break-inside:avoid;page-break-inside:avoid}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4mm}h2,p{margin:0 0 2mm;text-align:center}h2{font-size:12pt;color:#174b35}h3{font-size:10pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:inherit}th,td{border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:1mm 0 2mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:100%;max-width:130mm}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold}button,input,select{display:none!important}";
+  const printStyle="@page{size:A4 landscape;margin:8mm 10mm}body{margin:0;color:#111;background:#fff;font:8.5pt/1.1 Arial,sans-serif}main{width:100%;max-width:100%;box-sizing:border-box}article,.sg-work-print-columns>section{min-width:0}article{break-inside:avoid;page-break-inside:avoid}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:table;width:100%;table-layout:fixed;border-spacing:0}.sg-work-print-columns>section{display:table-cell;width:50%;vertical-align:top;box-sizing:border-box;padding:0 2mm}.sg-work-print-columns td:first-child{white-space:nowrap;overflow-wrap:normal;font-size:8pt}h2,p{margin:0 0 2mm;text-align:center}h2{font-size:12pt;color:#174b35}h3{font-size:10pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:inherit}th,td{border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:1mm 0 2mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:100%;max-width:130mm}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold}button,input,select{display:none!important}";
   window.sg10NativePrintDocument=()=>{const html=printDocument;printDocument="";return html;};
   window.sg10PrintPrepared=(target,title="SG Corredores")=>{
     if(!target||!target.children.length){toast("No hay mercancía para imprimir.");return false;}
