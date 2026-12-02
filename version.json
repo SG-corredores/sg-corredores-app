@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.126",
+  "version": "10.0.0-rc.127",
   "news": [
+    "Recepción: listado de mercancía visible al entrar; resumen de género pendiente plegado hasta seleccionarlo. Las confirmaciones conservan cliente, fecha y posición de la lista.",
     "Compras: solo mercancía realmente pendiente de comprar; el puesto registrado descuenta la compra aunque falte precio. Las compras parciales muestran únicamente la cantidad restante.",
     "Pedidos: corregido el conflicto con el formulario antiguo; tres columnas reales y botones de cantidad y precio con selector de unidades visible.",
     "Pedidos: entrada en tres columnas como la hoja, sugerencias de productos del historial y selección de unidades al tocar cantidad o precio.",
