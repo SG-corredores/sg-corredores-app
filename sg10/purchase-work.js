@@ -529,7 +529,7 @@
       + '<label>Fecha<input type="date" id="sgWorkDate" value="' + esc(day) + '"></label>'
       + '<label>Producto<input id="sgWorkFilter" type="search" value="' + esc(productFilter) + '"></label>'
       + '</div><div class="actions"><button type="button" id="sgWorkGroup">' + (grouped ? "Ver por cliente y línea" : "Agrupar productos")
-      + '</button><button type="button" id="sgWorkPrint">Imprimir / PDF</button>'
+      + '</button><button type="button" id="sgWorkPrint">Imprimir / PDF</button><button type="button" id="sgWorkPrintBuyer">Imprimir por comprador</button>'
       + (role === "owner" && loaded ? '<button type="button" id="sgWorkNames">Nombres de empleados</button>' : "")
       + "</div>"
       + (rows.length ? (grouped ? [...groupsFor(rows)].map(([groupKey, lines]) =>
@@ -543,6 +543,7 @@
     $("sgWorkFilter").onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); event.target.blur(); } };
     $("sgWorkGroup").onclick = () => { grouped = !grouped; draw(); };
     $("sgWorkPrint").onclick = () => printList(day, "", productFilter, grouped);
+    $("sgWorkPrintBuyer").onclick = () => choosePrintBuyer(day);
     if ($("sgWorkNames")) $("sgWorkNames").onclick = () => configureNames();
     for (const details of panel.querySelectorAll("details")) details.ontoggle = () => {
       if (!details.isConnected) return;
@@ -761,8 +762,9 @@
       const section = document.createElement("div");
       section.className = "actions";
       section.innerHTML = '<button type="button" data-print-orders>Imprimir cliente</button>'
-        + '<button type="button" data-print-all>Imprimir todos</button>';
+        + '<button type="button" data-print-all>Imprimir todos</button><button type="button" data-print-buyer>Imprimir por comprador</button>';
       table.after(section);
+      section.querySelector("[data-print-buyer]").onclick = () => choosePrintBuyer(sgClientDate());
       section.querySelector("[data-print-orders]").onclick = () => printOrders($("dailyClient").value, sgClientDate(), page === "quienpidehoy" ? "today" : summary);
       section.querySelector("[data-print-all]").onclick = () => printOrders("", sgClientDate(), page === "quienpidehoy" ? "today" : summary);
     }
@@ -974,6 +976,24 @@
     const documents = [...groups.values()].sort((a,b) => a.company.localeCompare(b.company,"es"))
       .map(({company,lines}) => ({title:heading+company,lines}));
     return printSheet(day, documents);
+  }
+  function choosePrintBuyer(day) {
+    if (!loaded) return toast("Sincroniza la lista de empleados para imprimir.");
+    const dialog=document.createElement("dialog");
+    dialog.innerHTML='<h2>Imprimir por comprador</h2><label>Comprador<select><option value="">Seleccionar comprador</option>'+memberOptions("",buyersSorted().filter(b=>role==="owner"||ownVisible(b.id)))+'</select></label><div class="actions"><button type="button" data-print>Imprimir</button><button type="button" data-close>Cancelar</button></div>';
+    document.body.append(dialog);
+    dialog.onclose=()=>dialog.remove();
+    dialog.querySelector("[data-close]").onclick=()=>dialog.close();
+    dialog.querySelector("[data-print]").onclick=()=>{
+      const id=dialog.querySelector("select").value;
+      if(!id)return toast("Selecciona un comprador.");
+      const rows=listRows(day,id,"");
+      const groups=new Map();
+      for(const row of rows){const key=d(row).clientId;if(!groups.has(key))groups.set(key,{company:clientName(row),lines:[]});groups.get(key).lines.push(printLine(row,remaining(row),"",true));}
+      const documents=[...groups.values()].sort((a,b)=>a.company.localeCompare(b.company,"es")).map(g=>({title:"Compra · "+person(id)+" · "+g.company,lines:g.lines}));
+      if(printSheet(day,documents))dialog.close();
+    };
+    dialog.showModal();
   }
   function printList(day, assignee, filter, compact) {
     if (!loaded) { toast("Sincroniza la lista de empleados para imprimir."); return false; }
