@@ -69,6 +69,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
   let invoiceError = "";
   const state = connection;
   const roleOwner = () => state().role === "owner" && !state().user?.is_anonymous;
+  const canTrainPallet = () => { const s=state(); return !!s.user && !s.user.is_anonymous && (roleOwner() || (s.role==="employee" && s.workspace==="abcdbeef-08b8-4d42-ac70-07ac691ae59a" && s.user.id==="540ef131-2520-45ba-813f-df5111fe0697")); };
   const scope = () => (state().workspace ?? "") + ":" + (state().user?.id ?? "");
   function setTarget(id) { target = id; }
 
@@ -210,7 +211,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
   }
 
   function cameraForm(training=false) {
-    if(training&&!roleOwner())throw Error("Apartado exclusivo del propietario.");
+    if(training&&!canTrainPallet())throw Error("No tienes permiso para enseñar formatos de palets.");
     const dialog = openDialog(training?"Enseñar a la IA · formatos de palets":"Recuento preciso de mercancía");
     const {records} = state();
     const context = scope();
@@ -368,7 +369,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       const profile=readProfile();
       if(profile&&(!profile.product||!Number.isSafeInteger(measured)||measured<1||kind==="pales"||(kind==="cajas"&&profile.unit!=="cajas")))return message.textContent="Para aprender indica el producto y cuenta las cajas o sacos de un único palet completo.";
       if(profile?.perLayer&&profile?.layers&&profile.perLayer*profile.layers!==measured)return message.textContent="Las cajas por capa × capas deben coincidir con el recuento real; corrige o deja estos campos vacíos.";
-      if(training&&!roleOwner())return message.textContent="Acceso exclusivo del propietario.";
+      if(training&&!canTrainPallet())return message.textContent="No tienes permiso para enseñar formatos de palets.";
       const profileSnapshot=JSON.stringify(profile);
       event.submitter.disabled=true;
       try{
