@@ -42,6 +42,10 @@ export function createOrderVoice(space, user, api) {
     return new Promise(resolve=>{
       let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};
       const utterance=new SpeechSynthesisUtterance(text);utterance.lang="es-ES";
+      const voices=speech.getVoices().filter(v=>/^es(?:-|_)/i.test(v.lang));
+      const female=voices.find(v=>/elvira|helena|monica|mónica|paulina|lucia|lucía|laura|sabina|female|mujer/i.test(v.name));
+      if(!female){finish(false);return;}
+      utterance.voice=female;utterance.lang=female.lang;utterance.rate=0.93;utterance.pitch=0.97;
       const timer=setTimeout(()=>{finish(false);try{speech.cancel();}catch{}},6500);
       utterance.onend=()=>finish(true);utterance.onerror=()=>finish(false);
       try{speech.resume();speech.speak(utterance);}catch{finish(false);}
@@ -54,7 +58,7 @@ export function createOrderVoice(space, user, api) {
     try{
       const {data:{session}}=await api.auth.getSession();
       if(!session?.access_token||token!==generation||!visible())return false;
-      const response=await fetch("https://zyzcnosaavvcijsmcowq.supabase.co/functions/v1/sg-aguacatin-voz",{method:"POST",cache:"no-store",signal:abort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token,"apikey":"sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7"},body:JSON.stringify({text})});
+      const response=await fetch("https://zyzcnosaavvcijsmcowq.supabase.co/functions/v1/sg-aguacatin-voz",{method:"POST",cache:"no-store",signal:abort.signal,headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token,"apikey":"sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7"},body:JSON.stringify({text,style:"notification"})});
       if(!response.ok)return false;
       const blob=await response.blob();if(token!==generation||!visible()||!blob.size)return false;
       url=URL.createObjectURL(blob);const player=new Audio(url);audio=player;
@@ -73,8 +77,8 @@ export function createOrderVoice(space, user, api) {
     try{
       while(queue.length&&visible()&&token===generation){
         const text=queue.shift();
-        let ok=native?await serverVoice(text,token):await browserVoice(text);
-        if(!ok&&visible()&&token===generation)ok=native?await browserVoice(text):await serverVoice(text,token);
+        let ok=await serverVoice(text,token);
+        if(!ok&&visible()&&token===generation)ok=await browserVoice(text);
         if(!ok&&visible()&&token===generation)await tone();
       }
     }finally{running=false;if(queue.length&&visible()&&token===generation)void play();}
