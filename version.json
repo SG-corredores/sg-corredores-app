@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.124",
+  "version": "10.0.0-rc.125",
   "news": [
+    "Pedidos: corregido el conflicto con el formulario antiguo; tres columnas reales y botones de cantidad y precio con selector de unidades visible.",
     "Pedidos: entrada en tres columnas como la hoja, sugerencias de productos del historial y selección de unidades al tocar cantidad o precio.",
     "Avisos de nuevos pedidos: voz femenina independiente de Aguacatín, con ritmo suave.",
     "APK RC57: SDK de Firebase, registro de dispositivo autenticado y receptor nativo de avisos de pedidos; envío remoto pendiente de configurar credenciales de servidor.",
