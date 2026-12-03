@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.130",
+  "version": "10.0.0-rc.131",
   "news": [
+    "Impresión Android: compatibilidad con APK 1.5 y 1.6 o posteriores; renovación de caché web.",
     "Cambiar fecha del pedido: botón visible en la cabecera de Pedidos.",
     "Pedidos: botón visible Cambiar fecha para trasladar varios productos pendientes a otra jornada.",
     "Invitaciones de clientes por WhatsApp: enlace de instalación limpio y código personal separado, activable desde el icono del iPhone o desde Android. Compatible con enlaces anteriores.",
