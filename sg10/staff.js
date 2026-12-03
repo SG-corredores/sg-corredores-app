@@ -342,14 +342,17 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
   const historic=document.createElement("label");historic.dataset.marketHistoryLabel="";historic.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap";
   const historicCheck=document.createElement("input");historicCheck.type="checkbox";historicCheck.dataset.marketHistory="";historicCheck.style.cssText="width:20px;min-width:20px;height:20px";
   historic.append(historicCheck,document.createTextNode("Mostrar referencias anteriores y semanales (no son precios del día)"));
-  content.querySelector("[data-day]").closest("label").after(historic);
+  const latestLabel=document.createElement("label");latestLabel.dataset.latestDateLabel="";latestLabel.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap";
+  const latestCheck=document.createElement("input");latestCheck.type="checkbox";latestCheck.checked=true;latestCheck.dataset.latestDate="";latestCheck.style.cssText="width:20px;min-width:20px;height:20px";
+  latestLabel.append(latestCheck,document.createTextNode("Última cotización disponible (automático)"));
+  content.querySelector("[data-day]").closest("label").after(latestLabel,historic);
   const varietyLabel=document.createElement("label");varietyLabel.dataset.varietyLabel="";varietyLabel.textContent="Variedad";
   const varietySelect=document.createElement("select");varietySelect.dataset.variety="";varietySelect.add(new Option("Todas las variedades",""));varietyLabel.append(varietySelect);
   content.querySelector("[data-query]").closest("label").after(varietyLabel);
   const el=sel=>content.querySelector(sel),output=el("[data-output]"),status=el("[data-status]");
   if(radarOnly){
     const filters=document.createElement("div");filters.className="sg-radar-filters";
-    const fields=[el("[data-query]").closest("label"),el("[data-variety-label]"),el("[data-day]").closest("label"),el("[data-days]").closest("label"),el("[data-market-history-label]"),el("[data-offer]"),el("[data-client-label]"),el("[data-refresh]")];
+    const fields=[el("[data-query]").closest("label"),el("[data-variety-label]"),el("[data-day]").closest("label"),el("[data-days]").closest("label"),el("[data-market-history-label]"),el("[data-offer]"),el("[data-client-label]"),el("[data-refresh]"),latestLabel];
     for(const field of fields){if(field!==fields[2]&&field!==fields[3])field.classList.add("sg-radar-wide");filters.append(field);}
     content.insertBefore(filters,status);
   }
@@ -358,7 +361,25 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
   let tab=(radarOnly?sgRadarItems:sgMarketHomeItems).some(x=>x[0]===initialTab)?initialTab:"prices",data=null,cacheKey="",orderSource,purchaseSource,marketBrief=null,marketHistory=[],marketBriefDay="",marketBriefLoading=false,marketBriefError="",marketRequest=0;
   const e=html,number=v=>qty(Math.round(v*1000)/1000),money=v=>fmt(v),unit=u=>u==="pales"?"palets":u,pu=u=>u==="pale"?"palet":u;
   const active=()=>sgCanUseMarket()&&workspace+":"+user?.id===scope;
-  const externalTab=()=>["compare","report","national","origin","international","market","season"].includes(tab);
+  const quoteTab=()=>["compare","report","national","origin","international"].includes(tab);
+  const externalTab=()=>quoteTab()||["market","season"].includes(tab);
+  const autoQuote=()=>quoteTab()&&latestCheck.checked;
+  const queryDay=()=>autoQuote()?today():el("[data-day]").value||today();
+  function validQuote(q,day){
+    return q&&typeof q.product==="string"&&typeof q.market==="string"&&typeof q.price==="number"&&Number.isFinite(q.price)&&q.price>=0&&typeof q.unit==="string"&&typeof q.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&q.date<=day&&sgMarketQuoteCategory(q,tab)&&sgMarketQuoteMatch(q,el("[data-query]").value);
+  }
+  function quotePool(day){
+    const unique=new Map();
+    for(const b of marketHistory)for(const q of Array.isArray(b.report?.quotes)?b.report.quotes:[]){
+      if(!validQuote(q,day)||q.date>b.report_date)continue;
+      const key=JSON.stringify([sgMarketIdentity(q),sgMarketNorm(q.market),sgMarketNorm(q.country),sgMarketNorm(q.stage),sgMarketNorm(q.unit),sgMarketNorm(q.kind),sgMarketNorm(q.origin),sgMarketNorm(q.caliber||q.calibre),sgMarketNorm(q.grade||q.quality),q.date,q.period_type,q.period_start,q.period_end]);
+      if(!unique.has(key))unique.set(key,q);
+    }
+    return [...unique.values()];
+  }
+  const isDaily=q=>q.period_type==="daily"&&(!q.period_start||q.period_start===q.date)&&(!q.period_end||q.period_end===q.date);
+  const isPublication=q=>q.period_type==="publication";
+  const isPeriod=q=>["weekly","monthly","ten_day","annual"].includes(q.period_type);
   const match=product=>data.n(el("[data-query]").value).split(" ").every(word=>data.n(product).includes(word));
   async function loadMarketBrief(day,force=false){
     if(!active()||!dialog.open||(!force&&marketBriefDay===day))return;
@@ -372,17 +393,29 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
   }
   function renderMarketBrief(day){
     if(marketBriefLoading)return '<div class="card"><p>Consultando informe diario…</p></div>';
-    const brief=marketBrief||{report_date:day,headline:"Sin informe para la fecha elegida",report:{}},report=brief.report||{};
+    const pool=quoteTab()?quotePool(day):[];
+    const chosen=el("[data-variety]").value;
+    const matching=chosen?pool.filter(q=>sgMarketIdentity(q)===chosen):pool;
+    let automaticPeriod=false;
+    if(autoQuote()){
+      const daily=matching.filter(q=>isDaily(q)||isPublication(q)),periods=matching.filter(isPeriod);
+      const candidates=daily.length?daily:periods;
+      automaticPeriod=!daily.length&&periods.length>0;
+      const latest=candidates.reduce((date,q)=>q.date>date?q.date:date,"");
+      day=latest||today();
+      el("[data-day]").value=day;
+    }
+    const brief=(quoteTab()?marketHistory.find(b=>b.report_date===day)||marketHistory.find(b=>Array.isArray(b.report?.quotes)&&b.report.quotes.some(q=>validQuote(q,day)&&q.date===day)):marketBrief)||{report_date:day,headline:"Sin informe para la fecha elegida",report:{}},report=brief.report||{};
     const sourceLinks='<details><summary>Consultar fuentes de mercados</summary><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercasa.es/red-de-mercas/">España · toda la red Mercasa</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.mercamadrid.es/buscador-estadisticas/">Mercamadrid</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.mercabarna.es/serveis/estadistiques-productes.php/">Mercabarna</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://rnm.franceagrimer.fr/rnm/">Francia · RNM / Rungis</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.boerenbond.be/markten/fruit/peren/peren-conference">Bélgica · pera Conferencia VBT</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.bmel-statistik.de/preise/obst-und-gemuese">Alemania · BLE</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.bmti.it/app-prezzi-ortofrutta-ingrosso/">Italia · BMTI</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://regsima.gpp.pt/regsima/consulta/mercados/consultamercados">Portugal · SIMA</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://agridata.ec.europa.eu/extensions/Dataportal/fruit-and-vegetables.html">Unión Europea · histórico de precios</a></p><p><a target="_blank" rel="noopener noreferrer" href="https://www.gov.uk/government/statistical-data-sets/wholesale-fruit-and-vegetable-prices-weekly-average">Reino Unido · DEFRA</a></p></details>';
     const sources=Array.isArray(report.sources)?report.sources:[];
     const safeSource=url=>{try{const u=new URL(url);return u.protocol==="https:"&&["mercamadrid.es","mercasa.es","mapa.gob.es","aemet.es","mercasevilla.com","mercalicante.com","mercabarna.es","mercabilbao.eus","mercavalencia.es","juntadeandalucia.es","hortoinfo.es","pizarraalmeria.es","cultivot.com","valenciafruits.com","agroponiente.com","agroejido.com","casi.es","launion.es","vegacaniada.com","agrupa2.com","europa.eu","vlaanderen.be","vbt.eu","belorta.be","boerenbond.be","franceagrimer.fr","rnm.franceagrimer.fr","rungisinternational.com","indexbox.io","data.gouv.fr","bmel-statistik.de","govdata.de","data.gov.de","bmti.it","prezzietariffe.it","gpp.pt","agricultura.gov.pt","gov.uk","datos.madrid.es"].some(domain=>u.hostname===domain||u.hostname.endsWith("."+domain))?u.href:"";}catch{return "";}};
     const signals=Array.isArray(report.signals)?report.signals:[];
-    const filterQuote=q=>q&&typeof q.product==="string"&&typeof q.market==="string"&&typeof q.price==="number"&&Number.isFinite(q.price)&&q.price>=0&&typeof q.unit==="string"&&typeof q.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&q.date<=day&&sgMarketQuoteCategory(q,tab)&&sgMarketQuoteMatch(q,el("[data-query]").value);
+    const filterQuote=q=>validQuote(q,day);
     const exactDaily=q=>q.date===day&&q.period_type==="daily"&&(!q.period_start||q.period_start===day)&&(!q.period_end||q.period_end===day);
     const exactPublished=q=>q.date===day&&q.period_type==="publication";
     const exactPeriod=q=>q.date===day&&["weekly","monthly","ten_day","annual"].includes(q.period_type);
-    const allDay=(Array.isArray(report.quotes)?report.quotes:[]).filter(filterQuote);
-    let quotes=allDay.filter(q=>exactDaily(q)||exactPublished(q)||(el("[data-market-history]").checked&&exactPeriod(q)));
+    const allDay=quoteTab()?pool.filter(filterQuote):(Array.isArray(report.quotes)?report.quotes:[]).filter(filterQuote);
+    let quotes=allDay.filter(q=>exactDaily(q)||exactPublished(q)||((automaticPeriod||el("[data-market-history]").checked)&&exactPeriod(q)));
     let historyNotice=quotes.some(exactPublished)?'<p class="muted"><b>Referencias de Mercasa del '+e(day)+'.</b> La fecha es la publicada por la fuente; Mercamadrid se actualiza semanalmente. Consulta unidad y tipo de precio.</p>':"";
     if(quotes.some(exactPeriod))historyNotice+='<p class="muted">Se incluyen periodos semanales o de otra duración terminados en la fecha elegida. No son precios diarios.</p>';
     if(el("[data-market-history]").checked&&["compare","national","origin","international","report"].includes(tab)){
@@ -402,6 +435,7 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
     for(const [key,label] of [...availableVarieties].sort((a,b)=>a[1].localeCompare(b[1],"es")))vselect.add(new Option(label,key));
     if(availableVarieties.has(selectedVariety)){vselect.value=selectedVariety;quotes=quotes.filter(q=>sgMarketIdentity(q)===selectedVariety);}
     if(!quotes.length&&!marketBriefError&&!historyNotice)historyNotice='<p><b>No hay cotizaciones diarias importadas para '+e(day)+'.</b> Activa las referencias anteriores o consulta el mercado original.</p>'+sourceLinks;
+    if(autoQuote()&&quotes.length)historyNotice='<p class="muted"><b>Última cotización disponible: '+e(day)+'.</b> '+(day<today()?'Aún no hay una referencia más reciente para este filtro. ':'')+(automaticPeriod?'Referencia de periodo, no precio diario. ':'')+'</p>'+historyNotice;
     if(marketBriefError)historyNotice='<p>'+e(marketBriefError)+'</p>'+sourceLinks;
     
     if(tab==="compare"){
@@ -446,7 +480,8 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
   }
   function paint(){
     if(!active()){dialog.close();return;}
-    const day=el("[data-day]").value||today(),days=Number(el("[data-days]").value),ck=day+":"+days;
+    if(!quoteTab()&&latestCheck.checked)el("[data-day]").value=today();
+    const day=queryDay(),days=Number(el("[data-days]").value),ck=day+":"+days;
     if(!data||ck!==cacheKey||orderSource!==records.orders||purchaseSource!==records.purchases){
       data=sgCommercialStats(records.orders,records.purchases,day,days);cacheKey=ck;orderSource=records.orders;purchaseSource=records.purchases;
     }
@@ -456,6 +491,7 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
       if(show)node.style.removeProperty("display");
       else node.style.setProperty("display","none","important");
     };
+    showFilter(latestLabel,quoteTab());
     showFilter(el("[data-variety-label]"),["compare","report","national","origin","international","market"].includes(tab));
     showFilter(el("[data-market-history-label]"),["compare","report","national","origin","international"].includes(tab));
     showFilter(el("[data-offer]"),tab==="radar");
@@ -541,8 +577,8 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
   }
   for(const b of content.querySelectorAll("[data-tab]"))b.onclick=()=>{tab=b.dataset.tab;paint();};
   if(radarOnly)el("[data-radar-nav]").onchange=event=>{tab=event.target.value;el("[data-variety]").value="";paint();};
-  let timer;content.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(paint,120);});content.addEventListener("change",()=>{clearTimeout(timer);paint();});
-  el("[data-refresh]").onclick=async()=>{if(!active())return;const b=el("[data-refresh]");b.disabled=true;try{await sync(true);data=null;if(externalTab())await loadMarketBrief(el("[data-day]").value||today(),true);paint();if(!$("status").textContent.startsWith("●"))status.textContent="No se ha podido confirmar la actualización. Se muestran los datos disponibles.";}finally{b.disabled=false;}};
+  let timer;content.addEventListener("input",event=>{if(event.target===el("[data-day]"))latestCheck.checked=false;clearTimeout(timer);timer=setTimeout(paint,120);});content.addEventListener("change",event=>{if(event.target===el("[data-day]"))latestCheck.checked=false;clearTimeout(timer);paint();});
+  el("[data-refresh]").onclick=async()=>{if(!active())return;const b=el("[data-refresh]");b.disabled=true;try{await sync(true);data=null;if(externalTab())await loadMarketBrief(queryDay(),true);paint();if(!$("status").textContent.startsWith("●"))status.textContent="No se ha podido confirmar la actualización. Se muestran los datos disponibles.";}finally{b.disabled=false;}};
   dialog.addEventListener("close",()=>clearTimeout(timer),{once:true});paint();
 }
 
