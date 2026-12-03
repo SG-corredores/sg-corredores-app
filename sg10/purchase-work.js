@@ -1132,7 +1132,8 @@
     const clean=target.cloneNode(true);clean.querySelectorAll("button,input,select,script,iframe,object,embed,link,style").forEach(e=>e.remove());
     printDocument='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+printStyle+'</style></head><body><main>'+clean.innerHTML+'</main></body></html>';
     if(navigator.userAgent.includes("SGCorredoresAndroid/")){
-      if(!navigator.userAgent.includes("SGCorredoresAndroid/1.5")){
+      const nativeVersion=navigator.userAgent.match(/\bSGCorredoresAndroid\/(\d+)\.(\d+)(?:\b|\.)/);
+      if(!nativeVersion||Number(nativeVersion[1])<1||(Number(nativeVersion[1])===1&&Number(nativeVersion[2])<5)){
         printDocument="";document.body.classList.remove("sg-work-print-active");
         if(confirm("Para imprimir desde la APK necesitas la actualización Android con impresión nativa. ¿Buscar actualización ahora?"))location.href="./native-update";
         return false;
