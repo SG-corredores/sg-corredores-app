@@ -112,7 +112,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
   let muted = [];
   let active = true;
   let expanded = false;
-  let pushReady = false;
+  let pushReady = false, pushBusy = false, pushMessage = "";
   const pushPreference = "sg10-push:" + space + ":" + user;
   function currentPushPreference(value) {
     try {
@@ -121,7 +121,14 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     } catch { return null; }
   }
   async function restorePush() {
-    if (!portal&&nativeFcm()){if(currentPushPreference()==="on"){await subscribePush(api,space,user);if(active){pushReady=true;draw();}}return;}
+    if (!portal&&nativeFcm()){
+      if(currentPushPreference()==="off"||!active||pushReady||pushBusy)return;
+      pushBusy=true;
+      try{await subscribePush(api,space,user);if(active){pushReady=true;currentPushPreference("on");pushMessage="Firebase: dispositivo registrado. Prueba con un pedido desde otro móvil.";}}
+      catch(error){pushReady=false;pushMessage="Firebase: "+(error?.message||"No se pudo registrar el dispositivo.");}
+      finally{pushBusy=false;if(active)draw();}
+      return;
+    }
     if (portal || !("Notification" in window) || Notification.permission !== "granted" || currentPushPreference() === "off") return;
     const registration = await navigator.serviceWorker?.getRegistration();
     const previous = await registration?.pushManager?.getSubscription();
@@ -143,12 +150,13 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       button.textContent = "🔔 Avisos" + (unreadCount ? " (" + unreadCount + ")" : "");
     }
     if (!expanded) return;
-    const nativeAlertTools=!portal&&/SGNativeAlerts\/1/.test(navigator.userAgent)?'<div class="sg10-tools"><button data-native-alert-test>Probar sonido Android</button><button data-native-alert-settings>Ajustes de sonido Android</button></div><p class="muted">Prueba local del sonido. El registro Firebase requiere activar los avisos; el envío desde el servidor debe estar configurado.</p>':'';
+    const nativeAlertTools=!portal&&/SGNativeAlerts\/1/.test(navigator.userAgent)?'<div class="sg10-tools"><button data-native-alert-test>Probar sonido Android</button><button data-native-alert-settings>Ajustes de sonido Android</button></div><p class="muted">Prueba local del canal Android. No confirma la entrega remota desde Firebase.</p>':'';
     panel.innerHTML = nativeAlertTools + '<div class="sg10-tools"><button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
       + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Voz solo para pedidos nuevos</label><button type="button" data-test-voice>Probar sonido</button>' : '')
       + (portal ? '<details><summary>Preferencias de avisos push</summary>' + Object.entries(names).map(([kind,label]) =>
         '<label class="sg10-check"><input type="checkbox" data-kind="' + kind + '"' + (muted.includes(kind) ? '' : ' checked') + '> ' + esc(label) + '</label>').join('') + '</details>' : '<p class="muted">Avisos en la campana. Solo los pedidos nuevos tienen voz dentro de la app. Activa el sonido con pantalla apagada para recibir un aviso del sistema por pedido nuevo (Chrome compatible).</p>')
-      + '<p data-message role="status"></p><ul class="sg10-notices">'
+      + (!portal&&/SGCorredoresAndroid/.test(navigator.userAgent)?'<p class="muted" role="status">'+esc(nativeFcm()?(pushBusy?"Registrando dispositivo en Firebase…":pushReady?"Firebase: dispositivo registrado.":currentPushPreference()==="off"?"Avisos externos desactivados.":"Firebase: dispositivo no registrado. Pulsa Activar sonido."):"APK sin Firebase: actualiza la aplicación Android a RC57 o posterior.")+'</p>':"")
+      + '<p data-message role="status">'+esc(pushMessage)+'</p><ul class="sg10-notices">'
       + eventRows.map(row => '<li><button data-id="' + row.id + '"><strong>' + esc(names[row.kind] ?? row.kind) + '</strong> '
         + esc([row.client_name,row.kind === "mensaje_cliente" ? String(row.article).slice(0,100) : row.article,row.actor_name].filter(Boolean).join(" · ")) + '<small>'
         + esc(new Date(row.created_at).toLocaleString("es-ES",{ timeZone:"Europe/Madrid" })) + '</small></button></li>').join('')
@@ -179,8 +187,9 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     draw();
   }
   function errorMessage(error) {
+    pushMessage=String(error?.message||"Error desconocido");
     const message = panel.querySelector("[data-message]");
-    if (message) message.textContent = error.message;
+    if (message) message.textContent = pushMessage;
   }
   function open(expand) {
     expanded = expand;
@@ -206,13 +215,16 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       if (control.hasAttribute("data-test-voice") && !voice?.test()) errorMessage(Error("Activa los avisos por voz para probar el sonido."));
       if (control.hasAttribute("data-mark")) await update({read_through:Math.max(readThrough,eventRows[0]?.id ?? 0)});
       if (control.hasAttribute("data-push")) {
-        await subscribePush(api,space,user);
+        if(pushBusy)return;
+        pushBusy=true;pushMessage="Registrando dispositivo…";draw();
+        try{await subscribePush(api,space,user);}finally{pushBusy=false;}
         currentPushPreference("on");
         pushReady = true;
         draw();
         errorMessage(Error("Dispositivo registrado para recibir avisos."));
       }
       if (control.hasAttribute("data-unpush")) {
+        if(pushBusy){errorMessage(Error("El registro está en curso. Vuelve a pulsar al terminar."));return;}
         await detachPush(api,user);
         currentPushPreference("off");
         pushReady = false;
@@ -223,7 +235,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
         const row = eventRows.find(row => String(row.id) === control.dataset.id);
         if (row) { open(false); onOpen(row); }
       }
-    } catch (error) { errorMessage(error); }
+    } catch (error) { draw();errorMessage(error); }
   };
   panel.onchange = ({target}) => {
     if (target.hasAttribute("data-order-voice")) {
