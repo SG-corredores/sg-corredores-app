@@ -1,6 +1,6 @@
 import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.131";
 
-export const version = "10.0.0-rc.131";
+export const version = "10.0.0-rc.132";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -56,10 +56,27 @@ export async function invoke(api, fn, body) {
 }
 
 const nativeFcm=()=>/SGNativeFCM\/1/.test(navigator.userAgent);
-let fcmPending=null;
-window.sgNativeFcmReceive=(id,token,error)=>{if(fcmPending?.id!==id)return;const req=fcmPending;fcmPending=null;clearTimeout(req.timer);if(error||!token)req.reject(Error(error||"Firebase no devolvió el identificador."));else req.resolve(token);};
-function requestNativeToken(){if(fcmPending)return Promise.reject(Error("Registro de dispositivo en curso."));return new Promise((resolve,reject)=>{const id=crypto.randomUUID();const timer=setTimeout(()=>{if(fcmPending?.id===id){fcmPending=null;reject(Error("No respondió Firebase. Vuelve a probar."));}},20000);fcmPending={id,timer,resolve,reject};location.href="./native-fcm-token?id="+encodeURIComponent(id);});}
-export async function subscribePush(api, workspace, user) {
+// The same ES module can be imported under several cache-busting URLs.
+ // Keep one request across module instances and install its callback immediately before navigation.
+ const fcmState=window[Symbol.for("sg10.nativeFcmState")]??={pending:null};
+ function requestNativeToken(){
+   if(fcmState.pending)return fcmState.pending.promise;
+   const id=crypto.randomUUID();
+   let resolve,reject;
+   const promise=new Promise((ok,fail)=>{resolve=ok;reject=fail;});
+   const timer=setTimeout(()=>{if(fcmState.pending?.id===id){fcmState.pending=null;reject(Error("No respondió Firebase en 45 segundos. Comprueba los permisos y vuelve a probar."));}},45000);
+   fcmState.pending={id,promise,timer};
+   window.sgNativeFcmReceive=(receivedId,token,error)=>{
+     if(fcmState.pending?.id!==receivedId||receivedId!==id)return;
+     clearTimeout(timer);fcmState.pending=null;
+     if(error||!token)reject(Error(error||"Firebase no devolvió el identificador."));
+     else resolve(token);
+   };
+   try{location.href=new URL("native-fcm-token?id="+encodeURIComponent(id),location.href).href;}
+   catch(error){clearTimeout(timer);fcmState.pending=null;reject(error);}
+   return promise;
+ }
+ export async function subscribePush(api, workspace, user) {
   if(nativeFcm()){
     const token=await requestNativeToken();
     const old=localStorage.getItem("sg10-native-fcm-token:"+user);
