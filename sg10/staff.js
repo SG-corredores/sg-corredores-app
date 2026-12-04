@@ -1,6 +1,6 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.132";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.133";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.131";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -587,7 +587,7 @@ function openMore() {
   const menu = document.createElement("div");
   menu.className = "sg10-more-menu";
   const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Listas de compra","micompra"],
-    ["Buscar producto","consultar"],["Herramientas comerciales","commercial"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Ajustes","ajustes"]];
+    ["Buscar producto","consultar"],["Herramientas comerciales","commercial"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Modo coche","car"],["Ajustes","ajustes"]];
   for (const [label,target] of sections) {
     if (target==="portal" && (role !== "owner" || user?.is_anonymous)) continue;
     if (target==="commercial" && !sgCanUseMarket()) continue;
@@ -600,13 +600,65 @@ function openMore() {
       if(target==="portal") operations.previewClients();
       else if(target==="walkie") walkie.open();
       else if(target==="commercial") sgOpenCommercial();
+      else if(target==="car") sgSetCarMode(!sgCarMode);
       else go(target);
     };
     menu.append(button);
   }
   dialog.querySelector("[data-content]").append(menu);
 }
-function updateNav() {
+// Optional parked-car layout; use the existing authenticated staff routes and order editor.
+ const sgCarUrl = new URL(location.href);
+ let sgCarMode = sgCarUrl.searchParams.get("modo")==="coche";
+ let sgCarConfirmed = false;
+ const sgCarCss = document.createElement("style");
+ sgCarCss.textContent = `
+ body.sg-car #app #nav button {min-height:60px!important;font-size:clamp(16px,2.4vw,23px)!important}
+ body.sg-car #content .sg-car-home {padding:16px;background:#103b29;color:#fff;border-radius:16px;margin:8px 0 16px}
+ body.sg-car #content:has(>.sg-car-home)>:not(.sg-car-home){display:none!important}
+ body.sg-car .sg-car-heading {font-size:clamp(24px,4vw,36px);margin:0 0 8px;color:#fff}
+ body.sg-car .sg-car-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+ body.sg-car .sg-car-grid button {min-height:90px;padding:14px!important;font-size:clamp(19px,3vw,26px)!important;background:#fff;color:#103b29;border:2px solid #d5b66e;border-radius:14px;font-weight:700;white-space:normal}
+ body.sg-car .sg-car-home p {color:#f3e5c4;line-height:1.4;margin:8px 0 14px}
+ body.sg-car .sg-car-exit {min-height:48px;color:#fff;background:#285640;border:1px solid #d5b66e;border-radius:8px;padding:10px;font-size:16px}
+ body.sg-car #content input,body.sg-car #content select {min-height:44px}
+ `;
+ document.head.append(sgCarCss);
+ function sgSetCarMode(enabled){
+   sgCarMode=enabled;sgCarConfirmed=false;
+   const url=new URL(location.href);
+   if(enabled)url.searchParams.set("modo","coche");else url.searchParams.delete("modo");
+   window.history.replaceState(window.history.state,"",url.href);go("inicio");
+ }
+ function sgRenderCarHome(){
+   const enabled=sgCarMode&&Boolean(user&&workspace)&&$("app").style.display!=="none";
+   document.body.classList.toggle("sg-car",enabled);
+   if(!enabled||page!=="inicio")return;
+   const content=$("content");if(!content)return;
+   content.querySelector(".sg-car-home")?.remove();
+   const panel=document.createElement("section");panel.className="sg-car-home";
+   const title=document.createElement("h2");title.className="sg-car-heading";title.textContent="Modo coche · SG Corredores";
+   const note=document.createElement("p");note.textContent="Utiliza esta pantalla únicamente con el vehículo estacionado.";
+   const grid=document.createElement("div");grid.className="sg-car-grid";
+   const add=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=action;grid.append(b);};
+   panel.append(title,note,grid);
+   if(!sgCarConfirmed){add("Estoy estacionado · Entrar",()=>{sgCarConfirmed=true;sgRenderCarHome();});}
+   else {
+     const santi=Boolean(window.sgIsSanti?.());
+     add("Pedidos",()=>go("hoja"));
+     add("Dictar pedido",()=>dictateOrder("",today()));
+     add("¿Quién pide hoy?",()=>go("quienpidehoy"));
+     if(!santi){add("Compras",()=>go("compras"));add("Consultar producto",()=>go("consultar"));}
+     else {add("Consultar precio",()=>go("consultarprecio"));}
+     add("Aguacatín",()=>document.getElementById("aguAvatar")?.click());
+     add("Clientes",()=>go("clientes"));
+   }
+   const exit=document.createElement("button");exit.type="button";exit.className="sg-car-exit";exit.textContent="Salir del modo coche";exit.onclick=()=>sgSetCarMode(false);panel.append(exit);
+   content.prepend(panel);
+   // Suppress the conventional dashboard only in car mode, retaining the original DOM.
+   for(const node of content.children)if(node!==panel)node.hidden=true;
+ }
+ function updateNav() {
   const santi = Boolean(window.sgIsSanti?.());
   document.body.classList.toggle("sg-santi", santi);
   if (nav.dataset.santi !== String(santi)) {
@@ -1268,6 +1320,7 @@ render = function (...args) {
   updateNav();
   operations.afterRender(page);
   sgRenderMarketHome();
+  sgRenderCarHome();
   if(typeof sgSyncRevision!=="undefined")sgRenderedRevision=sgSyncRevision;
   if (page === "comisiones") void dailyCommissions.load();
   return result;
@@ -1552,6 +1605,7 @@ window.sg10ReloadWeb = async function (button) {
       }
     } catch {}
     const target = new URL("./Index.html",location.href);
+    if(sgCarMode)target.searchParams.set("modo","coche");
     target.searchParams.set("v",latest);
     target.searchParams.set("refresh",String(Date.now()));
     if (status) status.textContent = "Recargando versión web " + latest + "…";
