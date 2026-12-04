@@ -1,6 +1,6 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.134";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.135";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.131";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -609,7 +609,47 @@ function openMore() {
 }
 // Optional parked-car layout; use the existing authenticated staff routes and order editor.
  const sgCarUrl = new URL(location.href);
- let sgCarMode = sgCarUrl.searchParams.get("modo")==="coche";
+ let sgCarMode = sgCarUrl.searchParams.get("modo")==="coche" || (sgCarUrl.searchParams.get("modo")!=="normal" && localStorage.getItem("sg10-car-mode")==="on");
+ let sgCarLastInput="Sin señal todavía";
+ function sgCarFullscreen(on){
+   if(/SGNativeImmersive\/1/.test(navigator.userAgent)){location.href="./native-car-fullscreen?enabled="+(on?"1":"0");return;}
+   if(/SGCorredoresAndroid/.test(navigator.userAgent)){
+     if(on)toast("Pantalla completa nativa: actualiza la APK a RC58 o posterior.");
+     return;
+   }
+   if(on){if(!document.fullscreenElement&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>toast("El navegador no permite pantalla completa."));}
+   else if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+ }
+ function sgCarReportInput(label){sgCarLastInput=label;const out=document.querySelector("[data-car-input]");if(out)out.textContent=label;}
+ window.sgCarNativeInput=(key)=>{if(sgCarMode)sgCarReportInput("Mando Android: "+key);};
+ function sgCarDirection(key){
+   if(!sgCarMode||!sgCarConfirmed||!document.body.classList.contains("sg-car"))return false;
+   const current=document.activeElement;
+   if(current?.matches("input,textarea,select,[contenteditable=true]"))return false;
+   const scope=document.querySelector("dialog[open]")||document.getElementById("app");
+   if(!scope)return false;
+   const items=[...scope.querySelectorAll("button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex='0']")].filter(el=>el.getClientRects().length&&!el.closest("[hidden],[inert]")&&getComputedStyle(el).visibility!=="hidden");
+   if(!items.length)return false;
+   if(!items.includes(current)){items[0].focus({preventScroll:true});items[0].scrollIntoView({block:"nearest",inline:"nearest"});return true;}
+   const a=current.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;
+   let best=null,score=Infinity;
+   for(const el of items){if(el===current)continue;const b=el.getBoundingClientRect(),dx=b.left+b.width/2-ax,dy=b.top+b.height/2-ay;
+     const forward=key==="ArrowRight"?dx:key==="ArrowLeft"?-dx:key==="ArrowDown"?dy:-dy;
+     if(forward<=2)continue;
+     const cross=key==="ArrowRight"||key==="ArrowLeft"?Math.abs(dy):Math.abs(dx);
+     const value=forward+cross*3;if(value<score){score=value;best=el;}
+   }
+   if(best){best.focus({preventScroll:true});best.scrollIntoView({block:"nearest",inline:"nearest"});}
+   return true;
+ }
+ document.addEventListener("keydown",event=>{
+   if(!sgCarMode||!sgCarConfirmed)return;
+   if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Enter","Escape","Tab"].includes(event.key))sgCarReportInput("Tecla: "+event.key);
+   if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&sgCarDirection(event.key))event.preventDefault();
+ },true);
+ document.addEventListener("pointermove",e=>{if(sgCarMode&&e.pointerType==="mouse")sgCarReportInput("Puntero recibido");},{passive:true});
+ document.addEventListener("wheel",()=>{if(sgCarMode)sgCarReportInput("Desplazamiento recibido");},{passive:true});
+ 
  let sgCarConfirmed = false;
  const sgCarCss = document.createElement("style");
  sgCarCss.textContent = `
@@ -622,13 +662,16 @@ function openMore() {
  body.sg-car .sg-car-home p {color:#f3e5c4;line-height:1.4;margin:8px 0 14px}
  body.sg-car .sg-car-exit {min-height:48px;color:#fff;background:#285640;border:1px solid #d5b66e;border-radius:8px;padding:10px;font-size:16px}
  body.sg-car #content input,body.sg-car #content select {min-height:44px}
+ body.sg-car :focus-visible {outline:3px solid #e6b83e!important;outline-offset:3px!important}
+ body.sg-car #app {max-width:none!important;width:100%!important}
+ @media (orientation:landscape) and (max-height:650px){body.sg-car #app header{padding:6px 12px!important}body.sg-car .sg-car-home{padding:10px!important}body.sg-car .sg-car-grid button{min-height:60px!important}}
  `;
  document.head.append(sgCarCss);
  function sgSetCarMode(enabled){
-   window.sgCarWakeStop?.();sgCarMode=enabled;sgCarConfirmed=false;
+   window.sgCarWakeStop?.();sgCarMode=enabled;sgCarConfirmed=false;localStorage.setItem("sg10-car-mode",enabled?"on":"off");
    const url=new URL(location.href);
    if(enabled)url.searchParams.set("modo","coche");else url.searchParams.delete("modo");
-   window.history.replaceState(window.history.state,"",url.href);go("inicio");
+   window.history.replaceState(window.history.state,"",url.href);go("inicio");if(!enabled)sgCarFullscreen(false);
  }
  function sgRenderCarHome(){
    const enabled=sgCarMode&&Boolean(user&&workspace)&&$("app").style.display!=="none";
@@ -642,7 +685,7 @@ function openMore() {
    const grid=document.createElement("div");grid.className="sg-car-grid";
    const add=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=action;grid.append(b);};
    panel.append(title,note,grid);
-   if(!sgCarConfirmed){add("Estoy estacionado · Entrar",()=>{sgCarConfirmed=true;sgRenderCarHome();});}
+   if(!sgCarConfirmed){add("Estoy estacionado · Entrar",()=>{sgCarConfirmed=true;localStorage.setItem("sg10-car-mode","on");sgRenderCarHome();sgCarFullscreen(true);});}
    else {
      const santi=Boolean(window.sgIsSanti?.());
      add("Pedidos",()=>go("hoja"));
@@ -657,6 +700,15 @@ function openMore() {
      grid.append(wake);
      const privacy=document.createElement("p");privacy.dataset.carWakeStatus="";privacy.setAttribute("role","status");privacy.textContent=window.sgCarWakeActive?.()?"Escuchando: di «Oye, Aguacatín» y tu consulta.":"La escucha es voluntaria. El navegador puede procesar audio para reconocer la frase; no se envían consultas a Aguacatín sin activación.";panel.append(privacy);
      add("Clientes",()=>go("clientes"));
+     add("Pantalla completa",()=>sgCarFullscreen(true));
+     add("Probar mando táctil",()=>{
+       const dialog=operations.dialog("Prueba del mando táctil");
+       const out=document.createElement("p");out.dataset.carInput="";out.setAttribute("role","status");out.textContent=sgCarLastInput;
+       const intro=document.createElement("p");intro.textContent="Desliza el mando en las cuatro direcciones y pulsa sobre él. Si Android entrega señales, verás su nombre. El botón Atrás sigue funcionando normalmente.";
+       const test=document.createElement("button");test.type="button";test.textContent="Probar pulsación";test.onclick=()=>sgCarReportInput("Pulsación confirmada");
+       const close=document.createElement("button");close.type="button";close.textContent="Cerrar prueba";close.onclick=()=>dialog.close();
+       dialog.querySelector("[data-content]").append(intro,out,test,close);test.focus();
+     });
    }
    const exit=document.createElement("button");exit.type="button";exit.className="sg-car-exit";exit.textContent="Salir del modo coche";exit.onclick=()=>sgSetCarMode(false);panel.append(exit);
    content.prepend(panel);

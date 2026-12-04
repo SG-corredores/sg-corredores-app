@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.134",
+  "version": "10.0.0-rc.135",
   "news": [
+    "Modo coche: pantalla completa opcional (APK RC58), preferencia local, navegación por flechas con foco visible y prueba de señales del mando. El firmware del coche puede reservar su barra lateral y sus mandos.",
     "Modo coche: escucha voluntaria por Oye, Aguacatín, con indicador, comando posterior y desconexión al salir u ocultar la app. Requiere permiso de micrófono.",
     "Modo coche para uso estacionado: acceso independiente, botones grandes, dictado con revisión y las mismas cuentas y pedidos.",
     "Firebase Android: registro compartido entre módulos, respuesta nativa vinculada a cada solicitud y renovación de caché. Entrega pendiente de prueba en dispositivo.",
