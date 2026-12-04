@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.135",
+  "version": "10.0.0-rc.136",
   "news": [
+    "Modo coche: pulsación central del mando para dictar una consulta a Aguacatín, con micrófono de una sola intervención. Requiere APK RC59 y confirmar estacionamiento.",
     "Modo coche: pantalla completa opcional (APK RC58), preferencia local, navegación por flechas con foco visible y prueba de señales del mando. El firmware del coche puede reservar su barra lateral y sus mandos.",
     "Modo coche: escucha voluntaria por Oye, Aguacatín, con indicador, comando posterior y desconexión al salir u ocultar la app. Requiere permiso de micrófono.",
     "Modo coche para uso estacionado: acceso independiente, botones grandes, dictado con revisión y las mismas cuentas y pedidos.",

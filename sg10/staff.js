@@ -1,6 +1,6 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.135";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.136";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.131";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -621,7 +621,13 @@ function openMore() {
    else if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
  }
  function sgCarReportInput(label){sgCarLastInput=label;const out=document.querySelector("[data-car-input]");if(out)out.textContent=label;}
- window.sgCarNativeInput=(key)=>{if(sgCarMode)sgCarReportInput("Mando Android: "+key);};
+ window.sgCarNativeInput=(key)=>{
+   if(!sgCarMode)return;
+   sgCarReportInput("Mando Android: "+key);
+   if(key!=="KEYCODE_DPAD_CENTER"||!/SGNativeCarVoice\/1/.test(navigator.userAgent)||!sgCarConfirmed||!user||!workspace||document.hidden||!document.body.classList.contains("sg-car"))return;
+   if(document.querySelector("dialog[open]")||editing||document.activeElement?.matches("input,textarea,select,[contenteditable=true]")||document.getElementById("sgImport")?.style.display==="block")return;
+   window.sgCarPressVoice?.();
+ };
  function sgCarDirection(key){
    if(!sgCarMode||!sgCarConfirmed||!document.body.classList.contains("sg-car"))return false;
    const current=document.activeElement;
@@ -681,7 +687,7 @@ function openMore() {
    content.querySelector(".sg-car-home")?.remove();
    const panel=document.createElement("section");panel.className="sg-car-home";
    const title=document.createElement("h2");title.className="sg-car-heading";title.textContent="Modo coche · SG Corredores";
-   const note=document.createElement("p");note.textContent="Utiliza esta pantalla únicamente con el vehículo estacionado.";
+   const note=document.createElement("p");note.textContent="Utiliza esta pantalla únicamente con el vehículo estacionado. Pulsa el centro del mando para hablar con Aguacatín (APK RC59).";
    const grid=document.createElement("div");grid.className="sg-car-grid";
    const add=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=action;grid.append(b);};
    panel.append(title,note,grid);
