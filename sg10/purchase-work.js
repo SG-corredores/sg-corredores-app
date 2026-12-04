@@ -1039,20 +1039,37 @@
       .map(({company,lines}) => ({title:heading+company,lines}));
     return printSheet(day, documents);
   }
+  // Printing permission is independent of purchase assignment and list visibility.
+  const canPrintAllBuyers = () => role==="owner" || (role==="employee" && trustedBuyerName(user?.id)==="kevin");
+  function buyerPrintDocuments(day,id,allAccess) {
+    const rows=allAccess
+      ? ordersOn(day).filter(row=>remaining(row)>0 && buyerKey(currentAssignee(row.id))===buyerKey(id))
+          .sort((a,b)=>sgCompareMerchandise(d(a),d(b)) || clientName(a).localeCompare(clientName(b),"es"))
+      : listRows(day,id,"");
+    const groups=new Map();
+    for(const row of rows){const key=d(row).clientId;if(!groups.has(key))groups.set(key,{company:clientName(row),lines:[]});groups.get(key).lines.push(printLine(row,remaining(row),"",true));}
+    return [...groups.values()].sort((a,b)=>a.company.localeCompare(b.company,"es")).map(g=>({title:"Compra · "+(id?person(id):"Sin asignar")+" · "+g.company,lines:g.lines}));
+  }
   function choosePrintBuyer(day) {
     if (!loaded) return toast("Sincroniza la lista de empleados para imprimir.");
+    const allAccess=canPrintAllBuyers();
+    const available=buyersSorted().filter(b=>allAccess||ownVisible(b.id));
     const dialog=document.createElement("dialog");
-    dialog.innerHTML='<h2>Imprimir por comprador</h2><label>Comprador<select><option value="">Seleccionar comprador</option>'+memberOptions("",buyersSorted().filter(b=>role==="owner"||ownVisible(b.id)))+'</select></label><div class="actions"><button type="button" data-print>Imprimir</button><button type="button" data-close>Cancelar</button></div>';
+    dialog.innerHTML='<h2>Imprimir por comprador</h2><label>Comprador<select><option value="">Seleccionar comprador</option>'+memberOptions("",available)+'</select></label><div class="actions"><button type="button" data-print>Imprimir seleccionado</button>'+(allAccess?'<button type="button" data-print-everyone>Imprimir todos los pendientes</button>':'')+'<button type="button" data-close>Cancelar</button></div>';
     document.body.append(dialog);
     dialog.onclose=()=>dialog.remove();
     dialog.querySelector("[data-close]").onclick=()=>dialog.close();
     dialog.querySelector("[data-print]").onclick=()=>{
       const id=dialog.querySelector("select").value;
-      if(!id)return toast("Selecciona un comprador.");
-      const rows=listRows(day,id,"");
-      const groups=new Map();
-      for(const row of rows){const key=d(row).clientId;if(!groups.has(key))groups.set(key,{company:clientName(row),lines:[]});groups.get(key).lines.push(printLine(row,remaining(row),"",true));}
-      const documents=[...groups.values()].sort((a,b)=>a.company.localeCompare(b.company,"es")).map(g=>({title:"Compra · "+person(id)+" · "+g.company,lines:g.lines}));
+      if(!id || !available.some(b=>b.id===id))return toast("Selecciona un comprador.");
+      if(printSheet(day,buyerPrintDocuments(day,id,canPrintAllBuyers())))dialog.close();
+    };
+    const allButton=dialog.querySelector("[data-print-everyone]");
+    if(allButton)allButton.onclick=()=>{
+      if(!canPrintAllBuyers())return;
+      const ids=[...new Set(ordersOn(day).filter(row=>remaining(row)>0).map(row=>buyerKey(currentAssignee(row.id))))];
+      ids.sort((a,b)=>!a?1:!b?-1:person(a).localeCompare(person(b),"es"));
+      const documents=ids.flatMap(id=>buyerPrintDocuments(day,id,true));
       if(printSheet(day,documents))dialog.close();
     };
     dialog.showModal();
