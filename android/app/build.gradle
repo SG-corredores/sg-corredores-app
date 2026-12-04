@@ -24,4 +24,4 @@ android {
  }
 }
 
-dependencies { implementation 'com.google.firebase:firebase-messaging:25.0.1' }
+dependencies { implementation 'androidx.core:core:1.15.0'; implementation 'com.google.firebase:firebase-messaging:25.0.1' }

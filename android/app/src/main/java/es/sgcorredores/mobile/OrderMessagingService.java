@@ -8,6 +8,7 @@ import com.google.firebase.messaging.RemoteMessage;
 public class OrderMessagingService extends FirebaseMessagingService {
  @Override public void onMessageReceived(RemoteMessage message){
   String kind=message.getData().get("kind");
+  if("mensaje_cliente".equals(kind)){AutoMessageActions.post(this,message.getData());return;}
   if(!"nuevo_pedido".equals(kind)&&!"pedido_cliente".equals(kind))return;
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
   NotificationManager manager=getSystemService(NotificationManager.class);
