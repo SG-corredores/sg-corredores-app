@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.133",
+  "version": "10.0.0-rc.134",
   "news": [
+    "Modo coche: escucha voluntaria por Oye, Aguacatín, con indicador, comando posterior y desconexión al salir u ocultar la app. Requiere permiso de micrófono.",
     "Modo coche para uso estacionado: acceso independiente, botones grandes, dictado con revisión y las mismas cuentas y pedidos.",
     "Firebase Android: registro compartido entre módulos, respuesta nativa vinculada a cada solicitud y renovación de caché. Entrega pendiente de prueba en dispositivo.",
     "Impresión Android: compatibilidad con APK 1.5 y 1.6 o posteriores; renovación de caché web.",

@@ -1972,19 +1972,39 @@ window.askAgu=async function(){const msg=$('aguQuestion')?.value.trim();if(msg&&
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const bubble=document.getElementById('aguBubble'),floating=document.getElementById('aguFloat');
 let active=false,rec=null,busy=false,speaking=false,timer=null,failures=0;
+let wakeMode=false,wakeUntil=0,wakeAccount="";
+const wakePattern=/^\s*(?:oye\s+|hola\s+|eh\s+)?aguacat[iíóo]n\b[\s,.:;!?¿¡-]*/i;
+function wakeStatus(){window.dispatchEvent(new Event("sg-car-wake-change"));}
+function validWake(){return wakeMode&&typeof user!=="undefined"&&user?.id===wakeAccount&&document.body.classList.contains("sg-car")&&!document.hidden;}
+window.sgCarWakeActive=()=>wakeMode;
+window.sgCarWakeStop=()=>{if(wakeMode){stop();window.sgVoiceInterrupt?.();}};
+window.sgCarWakeStart=()=>{
+ if(!SR||document.hidden||!document.body.classList.contains("sg-car")||typeof user==="undefined"||!user?.id)return false;
+ stop();window.sgVoiceInterrupt?.();wakeMode=true;wakeUntil=0;wakeAccount=user.id;active=true;failures=0;
+ wakeStatus();listen();return wakeMode;
+};
 const close=window.closeAgu;
 function pause(){clearTimeout(timer);speaking=false;if(rec){const r=rec;rec=null;try{r.abort()}catch{}}floating.classList.remove('aguListening');}
-function stop(){active=false;pause();window.sgCancelPendingOrder?.();}
+function stop(){const wasWake=wakeMode;wakeMode=false;wakeUntil=0;wakeAccount="";active=false;pause();window.sgCancelPendingOrder?.();if(wasWake)wakeStatus();}
 function resume(){clearTimeout(timer);if(active&&!rec&&!document.hidden)timer=setTimeout(()=>{if(busy)resume();else listen();},220);}
-function listen(){if(!active||busy||rec||document.hidden)return;if(!SR){stop();bubble.textContent='Micrófono no compatible con este navegador.';return;}const r=new SR();rec=r;r.lang='es-ES';r.continuous=false;r.interimResults=false;
+function listen(){if(wakeMode&&!validWake()){stop();return;}if(!active||busy||rec||document.hidden)return;if(!SR){stop();bubble.textContent='Micrófono no compatible con este navegador.';return;}const r=new SR();rec=r;r.lang='es-ES';r.continuous=false;r.interimResults=false;
 r.onspeechstart=()=>{if(rec===r)speaking=true;};
 r.onspeechend=()=>{if(rec===r){speaking=false;window.sgAguIdleActivity?.();}};
-r.onresult=async e=>{if(rec!==r||!active)return;const text=e.results[0][0].transcript.trim();failures=0;busy=true;pause();if(/^(adios|hasta luego|deten la conversacion|deja de escuchar)[.! ]*$/i.test(text.normalize('NFD').replace(/[\u0300-\u036f]/g,''))){busy=false;stop();return;}document.getElementById('aguFloatInput').value=text;try{await window.aguSend()}finally{busy=false;const muted=localStorage.getItem('sg_agu_voice_enabled')==='false';if(muted)resume(); }};
+r.onresult=async e=>{if(rec!==r||!active)return;let text=e.results[0][0].transcript.trim();failures=0;
+if(wakeMode){
+ if(!validWake()){stop();return;}
+ const match=text.match(wakePattern);
+ if(match){text=text.slice(match[0].length).trim();if(!text){wakeUntil=Date.now()+12000;pause();wakeStatus();resume();return;}}
+ else if(Date.now()>wakeUntil){pause();resume();return;}
+ wakeUntil=0;wakeStatus();
+ floating.classList.add("aguExpanded");document.getElementById("aguControls").hidden=false;
+}
+busy=true;pause();if(/^(adios|hasta luego|deten la conversacion|deja de escuchar)[.! ]*$/i.test(text.normalize('NFD').replace(/[\u0300-\u036f]/g,''))){busy=false;stop();return;}document.getElementById('aguFloatInput').value=text;try{await window.aguSend()}finally{busy=false;const muted=localStorage.getItem('sg_agu_voice_enabled')==='false';if(muted||wakeMode)resume(); }};
 r.onerror=e=>{if(rec!==r)return;if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)||(++failures>4&&e.error!=='no-speech')){stop();bubble.textContent='No se puede mantener el micrófono activo. Pulsa el micrófono para reintentar.';}};
 r.onend=()=>{if(rec!==r)return;if(speaking)window.sgAguIdleActivity?.();speaking=false;rec=null;floating.classList.remove('aguListening');resume();};try{r.start();floating.classList.add('aguListening')}catch{rec=null;stop();}};
-window.sgConversationBusy=()=>busy||speaking;
+window.sgConversationBusy=()=>busy||speaking||wakeMode;
 window.sgConversationPause=pause;window.sgConversationResume=resume;window.sgConversationStop=stop;
-window.aguListen=()=>{if(active){window.sgVoiceInterrupt?.();pause();resume();return;}active=true;failures=0;listen();};
+window.aguListen=()=>{if(wakeMode)stop();if(active){window.sgVoiceInterrupt?.();pause();resume();return;}active=true;failures=0;listen();};
 window.openAgu=()=>{
  if(floating.classList.contains('aguExpanded')){if(!active)window.aguListen();return;}
  floating.classList.add('aguExpanded');
@@ -2106,7 +2126,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.133"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.134"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}

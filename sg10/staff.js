@@ -1,6 +1,6 @@
 import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.69";
 import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.69";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.133";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.134";
 import { installWalkie } from "./walkie.js?v=10.0.0-rc.26";
 import { installOperations } from "./operations.js?v=10.0.0-rc.131";
 import { installCommissions } from "./commissions.js?v=10.0.0-rc.26";
@@ -625,7 +625,7 @@ function openMore() {
  `;
  document.head.append(sgCarCss);
  function sgSetCarMode(enabled){
-   sgCarMode=enabled;sgCarConfirmed=false;
+   window.sgCarWakeStop?.();sgCarMode=enabled;sgCarConfirmed=false;
    const url=new URL(location.href);
    if(enabled)url.searchParams.set("modo","coche");else url.searchParams.delete("modo");
    window.history.replaceState(window.history.state,"",url.href);go("inicio");
@@ -633,7 +633,7 @@ function openMore() {
  function sgRenderCarHome(){
    const enabled=sgCarMode&&Boolean(user&&workspace)&&$("app").style.display!=="none";
    document.body.classList.toggle("sg-car",enabled);
-   if(!enabled||page!=="inicio")return;
+   if(!enabled||page!=="inicio"){window.sgCarWakeStop?.();return;}
    const content=$("content");if(!content)return;
    content.querySelector(".sg-car-home")?.remove();
    const panel=document.createElement("section");panel.className="sg-car-home";
@@ -646,11 +646,16 @@ function openMore() {
    else {
      const santi=Boolean(window.sgIsSanti?.());
      add("Pedidos",()=>go("hoja"));
-     add("Dictar pedido",()=>dictateOrder("",today()));
+     add("Dictar pedido",()=>{window.sgCarWakeStop?.();dictateOrder("",today());});
      add("¿Quién pide hoy?",()=>go("quienpidehoy"));
      if(!santi){add("Compras",()=>go("compras"));add("Consultar producto",()=>go("consultar"));}
      else {add("Consultar precio",()=>go("consultarprecio"));}
-     add("Aguacatín",()=>document.getElementById("aguAvatar")?.click());
+     add("Aguacatín",()=>{window.sgCarWakeStop?.();document.getElementById("aguAvatar")?.click();});
+     const wake=document.createElement("button");wake.type="button";wake.dataset.carWake="";wake.setAttribute("aria-pressed",String(Boolean(window.sgCarWakeActive?.())));
+     wake.textContent=window.sgCarWakeActive?.()?"Micrófono activo · Desactivar":"Activar «Oye, Aguacatín»";
+     wake.onclick=()=>{if(window.sgCarWakeActive?.())window.sgCarWakeStop?.();else if(!window.sgCarWakeStart?.())note.textContent="No se pudo activar la escucha. Comprueba el permiso del micrófono.";};
+     grid.append(wake);
+     const privacy=document.createElement("p");privacy.dataset.carWakeStatus="";privacy.setAttribute("role","status");privacy.textContent=window.sgCarWakeActive?.()?"Escuchando: di «Oye, Aguacatín» y tu consulta.":"La escucha es voluntaria. El navegador puede procesar audio para reconocer la frase; no se envían consultas a Aguacatín sin activación.";panel.append(privacy);
      add("Clientes",()=>go("clientes"));
    }
    const exit=document.createElement("button");exit.type="button";exit.className="sg-car-exit";exit.textContent="Salir del modo coche";exit.onclick=()=>sgSetCarMode(false);panel.append(exit);
@@ -658,7 +663,12 @@ function openMore() {
    // Suppress the conventional dashboard only in car mode, retaining the original DOM.
    for(const node of content.children)if(node!==panel)node.hidden=true;
  }
- function updateNav() {
+ window.addEventListener("sg-car-wake-change",()=>{
+ const active=Boolean(window.sgCarWakeActive?.()),button=document.querySelector("[data-car-wake]"),status=document.querySelector("[data-car-wake-status]");
+ if(button){button.textContent=active?"Micrófono activo · Desactivar":"Activar «Oye, Aguacatín»";button.setAttribute("aria-pressed",String(active));}
+ if(status)status.textContent=active?"Escuchando: di «Oye, Aguacatín» y tu consulta.":"Escucha desactivada. Pulsa el botón para volver a activarla.";
+});
+function updateNav() {
   const santi = Boolean(window.sgIsSanti?.());
   document.body.classList.toggle("sg-santi", santi);
   if (nav.dataset.santi !== String(santi)) {
@@ -854,6 +864,7 @@ function simpleOrderForm() {
 
 const signOut = logout;
 logout = async () => {
+  window.sgCarWakeStop?.();
   if (api && user) {
     try { await detachPush(api,user.id); }
     catch (error) { toast(error.message);return; }
