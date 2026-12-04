@@ -123,8 +123,8 @@
 @media print {
   @page { size: A4 landscape; margin: 8mm 10mm; }
   body.sg-work-print-active > :not(#sg-work-print) { display: none !important; }
-  body.sg-work-print-active { background: white !important; color: black; overflow: visible !important; }
-  body.sg-work-print-active #sg-work-print { display: block; position: static; width: 100%; max-width: 100%; height: auto; min-height: 0; overflow: visible; margin: 0; padding: 0; font: 8.5pt/1.1 Arial, sans-serif; }
+  body.sg-work-print-active { background: white !important; color: black; overflow: visible !important; width:100% !important; min-width:0 !important; margin:0 !important; padding:0 !important; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body.sg-work-print-active #sg-work-print { display: block; position: static; width: 100%; max-width: 100%; height: auto; min-height: 0; overflow: visible; margin: 0 !important; padding: 0 !important; font: 8.5pt/1.1 Arial, sans-serif !important; min-width:0; box-sizing:border-box; zoom:1; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   #sg-work-print article, #sg-work-print .sg-work-print-columns > section { min-width: 0; }
   #sg-work-print article { break-inside: avoid; page-break-inside: avoid; }
   #sg-work-print > article + article, #sg-work-print > section + section { page-break-before: always; break-before: page; }
@@ -134,8 +134,9 @@
   #sg-work-print h2, #sg-work-print p { margin: 0 0 1mm; text-align: center; color: black; }
   #sg-work-print h2 { font-size: 12pt; }
   #sg-work-print h3 { font-size: 10pt; margin: 1mm 0; }
-  #sg-work-print table { width: 100%; table-layout: fixed; border-collapse: collapse; font: inherit; }
-  #sg-work-print th, #sg-work-print td { border: .2mm solid #888; padding: .4mm; text-align: left; overflow-wrap: anywhere; }
+  #sg-work-print table { width: 100%; table-layout: fixed; border-collapse: collapse; font: 8.5pt/1.1 Arial, sans-serif; }
+  #sg-work-print th, #sg-work-print td { font:inherit; border: .2mm solid #888; padding: .4mm; text-align: left; overflow-wrap: anywhere; }
+  #sg-work-print th { font-weight:bold; }
   #sg-work-print thead { display: table-header-group; }
   #sg-work-print .sg-print-client th { text-align:center; border:0; padding:1mm 0 2mm; }
   #sg-work-print .sg-print-client h2 { margin:0; color:#174b35; }
