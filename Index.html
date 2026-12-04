@@ -1973,7 +1973,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const bubble=document.getElementById('aguBubble'),floating=document.getElementById('aguFloat');
 let active=false,rec=null,busy=false,speaking=false,timer=null,failures=0;
 let wakeMode=false,wakeUntil=0,wakeAccount="";
-const wakePattern=/^\s*(?:oye\s+|hola\s+|eh\s+)?aguacat[iíóo]n\b[\s,.:;!?¿¡-]*/i;
+const wakePattern=/^[\s¿¡]*(?:(?:oye|hola|eh)[\s,.:;!?¿¡-]+)?aguacat[iíóo]n\b[\s,.:;!?¿¡-]*/i;
 function wakeStatus(){window.dispatchEvent(new Event("sg-car-wake-change"));}
 function validWake(){return wakeMode&&typeof user!=="undefined"&&user?.id===wakeAccount&&document.body.classList.contains("sg-car")&&!document.hidden;}
 window.sgCarWakeActive=()=>wakeMode;
