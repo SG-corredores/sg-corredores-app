@@ -36,9 +36,10 @@ declare space uuid; company text:='test-comisiones-'||gen_random_uuid(); order_k
   purchase_key text:=company||'-compra'; owner uuid; report jsonb; positive jsonb; credit jsonb;
   first_invoice uuid; purchase_data jsonb; fixture_day date:='2037-05-17';
 begin
-  select w.id,m.user_id into space,owner
-    from public.sg_workspaces w join public.sg_members m on m.workspace_id=w.id and m.role='owner' limit 1;
-  if space is null then raise exception 'La base de pruebas requiere un espacio existente con propietario'; end if;
+  space:=gen_random_uuid(); owner:=gen_random_uuid();
+  insert into auth.users(id,aud,role,email,is_anonymous) values(owner,'authenticated','authenticated',owner||'@sg10.invalid',false);
+  insert into public.sg_workspaces(id,name) values(space,'SG10 prueba comisiones');
+  insert into public.sg_members(workspace_id,user_id,role) values(space,owner,'owner');
   perform set_config('request.jwt.claim.sub',owner::text,true);
   insert into public.sg_clients(workspace_id,id,data) values(space,company,
     jsonb_build_object('name','Prueba Comisiones','invoiceAliases',jsonb_build_array('Frutas Prueba Fiscal S.L.')));
@@ -50,8 +51,8 @@ begin
   positive:=jsonb_build_object('tipo','factura','fecha',fixture_day,'cliente','Frutas Prueba Fiscal S.L.',
     'numero',company||'-F1','proveedor','Proveedor Fiscal S.L.','cif_proveedor','B12345678',
     'base',40,'total',41.6,'lineas','[{"producto":"Tomate azul CAT I","bultos":5,"tara":2,"kilos_netos":20,"precio":2,"unidad_precio":"kg"}]'::jsonb);
-  insert into public.sg_invoices(workspace_id,created_by,invoice_number,invoice_data,status,sg10_fiscal_key)
-    values(space,owner,positive->>'numero',positive,'pending',company||'|1') returning id into first_invoice;
+  insert into public.sg_invoices(workspace_id,created_by,invoice_number,customer_name,invoice_data,status,sg10_fiscal_key)
+    values(space,owner,positive->>'numero',positive->>'cliente',positive,'pending',company||'|1') returning id into first_invoice;
   report:=sg10_private.commission_report(space,fixture_day,fixture_day);
   if report->'clients'->0->>'kg'<>'0' or (report->>'pending')::integer<>1 then raise exception 'Recepción no confirmada se ha contabilizado: %',report; end if;
 
@@ -62,16 +63,16 @@ begin
     or (report->>'processed')::integer<>1 then raise exception 'Factura y recepción con kilos extraídos no conciliadas: %',report; end if;
 
   begin
-    insert into public.sg_invoices(workspace_id,created_by,invoice_number,invoice_data,status,sg10_fiscal_key)
-      values(space,owner,positive->>'numero',positive,'pending',company||'|1');
+    insert into public.sg_invoices(workspace_id,created_by,invoice_number,customer_name,invoice_data,status,sg10_fiscal_key)
+      values(space,owner,positive->>'numero',positive->>'cliente',positive,'pending',company||'|1');
     raise exception 'Se guardó una factura duplicada';
   exception when unique_violation then null;
   end;
 
   credit:=positive||jsonb_build_object('tipo','abono','numero',company||'-A1','fecha',fixture_day+1,'numero_original',positive->>'numero',
     'base',-8,'total',-8.32,'lineas','[{"producto":"Tomate azul CAT I","bultos":-1,"kilos_netos":-4,"precio":2,"unidad_precio":"kg"}]'::jsonb);
-  insert into public.sg_invoices(workspace_id,created_by,invoice_number,invoice_data,status,sg10_fiscal_key)
-    values(space,owner,credit->>'numero',credit,'pending',company||'|2');
+  insert into public.sg_invoices(workspace_id,created_by,invoice_number,customer_name,invoice_data,status,sg10_fiscal_key)
+    values(space,owner,credit->>'numero',credit->>'cliente',credit,'pending',company||'|2');
   report:=sg10_private.commission_report(space,fixture_day,fixture_day+1);
   if (report->'clients'->0->>'kg')::numeric<>16 or (report->'clients'->0->>'commission')::numeric<>0.56
     or (report->>'processed')::integer<>2 then raise exception 'Abono verificado sin descontar: %',report; end if;

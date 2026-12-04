@@ -91,7 +91,7 @@ begin
   if not exists(select 1 from public.sg10_events where workspace_id=space and kind='precio' and not visible_to_clients)
     then raise exception 'No se registró el aviso de precio'; end if;
   doc:=jsonb_build_object('tipo','factura','fecha',day,'cif_proveedor','B12345678','proveedor','Salas','client_id',client_a,
-    'numero','PRUEBA-100','total',100,'lineas',jsonb_build_array(jsonb_build_object('producto','Pera prueba','cajas',4,'precio',0.85)));
+    'numero','PRUEBA-100','total',100,'lineas',jsonb_build_array(jsonb_build_object('producto','Pera prueba','cajas',4,'precio',0.85,'unidad_precio','kg')));
   credit_doc:=jsonb_build_object('tipo','abono','fecha',day,'cif_proveedor','B12345678','proveedor','Salas','client_id',client_a,
     'numero','ABONO-20','total',20,'lineas',jsonb_build_array(jsonb_build_object('producto','Pera prueba')));
   insert into public.sg_invoices(id,workspace_id,invoice_number,customer_name,invoice_data,status,sg10_fiscal_key)
@@ -99,7 +99,7 @@ begin
     (credit,space,'ABONO-20','Empresa prueba A',credit_doc,'pending','fixture-20'),
     (other_credit,space,'ABONO-90','Empresa prueba A',credit_doc||'{"numero":"ABONO-90","total":90}'::jsonb,'pending','fixture-90');
   if not exists(select 1 from public.sg10_events where workspace_id=space and record_id=original::text and kind='factura_discrepancia'
-    and article like '%precio%') then raise exception 'No se notificó el precio distinto en factura'; end if;
+    and article ilike '%precio%') then raise exception 'No se notificó el precio distinto en factura'; end if;
   if not public.sg10_invoice_review(space,original,doc,'pending',
     jsonb_build_object('invoice_number','PRUEBA-100','invoice_data',doc,'status','approved','sg10_fiscal_key','fixture-100')) then
     raise exception 'No se aprobó la factura original'; end if;
