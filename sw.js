@@ -1,5 +1,5 @@
 const VERSION = "10.0.0-rc.131";
-const CACHE = "sg10-shell-" + VERSION + "-printfix3-radarfix2-latestquote1-pushfix1-kevinprint1";
+const CACHE = "sg10-shell-" + VERSION + "-printfix3-radarfix2-latestquote1-pushfix1-kevinprint1-inboxperf1";
 const base = self.registration.scope;
 const url = (path) => new URL(path,base).href;
 const shell = [

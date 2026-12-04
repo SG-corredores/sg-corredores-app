@@ -109,6 +109,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
   let readThrough = 0;
   let unreadCount = 0;
   let latestEvent;
+  let refreshedAt = 0, pendingRefresh, refreshAgain = false;
   let muted = [];
   let active = true;
   let expanded = false;
@@ -163,7 +164,16 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       + (eventRows.length ? '' : '<li>No hay avisos.</li>') + '</ul>';
   }
   const fromInbox = () => api.from("sg10_events");
-  async function refresh() {
+  // Most polls find no new events. Keep the 5-second fallback for order
+  // announcements, but avoid the inbox/settings/count queries on idle polls.
+  async function refreshOnce(probe) {
+    if (probe && latestEvent !== undefined && Date.now() - refreshedAt < 60_000) {
+      const current = await fromInbox().select("id").eq("workspace_id",space)
+        .eq("visible_to_clients",Boolean(portal)).order("id",{ascending:false}).limit(1);
+      if (!active) return;
+      if (current.error) throw current.error;
+      if ((Number(current.data[0]?.id) || 0) === latestEvent) return;
+    }
     const [events, preferences] = await Promise.all([
       fromInbox().select("id,kind,client_name,article,actor_name,target,record_id,client_id,created_at").eq("workspace_id",space).eq("visible_to_clients", Boolean(portal))
         .order("id",{ascending:false}).limit(100),
@@ -184,7 +194,32 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     if (!active) return;
     if (unread.error) throw unread.error;
     unreadCount = unread.count ?? 0;
+    refreshedAt = Date.now();
     draw();
+  }
+  function refresh(probe = false, poll = false) {
+    if (!active) return Promise.resolve();
+    if (pendingRefresh) {
+      if (!poll) refreshAgain = true;
+      return pendingRefresh;
+    }
+    pendingRefresh = (async () => {
+      try {
+        try {
+          await refreshOnce(probe);
+        } catch (error) {
+          if (!refreshAgain || !active) throw error;
+        }
+        while (active && refreshAgain) {
+          refreshAgain = false;
+          await refreshOnce(false);
+        }
+      } finally {
+        refreshAgain = false;
+        pendingRefresh = undefined;
+      }
+    })();
+    return pendingRefresh;
   }
   function errorMessage(error) {
     pushMessage=String(error?.message||"Error desconocido");
@@ -251,7 +286,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
   const channel = api.channel("sg10-events-" + crypto.randomUUID()).on("postgres_changes",{
     schema:"public",table:"sg10_events",event:"INSERT",filter:"workspace_id=eq."+space,
   }, () => { refresh().catch(errorMessage); onChange?.(); }).subscribe();
-  const timer = setInterval(() => { if (!document.hidden) refresh().catch(errorMessage); }, 5_000);
+  const timer = setInterval(() => { if (!document.hidden) refresh(!portal,true).catch(errorMessage); }, 5_000);
   restorePush().catch(errorMessage);
   if (!portal) {
     // Retire only already displayed staff notices, not customer portal notices or inbox records.
