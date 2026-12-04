@@ -1,4 +1,4 @@
-import { esc } from "./common.js?v=10.0.0-rc.26";
+import { esc } from "./common.js?v=10.0.0-rc.138";
 
 const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 const price = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
