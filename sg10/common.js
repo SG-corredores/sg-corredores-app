@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.138";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.139";
 
-export const version = "10.0.0-rc.138";
+export const version = "10.0.0-rc.139";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -140,11 +140,14 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
   }
   async function restorePush() {
     if (!portal&&nativeFcm()){
-      if(currentPushPreference()==="off"||!active||pushReady||pushBusy)return;
-      pushBusy=true;
-      try{await subscribePush(api,space,user);if(active){pushReady=true;currentPushPreference("on");pushMessage="Firebase: dispositivo registrado. Prueba con un pedido desde otro móvil.";}}
-      catch(error){pushReady=false;pushMessage="Firebase: "+(error?.message||"No se pudo registrar el dispositivo.");}
-      finally{pushBusy=false;if(active)draw();}
+      if(!active||pushReady||pushBusy||currentPushPreference()==="off")return;
+      // Do not navigate to the native permission/token handler while restoring the session.
+      // Already registered devices keep receiving notifications; explicit activation renews the token.
+      let registered=false;
+      try{registered=currentPushPreference()==="on"&&Boolean(localStorage.getItem("sg10-native-fcm-token:"+user));}catch{}
+      pushReady=registered;
+      pushMessage=registered?"Firebase: registro guardado en este dispositivo. Puedes renovarlo desde la campana.":"Pulsa Activar sonido para registrar este dispositivo.";
+      draw();
       return;
     }
     if (portal || !("Notification" in window) || Notification.permission !== "granted" || currentPushPreference() === "off") return;
@@ -173,7 +176,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Voz solo para pedidos nuevos</label><button type="button" data-test-voice>Probar sonido</button>' : '')
       + (portal ? '<details><summary>Preferencias de avisos push</summary>' + Object.entries(names).map(([kind,label]) =>
         '<label class="sg10-check"><input type="checkbox" data-kind="' + kind + '"' + (muted.includes(kind) ? '' : ' checked') + '> ' + esc(label) + '</label>').join('') + '</details>' : '<p class="muted">Avisos en la campana. Solo los pedidos nuevos tienen voz dentro de la app. Activa el sonido con pantalla apagada para recibir un aviso del sistema por pedido nuevo (Chrome compatible).</p>')
-      + (!portal&&/SGCorredoresAndroid/.test(navigator.userAgent)?'<p class="muted" role="status">'+esc(nativeFcm()?(pushBusy?"Registrando dispositivo en Firebase…":pushReady?"Firebase: dispositivo registrado.":currentPushPreference()==="off"?"Avisos externos desactivados.":"Firebase: dispositivo no registrado. Pulsa Activar sonido."):"APK sin Firebase: actualiza la aplicación Android a RC57 o posterior.")+'</p>':"")
+      + (!portal&&/SGCorredoresAndroid/.test(navigator.userAgent)?'<p class="muted" role="status">'+esc(nativeFcm()?(pushBusy?"Registrando dispositivo en Firebase…":pushReady?"Firebase: registro guardado; entrega pendiente de prueba.":currentPushPreference()==="off"?"Avisos externos desactivados.":"Firebase: dispositivo no registrado. Pulsa Activar sonido."):"APK sin Firebase: actualiza la aplicación Android a RC57 o posterior.")+'</p>':"")
       + '<p data-message role="status">'+esc(pushMessage)+'</p><ul class="sg10-notices">'
       + eventRows.map(row => '<li><button data-id="' + row.id + '"><strong>' + esc(names[row.kind] ?? row.kind) + '</strong> '
         + esc([row.client_name,row.kind === "mensaje_cliente" ? String(row.article).slice(0,100) : row.article,row.actor_name].filter(Boolean).join(" · ")) + '<small>'

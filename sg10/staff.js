@@ -1,9 +1,9 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.138";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.138";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.138";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.138";
-import { installOperations } from "./operations.js?v=10.0.0-rc.138";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.138";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.139";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.139";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.139";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.139";
+import { installOperations } from "./operations.js?v=10.0.0-rc.139";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.139";
 
 window.sg10PalletText = formatPallets;
 window.sg10ReadPallets = readPallets;
