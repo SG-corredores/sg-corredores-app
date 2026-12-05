@@ -57,7 +57,16 @@ Deno.serve(async request => {
     const oauth = await fetch("https://oauth2.googleapis.com/token",{method:"POST",signal:AbortSignal.timeout(12_000),
       body:new URLSearchParams({client_id:Deno.env.get("GMAIL_CLIENT_ID")!,client_secret:Deno.env.get("GMAIL_CLIENT_SECRET")!,
         refresh_token:token.data,grant_type:"refresh_token"})});
-    if (!oauth.ok) return Response.json({error:"Gmail no ha renovado la autorización."},{status:502});
+    if (!oauth.ok) {
+      // Only the authenticated worker check receives normalized Google metadata.
+      const payload = await oauth.json().catch(() => null);
+      const known = ["invalid_grant", "invalid_client", "unauthorized_client", "invalid_request", "temporarily_unavailable", "server_error"];
+      const code = known.includes(payload?.error) ? payload.error : "other";
+      return Response.json({
+        error:"Gmail no ha renovado la autorización.",
+        ...(checkOnly ? {stage:"oauth_refresh", google_status:oauth.status, google_code:code} : {}),
+      },{status:502});
+    }
     const {access_token} = await oauth.json();
     const base = "https://gmail.googleapis.com/gmail/v1/users/me";
     async function gmail(path: string) {
