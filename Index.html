@@ -261,7 +261,7 @@ async function enter(){
  }
  let {data,error}=await api.from('sg_members').select('workspace_id,role').eq('user_id',user.id);if(error)throw error;if(!data?.length)throw Error('Este usuario no está registrado como miembro de SG Corredores.');workspace=data[0].workspace_id;role=data[0].role;await sync();$('login').style.display='none';$('app').style.display='block';go('inicio');clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)void sync(true)},12000)}
 async function logout(){clearInterval(timer);if(api)await api.auth.signOut({scope:'local'});user=null;workspace=null;records={clients:[],orders:[],purchases:[]};$('app').style.display='none';$('login').style.display='block'}
-let sgSyncScope=null,sgSyncDirty=false,sgSyncRevision=0;
+let sgSyncScope=null,sgSyncDirty=false,sgSyncRevision=0,sgAutoRenderedRevision=-1;
 let sgSyncTiming=null,sgManifestUnavailable=null;
 async function sgReadSyncRows(connection,table,space,previous,initial,sharedManifest=null){
   async function pages(columns){
@@ -339,7 +339,19 @@ async function sync(silent=false){
     sgSyncTiming={ms:Math.round(performance.now()-started),mode:initial?'Inicial':manifest?'Agrupada':'Compatible'};
     lastSync=new Date();
     $('status').textContent='● Sincronizado · '+lastSync.toLocaleTimeString('es-ES');
-    if(!editing&&!silent)render();
+    if(!editing&&!silent){render();sgAutoRenderedRevision=sgSyncRevision;}
+    else if(silent&&sgAutoRenderedRevision!==sgSyncRevision&&!editing&&!document.hidden){
+      const root=document.getElementById('content');
+      const active=document.activeElement;
+      const sheet=root?.querySelector('#dailySheet');
+      const dialog=document.getElementById('dailyDialog');
+      if(sheet&&(!dialog||dialog.hidden)&&!document.querySelector('dialog[open]')&&!active?.matches('input,textarea,select,[contenteditable=true]')){
+        const scroll=root.scrollTop;
+        render();
+        root.scrollTop=scroll;
+        sgAutoRenderedRevision=sgSyncRevision;
+      }
+    }
     return changed;
   }catch(error){
     if(space!==workspace||uid!==user?.id)return;
