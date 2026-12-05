@@ -20,7 +20,7 @@ import java.io.FileOutputStream;
 final class SGFixedPrint extends PrintDocumentAdapter {
     private static final int WIDTH=842, HEIGHT=595;
     private static final float COL=368.5f, GAP=16f, LEFT=(WIDTH-2*COL-GAP)/2f;
-    private static final float TOP=24f, BOTTOM=571f, FONT=9f, LINE=11f, PAD=2f;
+    private static final float TOP=24f, BOTTOM=571f, FONT=11f, LINE=14f, PAD=2f;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ArrayList<Sheet> sheets=new ArrayList<>();
     private static class Cell {
@@ -99,7 +99,7 @@ final class SGFixedPrint extends PrintDocumentAdapter {
     private int lineCount(Table t,Row row){
         int max=1,index=0;for(Cell c:row.cells){max=Math.max(max,wrap(c.text,cellWidth(t,index,c.span)-2*PAD,FONT,row.bold).size());index+=c.span;}return max;
     }
-    private float headerHeight(Table t){return 14f*wrap(t.title,COL-4,12f,true).size()+11f*wrap(t.date,COL-4,9f,false).size()+6f+lineCount(t,t.headers)*LINE+2*PAD;}
+    private float headerHeight(Table t){return 17f*wrap(t.title,COL-4,14f,true).size()+14f*wrap(t.date,COL-4,11f,false).size()+6f+lineCount(t,t.headers)*LINE+2*PAD;}
     private ArrayList<Column> paginate(Table t){
         ArrayList<Column> cols=new ArrayList<>();Column col=new Column(t);cols.add(col);
         float start=TOP+headerHeight(t), y=start;if(start+LINE+2*PAD>BOTTOM)throw new IllegalArgumentException("Print title too long");
@@ -129,8 +129,8 @@ final class SGFixedPrint extends PrintDocumentAdapter {
     }
     private void drawColumn(Canvas canvas,Column col,float x){
         if(col==null)return;Table t=col.table;float y=TOP;
-        y=centered(canvas,t.title,x,y,12f,14f,true,0xff174b35);
-        y=centered(canvas,t.date,x,y,9f,11f,false,Color.BLACK)+6f;
+        y=centered(canvas,t.title,x,y,14f,17f,true,0xff174b35);
+        y=centered(canvas,t.date,x,y,11f,14f,false,Color.BLACK)+6f;
         y=drawRow(canvas,t,t.headers,x,y,0,lineCount(t,t.headers));
         for(Fragment part:col.parts)y=drawRow(canvas,t,part.row,x,y,part.start,part.count);
     }

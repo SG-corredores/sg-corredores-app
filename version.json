@@ -1,6 +1,7 @@
 {
   "version": "10.0.0-rc.139",
   "news": [
+    "Impresión A4: letra de mercancía, cantidades, precios y puestos a 11 puntos; títulos a 14 puntos. Paginación adaptada, dos columnas conservadas. Para el PDF nativo Android se requiere APK RC63.",
     "Arranque Android: el registro de Firebase deja de solicitar permisos durante la recuperación de sesión. Se conserva el registro previo y la campana permite renovarlo.",
     "Actualización web: versión unificada en los módulos y la caché; coincide con la publicada. Compatible con APK RC61.",
     "Impresión A4: plantilla común de pedidos, compras y cargas para todos los empleados; tamaño de letra y formato fijo, sin escalado de pantalla. Android RC60 normaliza la escala del documento de impresión.",
