@@ -1,9 +1,10 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.140";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.140";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.140";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.140";
-import { installOperations } from "./operations.js?v=10.0.0-rc.140";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.140";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.141";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.141";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.141";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.141";
+import { installOperations } from "./operations.js?v=10.0.0-rc.141";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.141";
+import { clientHistory, matchLine, frequentProducts, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.141";
 
 window.sg10PalletText = formatPallets;
 window.sg10ReadPallets = readPallets;
@@ -1428,6 +1429,70 @@ function answer(text, voice = true) {
   $("aguBubble").textContent = text;
   if (voice && typeof window.aguSay === "function") window.aguSay(text);
 }
+// Suggestions from the selected client's own history: fills only the product name and
+// unit (marked in yellow), and offers the last price and supplier as buttons.
+function installDraftHints(form, rows) {
+  if (!document.getElementById("sg-hints-style")) {
+    const style = document.createElement("style");
+    style.id = "sg-hints-style";
+    style.textContent = ".sg-suggested{background:#fff6c7!important;border-color:#d9b200!important}"
+      + ".sg-hint{font-size:14px;color:#425a4a;margin:4px 0 2px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}"
+      + ".sg-hint button{font-size:14px;min-height:34px;padding:3px 10px;background:#eef6ef;color:#174b35;border:1px solid #b9d3bf;border-radius:16px}"
+      + ".sg-hint-note{font-size:14px;background:#fff6c7;border-radius:6px;padding:6px 8px;margin:6px 0}";
+    document.head.append(style);
+  }
+  const fieldsets = [...form.querySelectorAll("fieldset")];
+  const note = document.createElement("p");
+  note.className = "sg-hint-note";
+  note.hidden = true;
+  note.textContent = "En amarillo, lo que Aguacatín ha completado con lo que suele pedir este cliente. Revísalo antes de guardar.";
+  form.querySelector("fieldset")?.before(note);
+  const setField = (field, value) => { field.value = value; field.classList.add("sg-suggested"); field.dispatchEvent(new Event("change",{bubbles:true})); };
+  function apply() {
+    const clientId = form.elements.client.value;
+    const history = clientHistory(records.orders, clientId, d, { today: form.elements.date.value || today() });
+    let suggested = false;
+    fieldsets.forEach((fieldset, index) => {
+      const row = rows[index] || {};
+      const product = fieldset.querySelector('[name="product"]');
+      const unit = fieldset.querySelector('[name="unit"]');
+      const price = fieldset.querySelector('[name="price"]');
+      const supplier = fieldset.querySelector('[name="supplier"]');
+      fieldset.querySelector(".sg-hint")?.remove();
+      // Undo earlier suggestions that the user has not touched (client changed).
+      for (const field of [product, unit]) if (field.classList.contains("sg-suggested")) {
+        field.classList.remove("sg-suggested");
+        field.value = field === product ? row.product || "" : row.unit || "";
+      }
+      const { best, alternatives } = matchLine({ product: product.value, variety: fieldset.querySelector('[name="variety"]').value }, history);
+      if (best && !product.dataset.userSet && normalized(best.product) !== normalized(product.value)) { setField(product, best.product); suggested = true; }
+      if (best && !row.unit && !unit.value && !unit.dataset.manual) { setField(unit, best.unit); suggested = true; }
+      const hint = document.createElement("div");
+      hint.className = "sg-hint";
+      const add = (label, action) => { const button = document.createElement("button"); button.type = "button"; button.textContent = label; button.onclick = action; hint.append(button); };
+      if (best && product.classList.contains("sg-suggested") && row.product) add("Dejar «" + row.product + "»", () => { product.value = row.product; product.dataset.userSet = "1"; product.classList.remove("sg-suggested"); apply(); });
+      for (const option of alternatives) add(option.product, () => { product.value = option.product; product.dataset.userSet = "1"; product.classList.remove("sg-suggested"); if (!unit.value || unit.classList.contains("sg-suggested")) { unit.value = option.unit; unit.classList.remove("sg-suggested"); } apply(); });
+      const last = (best || (normalized(product.value) && history.find(entry => normalized(entry.product) === normalized(product.value))))?.last;
+      if (last) {
+        const label = document.createElement("span");
+        label.textContent = "Última vez (" + shortDate(last.date) + "):";
+        hint.prepend(label);
+        const lastPrice = formatPrice(last);
+        if (lastPrice && !price.value) add("Precio " + lastPrice, () => {
+          price.value = String(last.price).replace(".", ",");
+          const select = fieldset.querySelector('[name="priceUnit"]');
+          if (last.priceUnit) select.value = last.priceUnit;
+        });
+        if (last.supplier && !supplier.value) add("Puesto " + last.supplier, () => { supplier.value = last.supplier; });
+      }
+      if (hint.childElementCount) fieldset.querySelector("legend").after(hint);
+    });
+    note.hidden = !suggested;
+  }
+  form.elements.client.addEventListener("change", apply);
+  apply();
+}
+
 function assistantDraft(rows, selectedClient, date, sourceMessage) {
   const dialog = operations.dialog("Revisar pedido de Aguacatín");
   const form = document.createElement("form");
@@ -1446,8 +1511,11 @@ function assistantDraft(rows, selectedClient, date, sourceMessage) {
   dialog.querySelector("[data-content]").append(form);
   const context = currentScope();
   let requestId = crypto.randomUUID();
+  installDraftHints(form, rows);
   form.oninput = event => {
     requestId = crypto.randomUUID();
+    event.target.classList?.remove("sg-suggested");
+    if (event.target.name === "product") event.target.dataset.userSet = "1";
     const unit = event.target.closest("fieldset")?.querySelector('[name="unit"]');
     if (event.target.name === "unit") event.target.dataset.manual = "1";
     if (event.target.name === "quantity" && unit) sgUnitAuto(event.target,unit);
@@ -1505,10 +1573,29 @@ function dictateOrder(client, selectedDate) {
   const account = currentScope();
   const box = operations.dialog("Añadir pedido por voz");
   const form = document.createElement("form");
-  form.innerHTML = '<label>Pedido dictado<textarea name="orderText" rows="4" required></textarea></label>'
+  form.innerHTML = '<p class="muted" data-for></p><label>Pedido dictado<textarea name="orderText" rows="4" required placeholder="Ej.: 20 cajas de tomate pera, 3 palets de patata agria a 0,40 el kilo"></textarea></label>'
+    + '<div class="sg-hint" data-usual></div>'
     + '<div class="sg10-tools"><button type="button" data-record>Dictar</button>'
     + '<button type="submit">Revisar pedido</button></div><p data-status role="status"></p>';
   box.querySelector("[data-content]").append(form);
+  const clientRow = records.clients.find(row => row.id === client);
+  form.querySelector("[data-for]").textContent = clientRow ? "Pedido para " + d(clientRow).name + ". Puedes decir otro cliente al dictar." : "Di el cliente y los productos.";
+  const usual = frequentProducts(clientHistory(records.orders, client, d, { today: selectedDate || today() }), 10);
+  const usualBox = form.querySelector("[data-usual]");
+  if (usual.length) {
+    usualBox.append(Object.assign(document.createElement("span"), { textContent: "Suele pedir:" }));
+    for (const entry of usual) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.textContent = entry.product;
+      chip.onclick = () => {
+        const text = form.elements.orderText.value.trim();
+        form.elements.orderText.value = (text ? text.replace(/[,.]?$/, ", ") : "") + entry.product + " ";
+        form.elements.orderText.focus();
+      };
+      usualBox.append(chip);
+    }
+  } else usualBox.hidden = true;
   const field = form.elements.orderText;
   const recordButton = form.querySelector("[data-record]");
   const submitButton = form.querySelector('[type="submit"]');
@@ -1520,13 +1607,19 @@ function dictateOrder(client, selectedDate) {
     if (!Recognition || interpreting) return;
     mic = new Recognition();
     mic.lang = "es-ES";
+    mic.continuous = true;
+    mic.interimResults = true;
     let heard = "";
     listening = true;
     recordButton.textContent = "Terminar dictado";
     submitButton.disabled = true;
     status.textContent = "Escuchando…";
     mic.onresult = event => {
-      heard += Array.from(event.results).slice(event.resultIndex).map(result => result[0]?.transcript || "").join(" ");
+      // Rebuild from the whole session each time: avoids repeated words on Android.
+      const all = Array.from(event.results);
+      heard = all.filter(result => result.isFinal).map(result => result[0]?.transcript || "").join(" ").replace(/\s+/g," ").trim();
+      const live = all.filter(result => !result.isFinal).map(result => result[0]?.transcript || "").join(" ").trim();
+      status.textContent = "Escuchando… " + [heard, live].filter(Boolean).join(" ");
     };
     mic.onerror = event => {
       status.textContent = event.error === "not-allowed" || event.error === "service-not-allowed"
@@ -1537,7 +1630,7 @@ function dictateOrder(client, selectedDate) {
       recordButton.textContent = "Dictar";
       submitButton.disabled = false;
       if (!heard.trim() || !box.open) {
-        if (box.open && status.textContent === "Escuchando…") status.textContent = "No se ha oído el pedido. Vuelve a dictar.";
+        if (box.open && status.textContent.startsWith("Escuchando…")) status.textContent = "No se ha oído el pedido. Vuelve a dictar.";
         return;
       }
       field.value = [field.value.trim(),heard.trim()].filter(Boolean).join(" ");
