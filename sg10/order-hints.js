@@ -1,7 +1,7 @@
 // Client-aware suggestions for dictated or imported order lines.
 // Only reads the client's own previous orders; never invents prices or suppliers:
 // a previous price or supplier is shown as a hint the user must tap to use.
-import { normalized } from "./common.js?v=10.0.0-rc.141";
+import { normalized } from "./common.js?v=10.0.0-rc.142";
 
 const GENERIC = new Set(["de","del","la","el","los","las","y","con","cat","categoria","extra","primera","granel","caja","cajas","kg","kilo","kilos","saco","sacos","pale","pales","palet","palets"]);
 const words = value => normalized(value).split(" ").filter(word => word && !GENERIC.has(word));

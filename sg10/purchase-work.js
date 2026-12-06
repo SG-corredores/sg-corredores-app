@@ -664,7 +664,7 @@
     bar.id="sg-buyer-selection-dock";
     bar.className="sg-long-selection";
     bar.style.cssText="position:fixed;left:8px;right:8px;bottom:80px;z-index:1100;padding:8px;background:#fffdf7;color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:5px;align-items:center;box-shadow:0 4px 18px #092c2040;max-height:42dvh;overflow:auto";
-    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-no-load class="danger">No se carga</button><button type="button" data-edit-load-reason>Editar motivo</button><button type="button" data-restore-load>Reactivar pedido</button><button type="button" data-cancel>Cancelar</button>';
+    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-no-load class="danger">No se carga</button><button type="button" data-edit-load-reason>Editar motivo</button><button type="button" data-restore-load>Reactivar pedido</button><button type="button" data-delete-orders class="danger">Eliminar</button><button type="button" data-cancel>Cancelar</button>';
     document.body.append(bar);
     const target=bar.querySelector("[data-target]"),assignButton=bar.querySelector("[data-assign]");
     const launch=document.createElement("button");launch.type="button";launch.className="secondary";launch.textContent="✓ Seleccionar productos";launch.style.cssText="margin:5px 0;width:100%;min-height:40px";table.before(launch);launch.onclick=()=>{selection.active=true;paint();};
@@ -688,6 +688,7 @@
       bar.querySelector("[data-no-load]").disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(canNoLoad);
       bar.querySelector("[data-restore-load]").disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(noLoad);
       bar.querySelector("[data-edit-load-reason]").disabled=bar.querySelector("[data-restore-load]").disabled;
+      bar.querySelector("[data-delete-orders]").disabled=!chosen.size||assignmentBusy||noLoadBusy||selectedRows.some(row=>!row||linked(row).length);
       for(const tr of rows()){
         const on=chosen.has(tr.dataset.orderId);tr.classList.toggle("sg-order-selected",on);tr.setAttribute("aria-selected",String(on));
         tr.style.outline=on?"3px solid #ba8c27":"";tr.style.outlineOffset="-3px";
@@ -717,6 +718,24 @@
     bar.querySelector("[data-no-load]").onclick=()=>applyNoLoad(false);
     bar.querySelector("[data-restore-load]").onclick=()=>applyNoLoad(true);
     bar.querySelector("[data-edit-load-reason]").onclick=()=>applyNoLoad(false,true);
+    bar.querySelector("[data-delete-orders]").onclick=async()=>{
+      if(noLoadBusy||assignmentBusy||holdSelection!==selection||!chosen.size)return;
+      const lines=[...chosen].map(id=>get("orders",id)).filter(Boolean);
+      if(lines.some(row=>linked(row).length))return toast("Hay pedidos con compras anotadas. Elimina antes esas compras.");
+      if(!await window.sgAsk("¿Eliminar "+(lines.length===1?productName(lines[0]):lines.length+" pedidos")+"? No se puede deshacer.","Eliminar"))return;
+      const account=scope();noLoadBusy=true;let done=0;
+      try{
+        for(const row of lines){
+          if(scope()!==account)throw Error("La sesión ha cambiado.");
+          const {data,error}=await api.from("sg_orders").delete().eq("workspace_id",workspace).eq("id",row.id).select("id");
+          if(error)throw error;
+          if(!data?.length)throw Error("No se ha confirmado la eliminación de "+productName(row)+".");
+          records.orders=records.orders.filter(item=>item.id!==row.id);done++;
+        }
+        cancel();toast(done===1?"Pedido eliminado.":done+" pedidos eliminados.");
+      }catch(e){toast((done?done+" eliminados. ":"")+err(e));}
+      finally{noLoadBusy=false;try{sgSyncDirty=true;await sync();}catch{}render();}
+    };
     bar.querySelector("[data-cancel]").onclick=cancel;
     const productOrRow=e=>!e.target.closest("input,select,a,textarea,button:not([data-field='product'])");
     function clearHold(){clearTimeout(timer);start=null;}
