@@ -1,5 +1,5 @@
 {
-  "version": "10.0.0-rc.141",
+  "version": "10.0.0-rc.142",
   "news": [
     "Pedidos por voz: dictado continuo con lo que se va oyendo en pantalla, botones con lo que suele pedir el cliente y, al revisar, el producto completo y la unidad sugeridos en amarillo según su historial. El último precio y puesto aparecen como botones para usarlos solo si se quiere; nunca se rellenan solos.",
     "Eliminar pedidos: confirmación dentro de la app (antes no aparecía en algunos móviles y no dejaba borrar) y botón Eliminar en la selección múltiple. No borra pedidos con compras anotadas.",
