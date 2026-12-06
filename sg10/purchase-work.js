@@ -1089,9 +1089,9 @@
     return printSheet(day, lines.length ? [{title,lines}] : []);
   }
   // Shared A4 packer: each doc is {open(cont) -> "<table>...<tbody>", rows:[trHtml], weights?:[n]}.
-  // Docs flow continuously in two columns per landscape sheet; a doc that ends
-  // part-way leaves the remaining space to the next one, and long docs continue
-  // in the next column with a "(sigue)" header.
+  // Two columns per landscape sheet, one client per column. A client that needs
+  // more than one column continues in the next column with a "(sigue)" header;
+  // the next client always starts in its own column (left or right).
   function packColumns(docs) {
     const close = "</tbody></table>";
     const columns = [];
@@ -1114,9 +1114,10 @@
         let seg=null;
         for(const row of entry.rows){
           if(!seg){
-            col.insertAdjacentHTML("beforeend",entry.open(false)+row+close);
+            // One client per column: every client starts in a fresh column.
+            if(current.length){columns.push(current);current=[];}
+            col.innerHTML=entry.open(false)+row+close;
             if(!col.getBoundingClientRect().height)throw Error("Print layout unavailable");
-            if(current.length && !fits()){columns.push(current);current=[];col.innerHTML=entry.open(false)+row+close;}
             seg={open:entry.open,cont:false,rows:[row]};current.push(seg);
             continue;
           }
@@ -1140,7 +1141,7 @@
         let seg=null;
         entry.rows.forEach((row,i)=>{
           const cost=entry.weights?.[i]||Math.max(1,Math.ceil(String(row).replace(/<[^>]*>/g,"").length/55));
-          if(current.length&&weight+cost+(seg?0:header)>capacity){
+          if(current.length&&(!seg||weight+cost>capacity)){
             columns.push(current);current=[];weight=0;
             if(seg){seg={open:entry.open,cont:true,rows:[]};current.push(seg);weight=header;}
           }
