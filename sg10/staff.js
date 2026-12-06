@@ -1277,12 +1277,19 @@ function loadSheet() {
   }
   if (!companies.size) return toast("No hay mercancía en esa selección.");
   if ($('sgReception')?.hasAttribute('data-loads') && typeof nativeLoadPrint==='function') return nativeLoadPrint();
-  const sections = [...companies].sort(([a],[b])=>name(a).localeCompare(name(b),"es")).map(([id, groups]) => '<section><h2>' + html(name(id)) + '</h2><div class="columns">'
-    + [...groups].sort(([a],[b]) => sgCompareMerchandise({}, {}, a,b)).map(([unit,rows]) => '<div class="group"><h3>' + html(({pales:"PALETS",cajas:"cajas",sacos:"sacos",kg:"kg"})[unit]||unit)
-    + '</h3><table><thead><tr><th>Cantidad</th><th>Producto</th><th>Puesto</th><th aria-label="Verificado"></th></tr></thead><tbody>'
-    + rows.sort((a,b)=>sgCompareMerchandise(a.data,b.data,unit,unit)).map(({cells,data}) => '<tr>' + cells.map((cell,i) => '<td>' + (data.sgNoCarga===true&&i<2?'<s>'+html(cell)+'</s>':html(cell)) + '</td>').join("") + (data.sgNoCarga===true?'<td>NO SE CARGA</td>':'<td><span class="box"></span></td>')+'</tr>').join("")
-    + '</tbody></table></div>').join("") + '</div></section>').join("");
+  const unitLabel = unit => ({pales:"PALETS",cajas:"cajas",sacos:"sacos",kg:"kg"})[unit]||unit;
+  const docs = [...companies].sort(([a],[b])=>name(a).localeCompare(name(b),"es")).map(([id, groups]) => {
+    const rows = [];
+    for (const [unit,list] of [...groups].sort(([a],[b]) => sgCompareMerchandise({}, {}, a,b))) {
+      rows.push('<tr class="sg-work-print-group"><th colspan="4">' + html(unitLabel(unit)) + '</th></tr>');
+      for (const {cells,data} of list.sort((a,b)=>sgCompareMerchandise(a.data,b.data,unit,unit)))
+        rows.push('<tr>' + cells.map((cell,i) => '<td>' + (data.sgNoCarga===true&&i<2?'<s>'+html(cell)+'</s>':html(cell)) + '</td>').join("") + (data.sgNoCarga===true?'<td>NO SE CARGA</td>':'<td>☐</td>') + '</tr>');
+    }
+    return {rows, open: cont => '<table><colgroup><col style="width:17%"><col style="width:50%"><col style="width:23%"><col style="width:10%"></colgroup><thead><tr class="sg-print-client"><th colspan="4"><h2>' + html(name(id)) + (cont?' (sigue)':'') + '</h2><p>' + html(day) + '</p></th></tr><tr><th>Cant.</th><th>Producto</th><th>Puesto</th><th aria-label="Verificado">✓</th></tr></thead><tbody>'};
+  });
   const target=$("sg-work-print")||document.body.appendChild(Object.assign(document.createElement("main"),{id:"sg-work-print"}));
+  if (typeof window.sg10PackPrintColumns !== "function") return toast("Recarga la app para imprimir.");
+  const sections = window.sg10PackPrintColumns(docs);
   target.innerHTML=sections;return window.sg10PrintPrepared(target,"SG Corredores · Hoja de carga");
 }
 const nativeLoadPrint=window.sg10PrintLoad;
