@@ -1040,7 +1040,8 @@
     return printSheet(day, documents);
   }
   // Printing permission is independent of purchase assignment and list visibility.
-  const canPrintAllBuyers = () => role==="owner" || (role==="employee" && trustedBuyerName(user?.id)==="kevin");
+  // Every staff member may print all clients, any client and any buyer's list.
+  const canPrintAllBuyers = () => role==="owner" || role==="employee";
   function buyerPrintDocuments(day,id,allAccess) {
     const rows=allAccess
       ? ordersOn(day).filter(row=>remaining(row)>0 && buyerKey(currentAssignee(row.id))===buyerKey(id))
@@ -1340,6 +1341,8 @@
   window.sg10DecorateOrderAssignments = decorateOrders;
   window.sg10ManageBuyers = manageBuyers;
   window.sgPrint82 = () => printOrders($("dailyClient")?.value || sgSelectedClient(), sgClientDate(), page === "quienpidehoy" ? "today" : page === "resumenpedidos");
+  window.sg10PrintAllClients = () => printOrders("", sgClientDate(), page === "quienpidehoy" ? "today" : page === "resumenpedidos");
+  window.sg10PrintByBuyer = () => choosePrintBuyer(sgClientDate());
   window.sg10WorkVoice = voice;
   window.sg10WorkDate = dateFrom;
   const ask = window.askAgu;

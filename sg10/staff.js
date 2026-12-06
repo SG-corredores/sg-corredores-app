@@ -859,7 +859,9 @@ function decorateDaily() {
   for (const button of [previous,next]) button.hidden = true;
   addButton("Cliente anterior", () => previous.click(), options);
   addButton("Cliente siguiente", () => next.click(), options);
-  addButton("Imprimir / PDF", () => { keepSelection(); window.sgPrint82(); }, options);
+  addButton("Imprimir cliente / PDF", () => { keepSelection(); window.sgPrint82(); }, options);
+  addButton("Imprimir todos los clientes", () => { keepSelection(); window.sg10PrintAllClients?.(); }, options);
+  addButton("Imprimir por comprador", () => { keepSelection(); window.sg10PrintByBuyer?.(); }, options);
   addButton("Historial de cambios", () => window.sg10ShowOrderAudit(null,company.value,day.value), options);
   if (!pendingToday) addButton("¿Quién pide hoy?", () => { sgNavDate = today(); go("quienpidehoy"); }, options);
   else addButton("Ver pedidos completos", () => {sgNavDate=today();go("hoja");}, options);
