@@ -1,4 +1,4 @@
-const VERSION = "10.0.0-rc.143";
+const VERSION = "10.0.0-rc.144";
 const CACHE = "sg10-shell-" + VERSION + "-printfix3-radarfix2-latestquote1-pushfix1-kevinprint1-inboxperf1-fcmcallback2-carmode1-wake1-carcontrols1-carvoice1-print11pt-colclient1-voicehints1-delete1";
 const base = self.registration.scope;
 const url = (path) => new URL(path,base).href;

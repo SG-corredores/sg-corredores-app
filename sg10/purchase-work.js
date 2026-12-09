@@ -1108,7 +1108,8 @@
     const title = assignee ? "Compra · " + person(assignee) : "Compra general";
     return printSheet(day, lines.length ? [{title,lines}] : []);
   }
-  // A4 portrait: two measured columns, each reserved for a single client.
+  // A4 landscape (the Android app always prints landscape): two measured columns,
+  // each reserved for a single client; long clients continue with "(sigue)".
   function packColumns(docs) {
     const close = "</tbody></table>";
     const columns = [];
@@ -1117,12 +1118,25 @@
       frame=document.createElement("iframe");
       frame.setAttribute("aria-hidden","true");
       frame.tabIndex=-1;
-      frame.style.cssText="position:fixed;left:-10000px;top:0;width:91mm;height:280mm;visibility:hidden;pointer-events:none;border:0";
+      frame.style.cssText="position:fixed;left:-10000px;top:0;width:132mm;height:195mm;visibility:hidden;pointer-events:none;border:0";
       document.body.append(frame);
       const doc=frame.contentDocument;
       doc.open();
-      doc.write('<!doctype html><html><head><meta charset="utf-8"><style>'+printStyle+'</style></head><body><main><section id="sg-col"></section></main><div id="sg-height" style="height:273mm"></div></body></html>');
+      doc.write('<!doctype html><html><head><meta charset="utf-8"><style>'+printStyle+'</style></head><body><main><section id="sg-col"></section></main><div id="sg-height" style="height:186mm"></div></body></html>');
       doc.close();
+      // Android can enlarge text on screen (system font size / WebView text zoom) but
+      // prints at the real size. Measure that zoom and widen and heighten the
+      // measuring column by the same factor, so it wraps and fills like paper.
+      const probe=doc.createElement("div");
+      probe.innerHTML='<span id="sg-pt" style="display:block;height:100pt"></span><span id="sg-txt" style="display:block;font:100pt/1 Arial,sans-serif;white-space:nowrap">X</span>';
+      doc.body.append(probe);
+      const ptBox=doc.getElementById("sg-pt").getBoundingClientRect().height, txtBox=doc.getElementById("sg-txt").getBoundingClientRect().height;
+      probe.remove();
+      const zoom=ptBox&&txtBox?Math.min(4,Math.max(1,txtBox/ptBox)):1;
+      if(zoom>1.03){
+        frame.style.width=(132*zoom)+"mm";frame.style.height=(195*zoom)+"mm";
+        doc.getElementById("sg-height").style.height=(186*zoom)+"mm";
+      }
       const col=doc.getElementById("sg-col"), limit=doc.getElementById("sg-height").getBoundingClientRect().height;
       if(!limit)throw Error("Print layout unavailable");
       const fits=()=>col.getBoundingClientRect().height<=limit;
@@ -1183,7 +1197,7 @@
     const weight = item => Math.max(1,Math.ceil((String(item.product||"").length+(item.reason?item.reason.length+22:0))/16),Math.ceil(String(item.buyers||"").length/11),Math.ceil(String(item.price||"").length/6),Math.ceil(String(item.supplier||"").length/8),Math.ceil(String(item.quantity||"").length/7));
     return packColumns(documents.map(({title,lines}) => ({
       open: cont => `<table>
-      <colgroup><col style="width:12%"><col style="width:37%"><col style="width:13%"><col style="width:18%"><col style="width:20%"></colgroup>
+      <colgroup><col style="width:16%"><col style="width:37%"><col style="width:11%"><col style="width:17%"><col style="width:19%"></colgroup>
       <thead><tr class="sg-print-client"><th colspan="5"><h2>${esc(title)}${cont?" (sigue)":""}</h2><p>${esc(day)}</p></th></tr><tr><th>Cant.</th><th>Mercancía</th><th>Precio</th><th>Puesto</th><th>Empleado</th></tr></thead><tbody>`,
       rows: lines.map(renderRow),
       weights: lines.map(weight)
@@ -1191,7 +1205,7 @@
   }
   // Prepare a self-contained printable document; never send business data to an external service.
   let printDocument="";
-  const printStyle="@page{size:A4 portrait;margin:8mm 10mm}html,body{margin:0;padding:0;width:100%;min-width:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{color:#111;background:#fff;font:12.5pt/1.22 Arial,sans-serif}main{width:100%;max-width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box}article,.sg-work-print-columns>section{min-width:0}article{break-inside:avoid;page-break-inside:avoid}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:table;width:100%;table-layout:fixed;border-spacing:0}.sg-work-print-columns>section{display:table-cell;width:50%;vertical-align:top;box-sizing:border-box;padding:0 2mm}.sg-work-print-columns td:first-child{white-space:normal;overflow-wrap:anywhere;font-size:12.5pt}h2,p{margin:0 0 1mm;text-align:center}h2{font-size:15pt;color:#174b35}h3{font-size:13pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:12.5pt/1.22 Arial,sans-serif}section>table+table{margin-top:3mm}th,td{font:inherit;border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}th{font-weight:bold}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:.5mm 0 1mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:100%}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold;border-top:.45mm solid #444}button,input,select{display:none!important}";
+  const printStyle="@page{size:A4 landscape;margin:8mm 10mm}html,body{margin:0;padding:0;width:100%;min-width:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{color:#111;background:#fff;font:12.5pt/1.22 Arial,sans-serif}main{width:100%;max-width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box}article,.sg-work-print-columns>section{min-width:0}article{break-inside:avoid;page-break-inside:avoid}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:table;width:100%;table-layout:fixed;border-spacing:0}.sg-work-print-columns>section{display:table-cell;width:50%;vertical-align:top;box-sizing:border-box;padding:0 2mm}.sg-work-print-columns td:first-child{white-space:normal;overflow-wrap:anywhere;font-size:12.5pt}h2,p{margin:0 0 1mm;text-align:center}h2{font-size:15pt;color:#174b35}h3{font-size:13pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:12.5pt/1.22 Arial,sans-serif}section>table+table{margin-top:3mm}th,td{font:inherit;border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}th{font-weight:bold}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:.5mm 0 1mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:100%}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold;border-top:.45mm solid #444}button,input,select{display:none!important}";
   window.sg10NativePrintDocument=()=>printDocument;
   window.sg10PrintPrepared=(target,title="SG Corredores")=>{
     if(!target||!target.children.length){toast("No hay mercancía para imprimir.");return false;}

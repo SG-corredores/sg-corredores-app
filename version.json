@@ -1,7 +1,7 @@
 {
-  "version": "10.0.0-rc.143",
+  "version": "10.0.0-rc.144",
   "news": [
-    "Impresión A4 vertical: cada columna es de un solo cliente y las tablas de compras se encadenan para aprovechar la hoja. Arreglada la impresión repetida desde el móvil Android.",
+    "Impresión A4: las columnas vuelven a llenarse hasta abajo en la impresión horizontal del móvil Android, sin medias hojas vacías. Cada columna sigue siendo de un solo cliente; los clientes largos continúan con «(sigue)». Columna de cantidad más ancha para que «10 cajas» quepa en una línea.",
     "Pedidos por voz: dictado continuo con lo que se va oyendo en pantalla, botones con lo que suele pedir el cliente y, al revisar, el producto completo y la unidad sugeridos en amarillo según su historial. El último precio y puesto aparecen como botones para usarlos solo si se quiere; nunca se rellenan solos.",
     "Eliminar pedidos: confirmación dentro de la app (antes no aparecía en algunos móviles y no dejaba borrar) y botón Eliminar en la selección múltiple. No borra pedidos con compras anotadas.",
     "Impresión A4: un cliente por columna; si un cliente ocupa poco, el siguiente va en la otra mitad de la hoja en lugar de dejarla en blanco. Los clientes largos siguen en la columna siguiente con «(sigue)». Letra a 12,5 puntos. También en la hoja de carga. Todos los empleados pueden imprimir todos los clientes, un cliente, cualquier comprador o todos los pendientes por comprador.",
