@@ -1108,10 +1108,7 @@
     const title = assignee ? "Compra · " + person(assignee) : "Compra general";
     return printSheet(day, lines.length ? [{title,lines}] : []);
   }
-  // Shared A4 packer: each doc is {open(cont) -> "<table>...<tbody>", rows:[trHtml], weights?:[n]}.
-  // Two columns per landscape sheet, one client per column. A client that needs
-  // more than one column continues in the next column with a "(sigue)" header;
-  // the next client always starts in its own column (left or right).
+  // A4 portrait: pack consecutive client tables into two measured columns.
   function packColumns(docs) {
     const close = "</tbody></table>";
     const columns = [];
@@ -1120,23 +1117,23 @@
       frame=document.createElement("iframe");
       frame.setAttribute("aria-hidden","true");
       frame.tabIndex=-1;
-      frame.style.cssText="position:fixed;left:-10000px;top:0;width:132mm;height:195mm;visibility:hidden;pointer-events:none;border:0";
+      frame.style.cssText="position:fixed;left:-10000px;top:0;width:91mm;height:280mm;visibility:hidden;pointer-events:none;border:0";
       document.body.append(frame);
       const doc=frame.contentDocument;
       doc.open();
-      doc.write('<!doctype html><html><head><meta charset="utf-8"><style>'+printStyle+'</style></head><body><main><section id="sg-col"></section></main><div id="sg-height" style="height:186mm"></div></body></html>');
+      doc.write('<!doctype html><html><head><meta charset="utf-8"><style>'+printStyle+'</style></head><body><main><section id="sg-col"></section></main><div id="sg-height" style="height:273mm"></div></body></html>');
       doc.close();
       const col=doc.getElementById("sg-col"), limit=doc.getElementById("sg-height").getBoundingClientRect().height;
       if(!limit)throw Error("Print layout unavailable");
       const fits=()=>col.getBoundingClientRect().height<=limit;
       let current=[];
+      const flush=()=>{if(current.length)columns.push(current);current=[];col.innerHTML="";};
       for(const entry of docs){
         let seg=null;
         for(const row of entry.rows){
           if(!seg){
-            // One client per column: every client starts in a fresh column.
-            if(current.length){columns.push(current);current=[];}
-            col.innerHTML=entry.open(false)+row+close;
+            col.insertAdjacentHTML("beforeend",entry.open(false)+row+close);
+            if(!fits()&&current.length){flush();col.innerHTML=entry.open(false)+row+close;}
             if(!col.getBoundingClientRect().height)throw Error("Print layout unavailable");
             seg={open:entry.open,cont:false,rows:[row]};current.push(seg);
             continue;
@@ -1145,7 +1142,7 @@
           body.insertAdjacentHTML("beforeend",row);
           if(!fits()){
             body.lastElementChild.remove();
-            columns.push(current);current=[];
+            flush();
             col.innerHTML=entry.open(true)+row+close;
             seg={open:entry.open,cont:true,rows:[row]};current.push(seg);
           }else seg.rows.push(row);
@@ -1153,15 +1150,15 @@
       }
       if(current.length)columns.push(current);
     }catch(error){
-      // Conservative fallback if the embedded browser cannot measure layout.
       columns.length=0;
       let current=[],weight=0;
-      const header=4, capacity=24;
+      const header=4,capacity=32;
       for(const entry of docs){
         let seg=null;
         entry.rows.forEach((row,i)=>{
-          const cost=entry.weights?.[i]||Math.max(1,Math.ceil(String(row).replace(/<[^>]*>/g,"").length/55));
-          if(current.length&&(!seg||weight+cost>capacity)){
+          const cost=entry.weights?.[i]||Math.max(1,Math.ceil(String(row).replace(/<[^>]*>/g,"").length/35));
+          const needed=cost+(seg?0:header);
+          if(current.length&&weight+needed>capacity){
             columns.push(current);current=[];weight=0;
             if(seg){seg={open:entry.open,cont:true,rows:[]};current.push(seg);weight=header;}
           }
@@ -1194,7 +1191,7 @@
   }
   // Prepare a self-contained printable document; never send business data to an external service.
   let printDocument="";
-  const printStyle="@page{size:A4 landscape;margin:8mm 10mm}html,body{margin:0;padding:0;width:100%;min-width:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{color:#111;background:#fff;font:12.5pt/1.22 Arial,sans-serif}main{width:100%;max-width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box}article,.sg-work-print-columns>section{min-width:0}article{break-inside:avoid;page-break-inside:avoid}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:table;width:100%;table-layout:fixed;border-spacing:0}.sg-work-print-columns>section{display:table-cell;width:50%;vertical-align:top;box-sizing:border-box;padding:0 2mm}.sg-work-print-columns td:first-child{white-space:normal;overflow-wrap:anywhere;font-size:12.5pt}h2,p{margin:0 0 1mm;text-align:center}h2{font-size:15pt;color:#174b35}h3{font-size:13pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:12.5pt/1.22 Arial,sans-serif}section>table+table{margin-top:3mm}th,td{font:inherit;border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}th{font-weight:bold}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:.5mm 0 1mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:100%}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold;border-top:.45mm solid #444}button,input,select{display:none!important}";
+  const printStyle="@page{size:A4 portrait;margin:8mm 10mm}html,body{margin:0;padding:0;width:100%;min-width:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{color:#111;background:#fff;font:12.5pt/1.22 Arial,sans-serif}main{width:100%;max-width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box}article,.sg-work-print-columns>section{min-width:0}article{break-inside:avoid;page-break-inside:avoid}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:table;width:100%;table-layout:fixed;border-spacing:0}.sg-work-print-columns>section{display:table-cell;width:50%;vertical-align:top;box-sizing:border-box;padding:0 2mm}.sg-work-print-columns td:first-child{white-space:normal;overflow-wrap:anywhere;font-size:12.5pt}h2,p{margin:0 0 1mm;text-align:center}h2{font-size:15pt;color:#174b35}h3{font-size:13pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:12.5pt/1.22 Arial,sans-serif}section>table+table{margin-top:3mm}th,td{font:inherit;border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}th{font-weight:bold}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:.5mm 0 1mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:100%}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold;border-top:.45mm solid #444}button,input,select{display:none!important}";
   window.sg10NativePrintDocument=()=>{const html=printDocument;printDocument="";return html;};
   window.sg10PrintPrepared=(target,title="SG Corredores")=>{
     if(!target||!target.children.length){toast("No hay mercancía para imprimir.");return false;}
