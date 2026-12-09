@@ -1206,7 +1206,68 @@
   // Prepare a self-contained printable document; never send business data to an external service.
   let printDocument="";
   const printStyle="@page{size:A4 landscape;margin:8mm 10mm}html,body{margin:0;padding:0;width:100%;min-width:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{color:#111;background:#fff;font:12.5pt/1.22 Arial,sans-serif}main{width:100%;max-width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box}article,.sg-work-print-columns>section{min-width:0}article{break-inside:avoid;page-break-inside:avoid}article+article,main>section+section{break-before:page;page-break-before:always}.sg-work-print-columns{display:table;width:100%;table-layout:fixed;border-spacing:0}.sg-work-print-columns>section{display:table-cell;width:50%;vertical-align:top;box-sizing:border-box;padding:0 2mm}.sg-work-print-columns td:first-child{white-space:normal;overflow-wrap:anywhere;font-size:12.5pt}h2,p{margin:0 0 1mm;text-align:center}h2{font-size:15pt;color:#174b35}h3{font-size:13pt;margin:1mm 0}header{font-weight:bold;text-align:center;color:#174b35;border-bottom:1px solid #174b35;margin:0 0 3mm;padding:2mm}table{width:100%;table-layout:fixed;border-collapse:collapse;font:12.5pt/1.22 Arial,sans-serif}section>table+table{margin-top:3mm}th,td{font:inherit;border:.2mm solid #888;padding:.4mm;text-align:left;overflow-wrap:anywhere}th{font-weight:bold}thead{display:table-header-group}.sg-print-client th{text-align:center;border:0;padding:.5mm 0 1mm}.sg-print-client h2{margin:0;color:#174b35}.sg-print-client p{margin:0;font-weight:normal}.sg-load-print{width:100%}tr{break-inside:avoid;page-break-inside:avoid}.sg-work-print-group td{font-weight:bold;border-top:.45mm solid #444}button,input,select{display:none!important}";
-  window.sg10NativePrintDocument=()=>printDocument;
+  // The Android app (SGFixedPrint) draws each sheet itself: A4 landscape, two
+  // 368.5pt columns, 11pt text on 14pt lines, and it keeps the column breaks it
+  // receives. Re-cut the columns here with those exact measures so every column
+  // is filled to the bottom. One client per column; long clients continue in the
+  // next column with "(sigue)". Any problem falls back to the prepared document.
+  function nativeRepack(html){
+    const COL=368.5,TOP=24,BOTTOM=571,FONT=11,LINE=14,PAD=2,SAFE=.96;
+    const ctx=document.createElement("canvas").getContext("2d");
+    const wrapCount=(text,width,size,bold)=>{
+      ctx.font=(bold?"bold ":"")+size+"px Roboto, Arial, sans-serif";
+      let count=0;
+      for(const paragraph of String(text).split(/\r?\n/)){
+        let rest=paragraph.trim();
+        if(!rest){count++;continue;}
+        while(rest){
+          let n=rest.length;
+          while(n>1&&ctx.measureText(rest.slice(0,n)).width>width*SAFE)n--;
+          if(n<rest.length){const space=rest.lastIndexOf(" ",n-1);if(space>0&&space>=n/2)n=space;}
+          count++;rest=rest.slice(n).trim();
+        }
+      }
+      return Math.max(1,count);
+    };
+    const doc=new DOMParser().parseFromString(html,"text/html");
+    const tables=[...doc.querySelectorAll("main > article table, main > section table")];
+    if(!tables.length)return html;
+    const clients=[];
+    for(const table of tables){
+      const h2=table.querySelector("h2"), head=table.tHead, body=table.tBodies[0];
+      if(!h2||!head||!head.rows.length||!body)return html;
+      const headers=[...head.rows[head.rows.length-1].cells].map(c=>c.textContent);
+      if(headers.length!==2&&headers.length!==5)return html;
+      const title=h2.textContent.replace(/ \(sigue\)$/,""), date=table.querySelector(".sg-print-client p")?.textContent||"";
+      const last=clients[clients.length-1];
+      const continues=h2.textContent.endsWith(" (sigue)")&&last&&last.title===title&&last.date===date;
+      const target=continues?last:{title,date,headers,rows:[]};
+      if(!continues)clients.push(target);
+      target.rows.push(...body.rows);
+    }
+    const esc2=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+    const columns=[];
+    for(const client of clients){
+      const weights=client.headers.length===2?[.72,.28]:[.15,.36,.15,.18,.16];
+      const widths=weights.map(w=>COL*w);
+      const lines=(cells,bold)=>{let max=1,i=0;for(const c of cells){const span=Math.max(1,c.colSpan||1);let w=0;for(let k=i;k<i+span;k++)w+=widths[k]||0;max=Math.max(max,wrapCount((c.textContent||"").trim(),w-2*PAD,FONT,bold));i+=span;}return max;};
+      const headerHeight=cont=>17*wrapCount(client.title+(cont?" (sigue)":""),COL-4,14,true)+14*wrapCount(client.date,COL-4,11,false)+6+lines(client.headers.map(t=>({textContent:t,colSpan:1})),true)*LINE+2*PAD;
+      let col=null,y=0;
+      const start=cont=>{col={client,cont,rows:[]};columns.push(col);y=TOP+headerHeight(cont);};
+      start(false);
+      for(const row of client.rows){
+        const bold=row.classList.contains("sg-work-print-group")||row.cells[0]?.tagName==="TH";
+        const h=lines([...row.cells],bold)*LINE+2*PAD;
+        if(col.rows.length&&y+h>BOTTOM)start(true);
+        col.rows.push(row.outerHTML);y+=h;
+      }
+    }
+    const render=col=>{if(!col)return "";const c=col.client;return '<table><thead><tr class="sg-print-client"><th colspan="'+c.headers.length+'"><h2>'+esc2(c.title+(col.cont?" (sigue)":""))+'</h2><p>'+esc2(c.date)+'</p></th></tr><tr>'+c.headers.map(t=>"<th>"+esc2(t)+"</th>").join("")+'</tr></thead><tbody>'+col.rows.join("")+"</tbody></table>";};
+    let out="";
+    for(let i=0;i<columns.length;i+=2)out+="<article>"+render(columns[i])+render(columns[i+1])+"</article>";
+    return "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><main>"+out+"</main></body></html>";
+  }
+  window.sg10NativePrintDocument=()=>{try{return nativeRepack(printDocument);}catch(error){return printDocument;}};
   window.sg10PrintPrepared=(target,title="SG Corredores")=>{
     if(!target||!target.children.length){toast("No hay mercancía para imprimir.");return false;}
     const clean=target.cloneNode(true);clean.querySelectorAll("button,input,select,script,iframe,object,embed,link,style").forEach(e=>e.remove());
