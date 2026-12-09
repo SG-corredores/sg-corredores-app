@@ -1108,7 +1108,7 @@
     const title = assignee ? "Compra · " + person(assignee) : "Compra general";
     return printSheet(day, lines.length ? [{title,lines}] : []);
   }
-  // A4 portrait: pack consecutive client tables into two measured columns.
+  // A4 portrait: two measured columns, each reserved for a single client.
   function packColumns(docs) {
     const close = "</tbody></table>";
     const columns = [];
@@ -1132,8 +1132,8 @@
         let seg=null;
         for(const row of entry.rows){
           if(!seg){
-            col.insertAdjacentHTML("beforeend",entry.open(false)+row+close);
-            if(!fits()&&current.length){flush();col.innerHTML=entry.open(false)+row+close;}
+            if(current.length)flush();
+            col.innerHTML=entry.open(false)+row+close;
             if(!col.getBoundingClientRect().height)throw Error("Print layout unavailable");
             seg={open:entry.open,cont:false,rows:[row]};current.push(seg);
             continue;
@@ -1158,7 +1158,7 @@
         entry.rows.forEach((row,i)=>{
           const cost=entry.weights?.[i]||Math.max(1,Math.ceil(String(row).replace(/<[^>]*>/g,"").length/35));
           const needed=cost+(seg?0:header);
-          if(current.length&&weight+needed>capacity){
+          if(current.length&&(!seg||weight+needed>capacity)){
             columns.push(current);current=[];weight=0;
             if(seg){seg={open:entry.open,cont:true,rows:[]};current.push(seg);weight=header;}
           }
