@@ -790,6 +790,17 @@
   }
 
   const loadKind = ({row,purchase}) => unit(row)==="pales" && purchase && !(Number(d(row).sgBoughtPallets)>0) && Number(d(row).boxes)>0 ? "cajas" : unit(row);
+  // Purchased pallets count once, independently of receipt confirmation.
+  function boughtLoadPallets(lines) {
+    const seen=new Set();
+    return lines.reduce((sum,line)=>{
+      if(!line.purchase||line.noLoad||seen.has(line.row.id)||loadKind(line)!=="pales")return sum;
+      const n=Number(d(line.row).sgBoughtPallets);
+      if(!Number.isFinite(n)||n<=0)return sum;
+      seen.add(line.row.id);
+      return sum+n;
+    },0);
+  }
   const loadProduct = displayProduct;
   function loadGroups(rows) {
     const groups = new Map();
@@ -800,7 +811,7 @@
     }
     return [...groups.entries()].sort((a,b)=>name(a[0]).localeCompare(name(b[0]),"es")).map(([id,lines])=>{
       const kinds=[...new Set(["pales","cajas","sacos","kg",...lines.map(loadKind)])];
-      return '<tr><th colspan="3" style="color:#17613c;font-size:1.15em">'+esc(name(id))+'</th></tr>'+kinds.map(kind=>{
+      return '<tr><th colspan="3" style="color:#17613c;font-size:1.15em">'+esc(name(id))+' · '+esc(qty(boughtLoadPallets(lines)))+' palets comprados</th></tr>'+kinds.map(kind=>{
         const subset=lines.filter(line=>loadKind(line)===kind).sort((a,b)=>sgCompareMerchandise(d(a.row),d(b.row),kind,kind));
         if(!subset.length)return "";
         const label=({pales:"PALETS",cajas:"cajas",sacos:"Sacos",kg:"Kilos"})[kind]||kind;
@@ -846,6 +857,7 @@
       + '<select aria-label="Cliente" id="sg10LoadCompany">' + customerOptions + '</select>'
       + '<button type="button" data-reception-step="1" aria-label="Cliente siguiente">›</button>'
       + '<input type="date" aria-label="Fecha de carga" id="sg10LoadDate" value="' + esc(day) + '"></div>'
+      + '<p><strong>'+esc(qty(boughtLoadPallets(rows)))+' palets comprados para carga</strong> · incluye pendientes de recepción</p>'
       + '<p class="muted">Kilos registrados en la fecha: <strong>' + esc(qty(kg)) + ' kg</strong></p>'
       + '<details><summary>Más opciones</summary><div class="sg10-tools">'
       + '<button type="button" onclick="sg10PrintLoad()">Imprimir hoja A4</button>'
@@ -936,6 +948,7 @@
       + '<button type="button" data-reception-step="1" aria-label="Cliente siguiente">›</button>'
       + '<input type="date" aria-label="Fecha de recepción" id="sgReceptionDate" value="' + esc(day) + '"></div>'
       + '<div class="actions"><button type="button" class="primary" data-reception-camera>📷 Recuento con cámara</button><button type="button" onclick="sgGo(\'pales\')">Previsión de palets</button></div>'
+      + '<p><strong>'+esc(qty(boughtLoadPallets(rows)))+' palets comprados para carga</strong> · incluye pendientes de recepción</p>'
       + receptionSummary(lines,client)
       + '<table><thead><tr><th>Producto</th><th>Puesto</th><th>Recepción</th></tr></thead><tbody>'
       + loadGroups(rows)
