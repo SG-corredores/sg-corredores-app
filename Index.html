@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.146"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=10.0.0-rc.146"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.148"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=10.0.0-rc.148"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -1203,6 +1203,37 @@ const updateDraftWarning=()=>{
   const text=[existingWarning?'⚠ '+existingWarning+'. Revisa antes de modificar.': '',sgSheetOrderWarning(draft,r?.id,records.orders,records.purchases)].filter(Boolean).join(' ');
   const warning=$('dailyOrderWarning');if(warning){warning.textContent=text;warning.hidden=!text;}
 };
+// New order: what this client usually takes and is still missing today.
+// A tap fills quantity, unit and product; price and supplier stay empty.
+const paintUsual=()=>{
+  dialog.querySelector('[data-usual]')?.remove();
+  if(r)return;
+  const list=window.sg10UsualMissing?.(val('dailyEditClient')||slot,val('dailyEditDate')||date())||[];
+  if(!list.length)return;
+  const box=document.createElement('div');box.dataset.usual='';
+  box.style.cssText='display:flex;gap:6px;align-items:center;overflow-x:auto;padding:2px 0 8px;-webkit-overflow-scrolling:touch';
+  const label=document.createElement('strong');label.textContent='Suele llevar:';label.style.cssText='flex:none;font-size:14px';box.append(label);
+  for(const item of list){
+    const amount=item.unit==='pales'&&window.sg10PalletText?window.sg10PalletText(item.usual):qty(item.usual);
+    const chip=document.createElement('button');chip.type='button';
+    chip.style.cssText='flex:none;margin:0;min-height:38px;width:auto;padding:4px 12px;font-size:14px;background:#eef6ef;color:#174b35;border:1px solid #b9d3bf;border-radius:18px';
+    chip.textContent=amount+' '+sgUnitLabel({quantityUnit:item.unit},item.usual)+' · '+[item.product,item.variety].filter(Boolean).join(' ');
+    chip.onclick=()=>{
+      if(busy)return;
+      $('dailyQty').value=item.unit==='pales'?amount:String(item.usual).replace('.',',');
+      $('dailyUnit').value=item.unit;$('dailyUnit').dataset.manual='1';
+      $('dailyProduct').value=item.product;$('dailyVariety').value=item.variety||'';
+      $('dailyUnit').dispatchEvent(new Event('change',{bubbles:true}));
+      $('dailyQty').focus();$('dailyQty').select();
+    };
+    box.append(chip);
+  }
+  dialog.querySelector('.sg-order-main').before(box);
+};
+paintUsual();
+$('dailyEditDate').addEventListener('change',paintUsual);
+// Leaving a field folds its unit buttons and moves Guardar away from the finger, losing the first tap.
+dialog.querySelector('.actions').addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault();});
 let warningTimer;
 for(const field of ['dailyQty','dailyUnit','dailyProduct','dailyEditPrice','dailyEditPriceUnit','dailyEditSupplier','dailyEditDate']){
   $(field).addEventListener('input',()=>{clearTimeout(warningTimer);warningTimer=setTimeout(updateDraftWarning,160)});
@@ -1222,7 +1253,7 @@ if(!r&&page==='hoja'&&!finish){
     dialog.querySelector('.sg-order-extras').open=false;
     dialog.hidden=false;
     root.scrollTop+=dialog.getBoundingClientRect().top-root.getBoundingClientRect().top-editorOffset;
-    clearTimeout(warningTimer);updateDraftWarning();
+    clearTimeout(warningTimer);updateDraftWarning();paintUsual();
     $('dailyStatus').textContent='✓ '+(++savedCount)+' '+(savedCount===1?'artículo guardado':'artículos guardados');
     const next=$('dailyQty');next.focus({preventScroll:true});
     const revealNext=()=>{if(!dialog.hidden&&document.activeElement===next){const a=next.getBoundingClientRect(),b=root.getBoundingClientRect();if(a.top<b.top+12)root.scrollTop+=a.top-b.top-12;else if(a.bottom>b.bottom-16)root.scrollTop+=a.bottom-b.bottom+16;}};
@@ -2080,7 +2111,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.146"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.148"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -2147,7 +2178,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.146"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.148"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}
@@ -2496,7 +2527,7 @@ body.sg-santi #dailyDialog .sg-entry-row input,body.sg-santi .sg-product-predict
  function units(input,reveal=false){refreshUnits();const table=input.closest('.sg-entry-table');if(!table)return;let bar=table.querySelector('.sg-entry-unitbar');if(!bar){bar=document.createElement('div');bar.className='sg-entry-unitbar';bar.setAttribute('role','group');table.append(bar);}bar.setAttribute('aria-label',input.id==='dailyQty'?'Unidad de cantidad':'Unidad del precio');const qty=input.id==='dailyQty',sel=document.getElementById(qty?'dailyUnit':'dailyEditPriceUnit');if(!sel)return;unitInput=input;bar.replaceChildren();bar.hidden=false;for(const opt of sel.options){if(!opt.value)continue;const b=document.createElement('button');b.type='button';b.textContent=opt.textContent;b.setAttribute('aria-pressed',String(opt.value===sel.value));b.onpointerdown=e=>e.preventDefault();b.onclick=()=>{sel.value=opt.value;if(qty)sel.dataset.manual='1';sel.dispatchEvent(new Event('change',{bubbles:true}));refreshUnits();hideUnits();if(input.value.trim())document.getElementById(qty?'dailyProduct':'dailyEditSupplier')?.focus();else input.focus();};bar.append(b);}if(reveal){requestAnimationFrame(()=>{if(!bar.hidden&&bar.isConnected)bar.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});});}}
  document.addEventListener('focusin',e=>{requestAnimationFrame(refreshUnits);const t=e.target;if(t.matches?.(selector)){hideUnits();t.autocomplete='off';suggest(t);}else if(t.matches?.('#dailyQty,#dailyEditPrice')){close();units(t);}else if(!t.closest?.('.sg-entry-unitbar,.sg-product-predict')){close();hideUnits();}},true);
  document.addEventListener('input',e=>{if(e.isComposing)return;if(e.target.matches?.(selector))suggest(e.target);else if(e.target.matches?.('#dailyQty,#dailyEditPrice'))units(e.target);});
- document.addEventListener('pointerdown',e=>{if(active&&e.target!==active&&!panel?.contains(e.target))close();if(e.target.closest?.('.sg-unit-current')){e.preventDefault();return;}if(e.target.matches?.('#dailyQty,#dailyEditPrice'))units(e.target,true);else if(unitInput&&!e.target.closest?.('.sg-entry-unitbar')&&e.target!==unitInput)hideUnits();},true);
+ document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.sg-order-editor>.actions button'))return;if(active&&e.target!==active&&!panel?.contains(e.target))close();if(e.target.closest?.('.sg-unit-current')){e.preventDefault();return;}if(e.target.matches?.('#dailyQty,#dailyEditPrice'))units(e.target,true);else if(unitInput&&!e.target.closest?.('.sg-entry-unitbar')&&e.target!==unitInput)hideUnits();},true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Enter'){close();hideUnits();}},true);
  document.addEventListener('focusout',()=>requestAnimationFrame(()=>{if(active&&document.activeElement!==active&&!panel?.contains(document.activeElement))close();if(unitInput&&document.activeElement!==unitInput&&!document.activeElement?.closest?.('.sg-entry-unitbar,.sg-unit-current'))hideUnits();}));
  document.addEventListener('change',refreshUnits);window.visualViewport?.addEventListener('resize',()=>{if(active)position();});document.addEventListener('scroll',()=>{if(active)position();},true);

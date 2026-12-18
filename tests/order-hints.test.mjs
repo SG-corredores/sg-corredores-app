@@ -38,3 +38,17 @@ test("last price is only formatted, never invented", () => {
   assert.equal(formatPrice(tomato.last), "");
   assert.equal(formatPrice({ price: 1.2, priceUnit: "kg" }), "1,2 €/kg");
 });
+const { usualMissing } = await import("../sg10/order-hints.js");
+test("learns the usual quantity, merges singular and plural, and hides what is already ordered", () => {
+  const rows = [
+    order("2026-12-01", "Piña", { boxes: 1, quantityUnit: "pales" }), order("2026-12-02", "Piñas", { boxes: 1, quantityUnit: "pales" }),
+    order("2026-12-03", "piñas", { boxes: 2, quantityUnit: "pales" }),
+    order("2026-12-01", "Tomates", { boxes: 10 }), order("2026-12-03", "Tomate", { boxes: 10 }),
+    order("2026-12-01", "Limón", { boxes: 4 }), order("2026-12-02", "Limones", { boxes: 4 }),
+    order("2026-12-02", "Mango", { boxes: 3 }),
+    order("2026-12-04", "limones", { boxes: 4 }),
+  ];
+  const list = usualMissing(rows, "c1", read, { date: "2026-12-04" });
+  assert.deepEqual(list.map(e => [e.count, e.usual, e.unit]), [[3, 1, "pales"], [2, 10, "cajas"]]);
+  assert.equal(usualMissing(rows, "c2", read, { date: "2026-12-04" }).length, 0);
+});
