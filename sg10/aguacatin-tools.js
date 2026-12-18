@@ -1,8 +1,8 @@
 // What Aguacatín may do during a live call. Runs in the app with the user's own
-// session. Saving needs a "sí" heard after the draft was shown, or a tap on Guardar:
+// session. Saving or sending needs a "sí" heard after the draft was shown, or a tap:
 // the check is here, not in the model.
-import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.149";
-import { usualMissing } from "./order-hints.js?v=10.0.0-rc.149";
+import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.150";
+import { usualMissing } from "./order-hints.js?v=10.0.0-rc.150";
 
 const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apuntalo|esta bien|todo bien|claro que si)\b/;
 const DOUBT = /\b(?:no|espera|cambia|cambialo|quita|quitale|pero|mejor|menos|falta|anade|cancela|en vez|perdon)\b/;
@@ -11,7 +11,7 @@ export const isYes = text => { const said = normalized(text); return said.split(
 const isDay = value => /^20\d{2}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T12:00:00Z"));
 export const amountText = (amount, unit) => (unit === "pales" ? formatPallets(amount) : String(amount).replace(".",",")) + " " + orderUnitLabel(unit,amount);
 
-export function createTools({ orders, clients, read, today, pending, fruit, store, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
+export function createTools({ orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
   const companies = () => clients().map(row => ({ id: row.id, name: read(row).name || "" }));
   function company(name) {
@@ -25,6 +25,25 @@ export function createTools({ orders, clients, read, today, pending, fruit, stor
   const day = value => { if (value == null || value === "") return today(); if (!isDay(value)) throw Error("Fecha no válida."); return value; };
   const plain = value => normalized(value).split(" ").filter(Boolean).map(word => word.length > 3 ? word.replace(/e?s?$/,"") : word);
 
+  // The team is loaded once per call; names repeat across old accounts, so the server already picks the current one.
+  let team;
+  async function person(name) {
+    team ??= people().catch(error => { team = undefined; throw error; });
+    const list = await team, query = normalized(name);
+    const exact = list.filter(item => normalized(item.name) === query);
+    const close = exact.length ? exact : query ? list.filter(item => (" " + normalized(item.name) + " ").includes(" " + query + " ")) : [];
+    if (close.length === 1) return close[0];
+    throw Error("No sé quién es «" + name + "». En el equipo están: " + list.map(item => item.name).join(", ") + ".");
+  }
+  async function confirmed(borrador, kind) {
+    const current = draft;
+    if (!current || current.id !== borrador || current.kind !== kind) throw Error("Ese borrador ya no está. Prepáralo otra vez.");
+    // The transcript can arrive a little later than the request.
+    for (let i = 0; i < 8 && !isYes(heard); i++) await wait(200);
+    if (draft !== current) throw Error("El borrador ha cambiado. Vuelve a confirmarlo.");
+    if (!isYes(heard)) { heard = ""; throw Error("No he oído un sí claro después del resumen. Pregunta otra vez, o que pulse el botón verde de la pantalla."); }
+    return { current, result: await commit(current) };
+  }
   const tools = {
     consultar_pedidos({ fecha, cliente, producto, solo_pendientes }) {
       const date = day(fecha), who = cliente ? company(cliente) : null, words = producto ? plain(producto) : [];
@@ -65,30 +84,45 @@ export function createTools({ orders, clients, read, today, pending, fruit, stor
           supplier: String(line.puesto || "").trim().slice(0,160), sourceMessage: "", status: "Pendiente" };
       });
       heard = "";
-      draft = { id: crypto.randomUUID().slice(0,8), request: crypto.randomUUID(), client: who.name, date: fecha, lines, saving: null };
+      draft = { kind: "pedido", id: crypto.randomUUID().slice(0,8), request: crypto.randomUUID(), client: who.name, date: fecha, lines, saving: null };
       onDraft(draft);
       return { borrador: draft.id, cliente: who.name, fecha, lineas: lines.map(line => amountText(line.boxes,line.quantityUnit) + " de " + line.product
         + (line.price !== null ? " a " + String(line.price).replace(".",",") + " por " + line.priceUnit : "") + (line.supplier ? " en " + line.supplier : "")),
         siguiente: "Todavía no está guardado. Repite el resumen y pregunta si está bien." };
     },
     async guardar_pedido({ borrador }) {
-      const current = draft;
-      if (!current || current.id !== borrador) throw Error("Ese borrador ya no está. Prepara el pedido otra vez.");
-      // The transcript can arrive a little later than the request.
-      for (let i = 0; i < 8 && !isYes(heard); i++) await wait(200);
-      if (draft !== current) throw Error("El borrador ha cambiado. Vuelve a confirmarlo.");
-      if (!isYes(heard)) { heard = ""; throw Error("No he oído un sí claro después del resumen. Pregunta otra vez si lo guardas, o que pulse Guardar en la pantalla."); }
-      await commit(current);
+      const { current } = await confirmed(borrador,"pedido");
       return { guardado: true, cliente: current.client, lineas: current.lines.length };
     },
-    descartar_pedido({ borrador }) {
+    async preparar_recado({ empleado, mensaje }) {
+      const text = String(mensaje || "").trim();
+      if (!text || text.length > 500) throw Error("El recado debe tener entre 1 y 500 letras.");
+      const who = await person(empleado);
+      heard = "";
+      draft = { kind: "recado", id: crypto.randomUUID().slice(0,8), request: crypto.randomUUID(), person: who, text, saving: null };
+      onDraft(draft);
+      return { borrador: draft.id, para: who.name, recado: text, ...(who.push ? {} : { aviso: who.name + " no tiene activados los avisos: lo verá cuando abra la app." }),
+        siguiente: "Todavía no está enviado. Di a quién va y qué dice, y pregunta si lo mandas." };
+    },
+    async enviar_recado({ borrador }) {
+      const { current, result } = await confirmed(borrador,"recado");
+      return { enviado: true, para: current.person.name, llega: result?.push ? "Le suena en el móvil." : "Lo verá cuando abra la app." };
+    },
+    async ver_recados() {
+      const rows = await messages();
+      return { recados: rows.map(row => ({ [row.mine ? "para" : "de"]: row.name, recado: row.body, cuando: row.when, ...(row.mine ? { leido: row.read } : {}) })) };
+    },
+    descartar_borrador({ borrador }) {
       if (draft?.id === borrador) { draft = null; onDraft(null); }
       return { descartado: true };
     },
   };
+  // Calls opened with the previous server version.
+  tools.descartar_pedido = tools.descartar_borrador;
   function commit(current) {
     // Same request id on every attempt, so a retry never duplicates the order.
-    current.saving ??= store(current.request,current.lines).then(() => { if (draft === current) { draft = null; onDraft(null,current); } },
+    current.saving ??= (current.kind === "recado" ? sendMessage(current.request,current.person.id,current.text) : store(current.request,current.lines))
+      .then(result => { if (draft === current) { draft = null; onDraft(null,current); } return result; },
       error => { current.saving = null; throw error; });
     return current.saving;
   }
@@ -101,7 +135,7 @@ export function createTools({ orders, clients, read, today, pending, fruit, stor
     },
     discard() { draft = null; onDraft(null); },
     // A tap on the screen is a confirmation by itself.
-    tapSave() { return draft ? commit(draft) : Promise.reject(Error("No hay pedido que guardar.")); },
+    tapSave() { return draft ? commit(draft) : Promise.reject(Error("No hay nada que confirmar.")); },
     async run(name, args) {
       if (!Object.hasOwn(tools,name)) return { error: "Esa operación no existe." };
       try { return await tools[name](JSON.parse(args || "{}")); }

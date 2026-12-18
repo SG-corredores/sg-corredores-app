@@ -1,11 +1,12 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.149";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.149";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.149";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.149";
-import { installOperations } from "./operations.js?v=10.0.0-rc.149";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.149";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.149";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.149";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.150";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.150";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.150";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.150";
+import { installOperations } from "./operations.js?v=10.0.0-rc.150";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.150";
+import { installMessages } from "./recados.js?v=10.0.0-rc.150";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.150";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.150";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -956,14 +957,18 @@ window.sg10PalletsRemainingToSplit = operations.splitPalletsRemaining;
 
 // Live voice for the owner; everyone else keeps the current assistant.
 const classicAgu = window.openAgu;
+let staffNames = new Map();
+function staffName(id) { return staffNames.get(id); }
 const live = installLive({
   connection:() => ({api,workspace,user}),
-  data:{ orders:() => records.orders, clients:() => records.clients, read:d, today, pending:row => window.sg10QuantityToSource(row), fruit:value => window.sgFruitProduct(value) },
+  data:{ orders:() => records.orders, clients:() => records.clients, read:d, today, pending:row => window.sg10QuantityToSource(row), fruit:value => window.sgFruitProduct(value), names:staffName },
   sync:() => sync(true),
   saved:() => { if (!editing && !document.querySelector("dialog[open], #dailyDialog:not([hidden])")) render(); },
   openClassic:() => classicAgu?.(),
 });
 window.openAgu = () => role === "owner" && user && !user.is_anonymous && !document.body.classList.contains("sg-car") ? live.start() : classicAgu?.();
+
+const messages = installMessages({ say:text => inbox?.say(text), live, names:staffName, pushReady:() => inbox?.pushReady() ?? true, enablePush:() => inbox?.enablePush() });
 
 const walkie=installWalkie({connection:()=>({api,workspace,user}),dialog:operations.dialog});
 
@@ -1015,8 +1020,15 @@ function connectScope() {
   history = [];
   orderDraft = null;
   walkie.setScope(key);
+  messages.setScope();
   if (!key) return;
   inbox = attachInbox({api,space:workspace,user:user.id,button:notices,panel:noticePanel,onOpen:goToNotice,
+  });
+  // Names first, so the card says who it is from.
+  api.from("sg10_staff_names").select("user_id,display_name").eq("workspace_id",workspace).then(({ data }) => {
+    if (key !== scope) return;
+    staffNames = new Map((data || []).map(row => [row.user_id,row.display_name]));
+    messages.setScope(api,workspace,user.id);
   });
   liveApi = api;
   liveChannel = api.channel("sg10-staff-" + crypto.randomUUID());

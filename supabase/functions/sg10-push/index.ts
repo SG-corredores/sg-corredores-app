@@ -66,6 +66,35 @@ async function sendNative(db:any){
  return stats;
 }
 
+// Private staff messages. Runs after the order notices and never interrupts them.
+type MessageJob={job_id:number;lease_token:string;endpoint:string|null;p256dh:string|null;auth_key:string|null;device_token:string|null;message_id:string;body:string;sender_name:string|null;is_reply:boolean};
+async function sendMessages(db:any,vapid:{subject:string;publicKey:string;privateKey:string}|null){
+ const stats={claimed:0,sent:0,failed:0};
+ try{
+ const {data,error}=await db.rpc("sg10_claim_staff_message_push",{p_limit:24});
+ if(error){console.error("message claim",error.code);return stats;}
+ const jobs:MessageJob[]=data??[];stats.claimed=jobs.length;
+ for(let i=0;i<jobs.length;i+=8)await Promise.all(jobs.slice(i,i+8).map(async job=>{
+ let result="done";
+ const from=job.sender_name||"SG Corredores",title=(job.is_reply?from+" contesta":"Recado de "+from).slice(0,80),body=job.body.slice(0,240);
+ try{
+ if(job.device_token){
+ const auth=await fcmAuth();
+ const response=await fetch("https://fcm.googleapis.com/v1/projects/"+auth.project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+auth.access,"Content-Type":"application/json"},body:JSON.stringify({message:{token:job.device_token,data:{kind:"recado",message:job.message_id},android:{priority:"HIGH",ttl:"21600s",notification:{title,body,channel_id:"sg_new_orders_v1",notification_priority:"PRIORITY_MAX",default_sound:true,default_vibrate_timings:true,visibility:"PRIVATE",proxy:"ALLOW",tag:"sg-recado-"+job.message_id}}}}),signal:AbortSignal.timeout(8000)});
+ if(response.ok)stats.sent++;
+ else{const detail=await response.json().catch(()=>({}));result=detail?.error?.details?.some((d:any)=>d.errorCode==="UNREGISTERED")?"gone":"retry";console.error("message FCM",response.status);}
+ }else if(job.endpoint&&vapid&&allowedEndpoint(job.endpoint)){
+ await webpush.sendNotification({endpoint:job.endpoint,keys:{p256dh:job.p256dh!,auth:job.auth_key!}},JSON.stringify({kind:"recado",title,body,tag:"sg-recado-"+job.message_id,portal:false}),{TTL:21600,urgency:"high",timeout:7500,vapidDetails:vapid});
+ stats.sent++;
+ }
+ }catch(error){const status=(error as {statusCode?:number}).statusCode;result=status===404||status===410?"gone":"retry";}
+ if(result!=="done")stats.failed++;
+ const finish=await db.rpc("sg10_finish_staff_message_push",{p_id:job.job_id,p_lease:job.lease_token,p_result:result});if(finish.error)console.error("message finish",finish.error.code);
+ }));
+ }catch(error){console.error("message push",error instanceof Error?error.name:"unknown");}
+ return stats;
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST") return new Response(null, { status: 405 });
   const worker = await authenticateWorker(request);
@@ -79,7 +108,7 @@ Deno.serve(async (request) => {
   const { db, checkOnly } = worker;
   if (!vapid.subject || !vapid.publicKey || !vapid.privateKey) {
     if(checkOnly)return Response.json({error:"Faltan secretos VAPID.",native_configured:!!Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")},{status:503});
-    return Response.json({web_error:"Faltan secretos VAPID.",native:await sendNative(db)});
+    return Response.json({web_error:"Faltan secretos VAPID.",native:await sendNative(db),messages:await sendMessages(db,null)});
   }
   if (checkOnly) {
     try {
@@ -115,5 +144,6 @@ Deno.serve(async (request) => {
       if (finish.error) console.error("sg10-push completion", finish.error.code);
     }));
   }
-  return Response.json({ claimed: jobs.length, sent, failed, native });
+  const messages = await sendMessages(db, vapid);
+  return Response.json({ claimed: jobs.length, sent, failed, native, messages });
 });

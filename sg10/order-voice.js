@@ -40,13 +40,13 @@ export function createOrderVoice(space, user, api) {
   function browserVoice(text){
     if(!speech||!window.SpeechSynthesisUtterance)return Promise.resolve(false);
     return new Promise(resolve=>{
-      let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};
+      let done=false,timer;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};
       const utterance=new SpeechSynthesisUtterance(text);utterance.lang="es-ES";
       const voices=speech.getVoices().filter(v=>/^es(?:-|_)/i.test(v.lang));
       const female=voices.find(v=>/elvira|helena|monica|mónica|paulina|lucia|lucía|laura|sabina|female|mujer/i.test(v.name));
       if(!female){finish(false);return;}
       utterance.voice=female;utterance.lang=female.lang;utterance.rate=0.93;utterance.pitch=0.97;
-      const timer=setTimeout(()=>{finish(false);try{speech.cancel();}catch{}},6500);
+      timer=setTimeout(()=>{finish(false);try{speech.cancel();}catch{}},6500);
       utterance.onend=()=>finish(true);utterance.onerror=()=>finish(false);
       try{speech.resume();speech.speak(utterance);}catch{finish(false);}
     });
@@ -90,6 +90,8 @@ export function createOrderVoice(space, user, api) {
     enabled:()=>enabled,
     setEnabled(value){enabled=value;try{localStorage.setItem(key,value?"on":"off");}catch{}if(!value)stop();else unlock();},
     stop(){closed=true;stop();document.removeEventListener("pointerdown",unlock,true);document.removeEventListener("visibilitychange",unlock);void ctx?.close().catch(()=>{});},
+    // Private messages: read aloud, or just a tone when voice is off.
+    say(text){if(closed||document.hidden)return false;unlock();if(enabled){queue.push(text);void play();}else void tone();return true;},
     test(){if(!enabled)return false;unlock();queue.push("Avisos de SG Corredores.");void play();return true;},
     update(rows){
       const previous=latestId;latestId=Math.max(previous??0,...rows.map(row=>Number(row.id)||0));

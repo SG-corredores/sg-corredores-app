@@ -1,6 +1,6 @@
 // Live voice call with Aguacatín (GPT-Live over WebRTC). Owner only for now.
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.149";
-import { esc } from "./common.js?v=10.0.0-rc.149";
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.150";
+import { esc } from "./common.js?v=10.0.0-rc.150";
 
 const QUIET = 45_000, LIMIT = 15 * 60_000;
 const css = `
@@ -48,23 +48,50 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
         if (error) throw Error(error.message);
         await sync().catch(() => {});
       },
+      async people() {
+        const { data: list, error } = await api.rpc("sg10_message_people",{space:workspace});
+        if (error) throw Error("No he podido consultar el equipo.");
+        return list;
+      },
+      async messages() {
+        const { data: rows, error } = await api.from("sg10_staff_messages").select("sender,recipient,body,created_at,read_at").order("created_at",{ascending:false}).limit(12);
+        if (error) throw Error("No he podido mirar los recados.");
+        return rows.map(row => ({ mine: row.sender === account, name: data.names(row.sender === account ? row.recipient : row.sender) || "un empleado", body: row.body, read: Boolean(row.read_at),
+          when: new Date(row.created_at).toLocaleString("es-ES",{timeZone:"Europe/Madrid",weekday:"long",hour:"2-digit",minute:"2-digit"}) }));
+      },
+      async sendMessage(request,to,text) {
+        const now = connection();
+        if (now.user?.id !== account || now.workspace !== workspace) throw Error("La sesión ha cambiado.");
+        const { data: result, error } = await now.api.rpc("sg10_send_staff_message",{space:workspace,to_user:to,message:text,request});
+        if (error) throw Error(error.message);
+        return result;
+      },
       onDraft(draft, done) {
         const box = at(".draft");
         box.hidden = !draft;
-        if (done) { state("✓ Pedido de " + done.client + " guardado"); saved(done); }
+        if (done) { state(done.kind === "recado" ? "✓ Recado enviado a " + done.person.name : "✓ Pedido de " + done.client + " guardado"); if (done.kind === "pedido") saved(done); }
         if (!draft) { box.replaceChildren(); return; }
-        box.innerHTML = "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + "</h3><ul>" + draft.lines.map(line =>
+        const message = draft.kind === "recado";
+        box.innerHTML = message ? "<h3>Recado para " + esc(draft.person.name) + '</h3><p style="font-size:18px;margin:0 0 12px">' + esc(draft.text)
+          + '</p><div><button type="button" class="no">No enviar</button><button type="button" class="yes">Enviar</button></div>' : "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + "</h3><ul>" + draft.lines.map(line =>
           "<li>" + esc(amountText(line.boxes,line.quantityUnit) + " · " + line.product + (line.price !== null ? " · " + String(line.price).replace(".",",") + " €/" + line.priceUnit : "")
             + (line.supplier ? " · " + line.supplier : "")) + "</li>").join("") + '</ul><div><button type="button" class="no">No guardar</button><button type="button" class="yes">Guardar</button></div>';
-        box.querySelector(".no").onclick = () => { tools.discard(); tell("El usuario ha descartado el pedido en la pantalla. No se ha guardado."); };
+        box.querySelector(".no").onclick = () => { tools.discard(); tell("El usuario ha descartado el borrador en la pantalla. No se ha guardado ni enviado."); };
         box.querySelector(".yes").onclick = async event => {
           event.target.disabled = true;
-          try { await tools.tapSave(); tell("El usuario ha pulsado Guardar y el pedido ya está guardado. No lo guardes otra vez."); }
+          try { await tools.tapSave(); tell(message ? "El usuario ha pulsado Enviar y el recado ya está enviado. No lo envíes otra vez." : "El usuario ha pulsado Guardar y el pedido ya está guardado. No lo guardes otra vez."); }
           catch (error) { event.target.disabled = false; state(error.message); }
         };
       },
     });
     const tell = content => send({type:"session.thinking.append",event_id:crypto.randomUUID(),delegation_id:null,content});
+
+    me.notify = text => {
+      if (!ready || channel?.readyState !== "open") return false;
+      stillHere();
+      send({type:"session.commentary.append",event_id:crypto.randomUUID(),delegation_id:null,content:"Acaba de llegar un recado; léeselo al usuario tal cual: «" + text.slice(0,600) + "»"});
+      return true;
+    };
 
     // One turn of the backend: answer every call, then let it continue.
     const turns = new Map();
@@ -179,9 +206,9 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
         limit = setTimeout(() => finish("Llevamos quince minutos. Vuelve a llamar si me necesitas."),LIMIT);
         setTimeout(() => { if (active() && !ready) finish("No he conseguido conectar. Prueba otra vez."); },15_000);
       } catch (error) {
-        finish(error?.name === "NotAllowedError" ? "Necesito permiso para usar el micrófono." : error?.name === "NotReadableError" ? "Otra aplicación está usando el micrófono." : error?.message || "No se pudo conectar.");
+        finish(error?.name === "NotAllowedError" ? "Necesito permiso para usar el micrófono." : error?.name === "NotReadableError" ? (/SGCorredoresAndroid/.test(navigator.userAgent) ? "No puedo abrir el micrófono. Actualiza la app de Android en Ajustes; si ya está al día, cierra la que lo esté usando." : "Otra aplicación está usando el micrófono.") : error?.message || "No se pudo conectar.");
       }
     })();
   }
-  return { start, active: () => Boolean(call) };
+  return { start, active: () => Boolean(call), notify: text => Boolean(call?.notify?.(text)) };
 }

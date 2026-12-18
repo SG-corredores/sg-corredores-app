@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.149";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.150";
 
-export const version = "10.0.0-rc.149";
+export const version = "10.0.0-rc.150";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -100,9 +100,11 @@ const nativeFcm=()=>/SGNativeFCM\/1/.test(navigator.userAgent);
   }
   subscription ??= await registration.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key });
   const { endpoint, keys } = subscription.toJSON();
-  const { error } = await api.from("sg_push_subscriptions").upsert({
+  // Moves the device to this account when an older one had registered it.
+  let { error } = await api.rpc("sg10_register_push",{space:workspace,endpoint,p256dh:keys.p256dh,auth_key:keys.auth});
+  if (error?.code === "PGRST202") ({ error } = await api.from("sg_push_subscriptions").upsert({
     workspace_id:workspace, user_id:user, endpoint, p256dh:keys.p256dh, auth:keys.auth,
-  }, { onConflict:"endpoint" });
+  }, { onConflict:"endpoint" }));
   if (error) throw error;
 }
 
@@ -172,7 +174,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     }
     if (!expanded) return;
     const nativeAlertTools=!portal&&/SGNativeAlerts\/1/.test(navigator.userAgent)?'<div class="sg10-tools"><button data-native-alert-test>Probar sonido Android</button><button data-native-alert-settings>Ajustes de sonido Android</button></div><p class="muted">Prueba local del canal Android. No confirma la entrega remota desde Firebase.</p>':'';
-    panel.innerHTML = nativeAlertTools + '<div class="sg10-tools"><button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
+    panel.innerHTML = nativeAlertTools + '<div class="sg10-tools">' + (portal ? '' : '<button data-message class="primary">✉️ Enviar recado</button>') + '<button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
       + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Voz solo para pedidos nuevos</label><button type="button" data-test-voice>Probar sonido</button>' : '')
       + (portal ? '<details><summary>Preferencias de avisos push</summary>' + Object.entries(names).map(([kind,label]) =>
         '<label class="sg10-check"><input type="checkbox" data-kind="' + kind + '"' + (muted.includes(kind) ? '' : ' checked') + '> ' + esc(label) + '</label>').join('') + '</details>' : '<p class="muted">Avisos en la campana. Solo los pedidos nuevos tienen voz dentro de la app. Activa el sonido con pantalla apagada para recibir un aviso del sistema por pedido nuevo (Chrome compatible).</p>')
@@ -267,6 +269,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       if (control.hasAttribute("data-native-alert-test")) location.href="./native-alert-test";
       if (control.hasAttribute("data-native-alert-settings")) location.href="./native-alert-settings";
       if (control.hasAttribute("data-close")) open(false);
+      if (control.hasAttribute("data-message")) { open(false); window.sg10NewMessage?.(); }
       if (control.hasAttribute("data-test-voice") && !voice?.test()) errorMessage(Error("Activa los avisos por voz para probar el sonido."));
       if (control.hasAttribute("data-mark")) await update({read_through:Math.max(readThrough,eventRows[0]?.id ?? 0)});
       if (control.hasAttribute("data-push")) {
@@ -333,7 +336,16 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     if (active && row) onOpen(row);
     else if (active && !portal) open(true);
   }).catch(errorMessage);
-  return { refresh, close() {
+  return { refresh,
+    say: text => Boolean(voice?.say(text)),
+    pushReady: () => pushReady,
+    async enablePush() {
+      if (pushBusy) return;
+      pushBusy = true;
+      try { await subscribePush(api,space,user); } finally { pushBusy = false; }
+      currentPushPreference("on"); pushReady = true; draw();
+    },
+    close() {
     active = false; voice?.stop(); clearInterval(timer); api.removeChannel(channel); open(false);
     button.onclick = null; panel.onclick = null; panel.onchange = null;
   } };
