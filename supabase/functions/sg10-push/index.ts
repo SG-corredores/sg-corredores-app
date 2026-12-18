@@ -54,7 +54,7 @@ async function sendNative(db:any){
  if(job.device_token){
  result="retry";
  if(auth)try{
- const response=await fetch("https://fcm.googleapis.com/v1/projects/"+auth.project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+auth.access,"Content-Type":"application/json"},body:JSON.stringify({message:{token:job.device_token,data:{kind:job.kind,event:String(job.event_id)},android:{priority:"HIGH",ttl:"3600s"}}}),signal:AbortSignal.timeout(8000)});
+ const response=await fetch("https://fcm.googleapis.com/v1/projects/"+auth.project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+auth.access,"Content-Type":"application/json"},body:JSON.stringify({message:{token:job.device_token,data:{kind:job.kind,event:String(job.event_id)},android:{priority:"HIGH",ttl:"3600s",notification:{title:"SG Corredores",body:"Nuevo pedido recibido",channel_id:"sg_new_orders_v1",notification_priority:"PRIORITY_MAX",default_sound:true,default_vibrate_timings:true,visibility:"PRIVATE",proxy:"ALLOW",tag:"sg-order-"+job.event_id}}}}),signal:AbortSignal.timeout(8000)});
  if(response.ok){stats.sent++;result="done";}
  else{const body=await response.json().catch(()=>({}));if(body?.error?.details?.some((d:any)=>d.errorCode==="UNREGISTERED"))result="gone";console.error("FCM send status",response.status);}
  }catch{console.error("FCM transport failed");}
