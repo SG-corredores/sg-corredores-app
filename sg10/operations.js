@@ -1,5 +1,5 @@
-import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.150";
-import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=10.0.0-rc.150";
+import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.151";
+import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=10.0.0-rc.151";
 
 const formatting = new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"});
 const number = (value) => typeof value === "number" && Number.isFinite(value);
