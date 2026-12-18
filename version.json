@@ -1,6 +1,8 @@
 {
-  "version": "10.0.0-rc.148",
+  "version": "10.0.0-rc.150",
   "news": [
+    "Recados entre el equipo: Enviar recado en la campana, escrito o dictado. Llega con sonido, se lee en voz alta y se repite cada 5 minutos hasta que la persona toca Oído o Hecho, o contesta; si en 10 minutos no lo confirma, se avisa a quien lo envió. Solo lo ven quien lo envía y quien lo recibe. El propietario también puede mandarlos hablando con Aguacatín. Arreglado: un móvil que antes usó otra cuenta ya puede activar los avisos.",
+    "Invitaciones más fáciles: un solo enlace de WhatsApp, sin códigos. En iPhone se toca Compartir y Añadir a pantalla de inicio, y al abrir el icono se entra directamente. En Android se entra con un toque y aparece Poner icono. Vale para clientes y empleados; las invitaciones antiguas siguen funcionando.",
     "Aguacatín con voz en directo, en pruebas solo para el propietario: conversación seguida, consulta pedidos, pendientes y lo que suele llevar cada cliente, y apunta pedidos nuevos tras repetirlos y oír un sí, o al pulsar Guardar. No modifica ni borra pedidos.",
     "Nuevo pedido: «Suele llevar» muestra lo que pide habitualmente cada cliente y aún no está apuntado ese día, con su cantidad de siempre. Al tocarlo se rellenan cantidad, unidad y producto; el precio y el puesto no se rellenan. Aprende solo de los pedidos de los últimos 120 días y junta singular y plural. Además, el botón Guardar responde al primer toque aunque el cursor esté en un campo.",
     "Pedidos comprados en parte: botón «No echar el resto» en Repartir entre puestos y en la selección de productos. El pedido se queda en lo ya comprado y deja de salir como pendiente, sin tener que anotar palets de más.",

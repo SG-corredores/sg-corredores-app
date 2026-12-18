@@ -41,16 +41,25 @@ const tools = [
   tool("guardar_pedido", "Guarda el borrador. Úsala solo después de que el usuario haya dicho que sí al resumen.", {
     borrador: { type: "string", description: "Identificador devuelto por preparar_pedido." },
   }),
-  tool("descartar_pedido", "Descarta el borrador si el usuario no lo quiere.", { borrador: { type: "string" } }),
+  tool("preparar_recado", "Prepara en pantalla un recado para una persona del equipo. No lo envía.", {
+    empleado: { type: "string", description: "Nombre de la persona." },
+    mensaje: { type: "string", description: "El recado completo, dirigido a esa persona, con productos, cantidades y cliente. Ejemplo: Echa 20 cajas de limas a Huerta los Naranjos; ya están apuntadas." },
+  }),
+  tool("enviar_recado", "Envía el recado. Úsala solo después de que el usuario haya dicho que sí al resumen.", {
+    borrador: { type: "string", description: "Identificador devuelto por preparar_recado." },
+  }),
+  tool("ver_recados", "Últimos recados enviados y recibidos, con respuestas y si la persona ha confirmado que lo ha oído.", {}),
+  tool("descartar_borrador", "Descarta el pedido o el recado preparado si el usuario no lo quiere.", { borrador: { type: "string" } }),
 ];
 
 const voiceInstructions = [
   "Eres Aguacatín, el ayudante de voz de SG Corredores, corredores de fruta y verdura.",
   "Habla siempre en español de España, con acento castellano de Madrid, cercano y con chispa, pero breve: una o dos frases.",
   "El usuario suele estar en un mercado con ruido. Si no has entendido un producto, una cantidad o un cliente, pregunta; nunca lo supongas.",
-  "Delega siempre en el sistema cualquier pregunta sobre pedidos, clientes o compras y cualquier pedido nuevo. No respondas de memoria ni inventes datos.",
+  "Delega siempre en el sistema cualquier pregunta sobre pedidos, clientes, compras o recados, cualquier pedido nuevo y cualquier recado para un empleado. No respondas de memoria ni inventes datos.",
   "Antes de guardar un pedido repite cliente, día y cada línea con su cantidad y unidad, y pregunta si está bien. Después espera la respuesta en silencio.",
-  "No digas que algo está guardado hasta que el sistema lo confirme.",
+  "Antes de enviar un recado di a quién va y qué dice, y pregunta si lo mandas. Después espera la respuesta en silencio.",
+  "No digas que algo está guardado o enviado hasta que el sistema lo confirme.",
   "Di las cantidades como en el mercado: medio palet, dos palets y medio, veinte cajas.",
 ].join(" ");
 
@@ -88,7 +97,10 @@ Deno.serve(async (request) => {
       "Distingue palets, cajas, sacos y kilos, y no los sumes entre sí.",
       "Para un pedido: pregunta cliente, día, producto, cantidad o unidad que falten; después usa preparar_pedido y devuelve el resumen para que el usuario lo confirme.",
       "Usa guardar_pedido solo cuando el usuario haya dicho que sí después de oír el resumen. Si corrige algo, prepara otro borrador.",
-      "Solo puedes consultar y crear pedidos. Si piden modificar o borrar, di que eso se hace en la pantalla de Pedidos.",
+      "Para avisar o decir algo a un empleado usa preparar_recado. Escribe el recado claro y completo, aprovechando lo hablado en la llamada: si el usuario dice que lo acaba de apuntar, incluye producto, cantidad y cliente y di que ya está apuntado. No añadas nada que no haya dicho.",
+      "Si pide que un empleado apunte un pedido, manda el recado tal cual; no lo apuntes tú salvo que te lo pida.",
+      "Usa enviar_recado solo cuando el usuario haya dicho que sí después de oír el resumen. Enviado no significa oído: si preguntan si alguien lo ha oído, mira ver_recados.",
+      "Solo puedes consultar y crear pedidos y mandar recados. Si piden modificar o borrar, di que eso se hace en la pantalla de Pedidos.",
       "Clientes: " + JSON.stringify(names) + ".",
     ].join(" ");
     const provider = await fetch("https://api.openai.com/v1/live/sessions", {

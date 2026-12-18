@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.148";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.150";
 
-export const version = "10.0.0-rc.148";
+export const version = "10.0.0-rc.150";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -100,9 +100,11 @@ const nativeFcm=()=>/SGNativeFCM\/1/.test(navigator.userAgent);
   }
   subscription ??= await registration.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key });
   const { endpoint, keys } = subscription.toJSON();
-  const { error } = await api.from("sg_push_subscriptions").upsert({
+  // Moves the device to this account when an older one had registered it.
+  let { error } = await api.rpc("sg10_register_push",{space:workspace,endpoint,p256dh:keys.p256dh,auth_key:keys.auth});
+  if (error?.code === "PGRST202") ({ error } = await api.from("sg_push_subscriptions").upsert({
     workspace_id:workspace, user_id:user, endpoint, p256dh:keys.p256dh, auth:keys.auth,
-  }, { onConflict:"endpoint" });
+  }, { onConflict:"endpoint" }));
   if (error) throw error;
 }
 
@@ -172,7 +174,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     }
     if (!expanded) return;
     const nativeAlertTools=!portal&&/SGNativeAlerts\/1/.test(navigator.userAgent)?'<div class="sg10-tools"><button data-native-alert-test>Probar sonido Android</button><button data-native-alert-settings>Ajustes de sonido Android</button></div><p class="muted">Prueba local del canal Android. No confirma la entrega remota desde Firebase.</p>':'';
-    panel.innerHTML = nativeAlertTools + '<div class="sg10-tools"><button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
+    panel.innerHTML = nativeAlertTools + '<div class="sg10-tools">' + (portal ? '' : '<button data-message class="primary">✉️ Enviar recado</button>') + '<button data-mark>Marcar como leídos</button>' + '<button data-push>' + (pushReady ? "Avisos del dispositivo activos" : portal ? "Activar avisos en este dispositivo" : "Activar sonido con pantalla apagada") + '</button><button data-unpush>Desactivar avisos externos</button>' + '<button data-close>Cerrar avisos</button></div>'
       + (voice ? '<label class="sg10-check"><input type="checkbox" data-order-voice' + (voice.enabled() ? ' checked' : '') + '> Voz solo para pedidos nuevos</label><button type="button" data-test-voice>Probar sonido</button>' : '')
       + (portal ? '<details><summary>Preferencias de avisos push</summary>' + Object.entries(names).map(([kind,label]) =>
         '<label class="sg10-check"><input type="checkbox" data-kind="' + kind + '"' + (muted.includes(kind) ? '' : ' checked') + '> ' + esc(label) + '</label>').join('') + '</details>' : '<p class="muted">Avisos en la campana. Solo los pedidos nuevos tienen voz dentro de la app. Activa el sonido con pantalla apagada para recibir un aviso del sistema por pedido nuevo (Chrome compatible).</p>')
@@ -267,6 +269,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       if (control.hasAttribute("data-native-alert-test")) location.href="./native-alert-test";
       if (control.hasAttribute("data-native-alert-settings")) location.href="./native-alert-settings";
       if (control.hasAttribute("data-close")) open(false);
+      if (control.hasAttribute("data-message")) { open(false); window.sg10NewMessage?.(); }
       if (control.hasAttribute("data-test-voice") && !voice?.test()) errorMessage(Error("Activa los avisos por voz para probar el sonido."));
       if (control.hasAttribute("data-mark")) await update({read_through:Math.max(readThrough,eventRows[0]?.id ?? 0)});
       if (control.hasAttribute("data-push")) {
@@ -333,7 +336,16 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     if (active && row) onOpen(row);
     else if (active && !portal) open(true);
   }).catch(errorMessage);
-  return { refresh, close() {
+  return { refresh,
+    say: text => Boolean(voice?.say(text)),
+    pushReady: () => pushReady,
+    async enablePush() {
+      if (pushBusy) return;
+      pushBusy = true;
+      try { await subscribePush(api,space,user); } finally { pushBusy = false; }
+      currentPushPreference("on"); pushReady = true; draw();
+    },
+    close() {
     active = false; voice?.stop(); clearInterval(timer); api.removeChannel(channel); open(false);
     button.onclick = null; panel.onclick = null; panel.onchange = null;
   } };
@@ -396,17 +408,18 @@ export async function redeemDirectInvite(api, token, customer) {
   return session.user;
 }
 
-export function customerInviteCode(token,direct=true) {
+export function inviteLink(token,customer,direct=true) {
   if (!/^[a-f0-9]{64}$/.test(token||"")) throw Error("Código no válido");
-  const binary=token.match(/../g).map(pair=>String.fromCharCode(parseInt(pair,16))).join("");
-  return (direct?"SGC-":"SGE-")+btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  const link = new URL("./instalar.html",location.href);
+  link.search = "?zona=" + (customer ? "clientes" : "empleados");
+  link.hash = (direct ? "sg-acceso=" : "sg-invitacion=") + token;
+  return link.href;
 }
-export function customerInviteMessage(token,direct=true) {
-  const link=new URL("./portal.html",location.href);
-  return "SG Corredores te invita a la Zona Clientes.\n\n1. Abre este enlace en Safari (iPhone) o Chrome (Android):\n"+link.href+
-    "\n2. En iPhone, pulsa Compartir > Añadir a pantalla de inicio. En Android, abre el menú y selecciona Instalar aplicación. Si ya tienes el icono, abre directamente SG Clientes.\n3. Abre el icono SG Clientes y pulsa Introducir código de cliente. Copia el código de abajo o pega este mensaje completo.\n\nCódigo de cliente:\n"+customerInviteCode(token,direct)+
-    "\n\n"+(direct?"Pulsa Activar acceso.":"Confirma el correo al que va dirigida la invitación.")+" Código personal, de un solo uso, válido durante 7 días. No lo compartas.";
-}
+// One link and nothing else to copy: on iPhone the icon itself carries the invitation.
+const inviteText = (intro,token,customer,direct) => intro + "\n\n👉 Toca el enlace desde tu móvil y sigue los pasos:\n" + inviteLink(token,customer,direct)
+  + "\n\nEs personal, vale para un solo móvil y caduca en 7 días.";
+export const customerInviteMessage = (token,direct=true) => inviteText("Ya tienes tu acceso a la Zona Clientes de SG Corredores 🍊",token,true,direct);
+export const employeeInviteMessage = (token,direct=true) => inviteText("Ya tienes tu acceso a la app de SG Corredores 🍊",token,false,direct);
 
 export async function prepareWhatsAppInvite(api, workspace, email, company, target) {
   target.textContent = "Preparando invitación…";
@@ -418,14 +431,7 @@ export async function prepareWhatsAppInvite(api, workspace, email, company, targ
     if (!/^[a-f0-9]{64}$/.test(token ?? "")) throw Error("No se pudo generar la invitación.");
     if (!target.isConnected) return;
 
-    const invitation = new URL("./instalar.html", location.href);
-    invitation.searchParams.set("zona", company === null ? "empleados" : "clientes");
-    invitation.hash = (direct ? "sg-acceso=" : "sg-invitacion=") + token;
-    const instructions = direct
-      ? "Abre el enlace en tu móvil y pulsa Activar acceso. El enlace caduca en 7 días y solo se puede usar una vez."
-      : "Abre el enlace y confirma tu correo electrónico. La invitación es válida durante 7 días.";
-    const text = company !== null ? customerInviteMessage(token,direct) : "SG Corredores te invita a " + (company === null ? "la app de empleados" : "la Zona Clientes")
-      + ".\n\n📲 Instala SG Corredores en tu móvil:\niPhone: abre el enlace en Safari y sigue la guía para instalar el icono antes de activar el acceso.\nAndroid: abre el enlace en Chrome, pulsa ⋮ y elige Instalar aplicación o Añadir a pantalla de inicio. Si WhatsApp abre su navegador interno, abre el enlace en Chrome antes de activar el acceso.\nNo compartas tu invitación.\n\n" + instructions + "\n" + invitation.href;
+    const text = company !== null ? customerInviteMessage(token,direct) : employeeInviteMessage(token,direct);
 
     const share = document.createElement("a");
     const webUrl = "https://wa.me/?text=" + encodeURIComponent(text);

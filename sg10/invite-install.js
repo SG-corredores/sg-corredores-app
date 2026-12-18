@@ -15,17 +15,18 @@ function parseCustomerCode(value){
 }
 const details=document.createElement("details");details.style.cssText="margin:12px 0;padding:12px;border:1px solid #d5b66e;border-radius:12px";
 if(customer)details.open=true;
-const summary=document.createElement("summary");summary.textContent=customer?"Introducir código de cliente":"Tengo una invitación";summary.style.cssText="font-weight:700;cursor:pointer";
-const p=document.createElement("p");p.textContent=customer?"Pega el código personal o el mensaje de WhatsApp completo.":"Pega el enlace personal que has copiado de WhatsApp.";
-const input=document.createElement("textarea");input.rows=2;input.maxLength=4000;input.placeholder=customer?"Código de cliente":"Pegar enlace de invitación";input.setAttribute("aria-label",customer?"Código de cliente":"Enlace de invitación");input.autocomplete="off";input.autocapitalize="off";input.spellcheck=false;input.style.cssText="width:100%;font-size:16px";
+const summary=document.createElement("summary");summary.textContent="Tengo una invitación";summary.style.cssText="font-weight:700;cursor:pointer";
+const p=document.createElement("p");p.textContent=customer?"Pega el mensaje de WhatsApp completo.":"Pega el enlace personal que has copiado de WhatsApp.";
+const input=document.createElement("textarea");input.rows=2;input.maxLength=4000;input.placeholder="Pegar invitación";input.setAttribute("aria-label",customer?"Código de cliente":"Enlace de invitación");input.autocomplete="off";input.autocapitalize="off";input.spellcheck=false;input.style.cssText="width:100%;font-size:16px";
 const button=document.createElement("button");button.type="button";button.textContent=customer?"Activar acceso":"Activar mi invitación";button.style.cssText="display:block;width:100%;margin-top:8px";
 const status=document.createElement("p");status.setAttribute("role","status");
-if(customer&&ios&&!standalone){p.textContent="En iPhone, instala primero SG Clientes: Compartir > Añadir a pantalla de inicio. Abre el icono y pega allí tu código de cliente.";input.hidden=true;button.hidden=true;}
+if(customer&&ios&&!standalone){p.textContent="Abre el enlace de tu invitación de WhatsApp en Safari y sigue los tres pasos. No necesitas ningún código.";input.hidden=true;button.hidden=true;}
 button.onclick=()=>{try{
  if(customer&&ios&&!standalone){status.textContent="Abre el icono instalado para activar tu código.";return;}
  let parsed=customer?parseCustomerCode(input.value):null;
  if(!parsed){
-  const u=new URL(input.value.trim());
+  // Accepts the link alone or the whole WhatsApp message.
+  const u=new URL((input.value.match(/https?:\/\/\S+/)||[input.value.trim()])[0]);
   if(u.origin!==expected.origin||u.username||u.password||!((u.pathname===expected.pathname)||(u.pathname===guide.pathname&&u.searchParams.get("zona")===zone)))throw Error();
   const h=new URLSearchParams(u.hash.slice(1));const keys=["sg-acceso","sg-invitacion"].filter(k=>h.has(k));
   if(keys.length!==1||! /^[a-f0-9]{64}$/.test(h.get(keys[0])||""))throw Error();

@@ -5,7 +5,7 @@ const { createTools, isYes } = await import("../sg10/aguacatin-tools.js");
 
 const row = (id, data) => ({ id, data });
 function setup({ fail = 0 } = {}) {
-  const stored = [];
+  const stored = [], sent = [];
   const tools = createTools({
     orders: () => [
       row("1",{ clientId:"c1",date:"2026-12-18",product:"Piña",boxes:2.5,quantityUnit:"pales",status:"Pendiente",priceCents:120,priceUnit:"kg" }),
@@ -15,10 +15,13 @@ function setup({ fail = 0 } = {}) {
     clients: () => [row("c1",{name:"Frutas Lugo"}),row("c2",{name:"El Melgo"}),row("c3",{name:"Santi Guadix"}),row("c4",{name:"Santana Benacazón"})],
     read: item => item.data, today: () => "2026-12-18", pending: item => item.id === "1" ? 0.5 : 0, fruit: value => value,
     store: async (request, lines) => { if (fail-- > 0) throw Error("Sin conexión"); stored.push([request,lines]); }, onDraft() {}, wait: async () => {},
+    people: async () => [{id:"u1",name:"Santi",push:true},{id:"u2",name:"Ana",push:false},{id:"u3",name:"Ana María",push:true}],
+    messages: async () => [{mine:true,name:"Santi",body:"Echa limas",read:true,when:"viernes"}],
+    sendMessage: async (request, to, text) => { sent.push([request,to,text]); return {push:to !== "u2"}; },
   });
   const run = (name, args) => tools.run(name,JSON.stringify(args));
   const draft = () => run("preparar_pedido",{cliente:"Lugo",fecha:"2026-12-19",lineas:[{producto:"Piña",cantidad:0.5,unidad:"pales",precio:null,unidad_precio:null,puesto:null}]});
-  return { tools, run, draft, stored };
+  return { tools, run, draft, stored, sent };
 }
 
 test("only a clear yes counts", () => {
@@ -73,4 +76,27 @@ test("wrong amounts, past dates and unknown operations are refused", async () =>
   assert.ok((await order({cantidad:0.3})).error); assert.ok((await order({cantidad:-1})).error);
   assert.ok((await order({},"2026-12-17")).error); assert.ok((await order({unidad:"camiones"})).error);
   assert.ok((await run("borrar_pedido",{})).error);
+});
+test("a message goes to the right person, once, and only after a yes", async () => {
+  const { tools, run, sent, draft, stored } = setup();
+  const text = "Echa 20 cajas de limas a Naranjos; ya están apuntadas.";
+  const first = await run("preparar_recado",{empleado:"santi",mensaje:text});
+  assert.equal(first.para,"Santi");
+  assert.ok((await run("enviar_recado",{borrador:first.borrador})).error);
+  assert.ok((await run("guardar_pedido",{borrador:first.borrador})).error);
+  assert.equal(sent.length,0);
+  tools.hear("Sí, mándalo",5000,5600);
+  assert.equal((await run("enviar_recado",{borrador:first.borrador})).enviado,true);
+  assert.ok((await run("enviar_recado",{borrador:first.borrador})).error);
+  assert.deepEqual(sent.map(row => row.slice(1)),[["u1",text]]);
+  const order = await draft(); tools.hear("sí",9000,9100);
+  assert.ok((await run("enviar_recado",{borrador:order.borrador})).error);
+  assert.equal(stored.length,0);
+});
+test("exact names win, unknown people are asked and missing notices are said", async () => {
+  const { run } = setup();
+  const ana = await run("preparar_recado",{empleado:"Ana",mensaje:"hola"});
+  assert.equal(ana.para,"Ana"); assert.match(ana.aviso,/no tiene activados/);
+  assert.match((await run("preparar_recado",{empleado:"Kevin",mensaje:"hola"})).error,/No sé quién es/);
+  assert.equal((await run("ver_recados",{})).recados[0].para,"Santi");
 });
