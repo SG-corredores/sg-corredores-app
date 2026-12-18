@@ -1,10 +1,11 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.147";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.147";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.147";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.147";
-import { installOperations } from "./operations.js?v=10.0.0-rc.147";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.147";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.147";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.148";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.148";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.148";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.148";
+import { installOperations } from "./operations.js?v=10.0.0-rc.148";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.148";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.148";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.148";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -952,6 +953,17 @@ const operations = installOperations({
 });
 
 window.sg10PalletsRemainingToSplit = operations.splitPalletsRemaining;
+
+// Live voice for the owner; everyone else keeps the current assistant.
+const classicAgu = window.openAgu;
+const live = installLive({
+  connection:() => ({api,workspace,user}),
+  data:{ orders:() => records.orders, clients:() => records.clients, read:d, today, pending:row => window.sg10QuantityToSource(row), fruit:value => window.sgFruitProduct(value) },
+  sync:() => sync(true),
+  saved:() => { if (!editing && !document.querySelector("dialog[open], #dailyDialog:not([hidden])")) render(); },
+  openClassic:() => classicAgu?.(),
+});
+window.openAgu = () => role === "owner" && user && !user.is_anonymous && !document.body.classList.contains("sg-car") ? live.start() : classicAgu?.();
 
 const walkie=installWalkie({connection:()=>({api,workspace,user}),dialog:operations.dialog});
 
