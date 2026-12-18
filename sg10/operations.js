@@ -1,5 +1,5 @@
-import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.153";
-import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=10.0.0-rc.153";
+import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.154";
+import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=10.0.0-rc.154";
 
 const formatting = new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"});
 const number = (value) => typeof value === "number" && Number.isFinite(value);
@@ -775,7 +775,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       button.disabled = true;
       companyField.disabled = true;
       try {
-        await prepareWhatsAppInvite(api,workspace,null,company,message);
+        await prepareWhatsAppInvite(api,workspace,null,company,message,state().records.clients.find(row => row.id === company)?.data?.phone);
       } catch (error) {
         message.textContent = error.message;
       } finally {
@@ -783,6 +783,18 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
         button.disabled = false;
       }
     };
+  }
+
+  // One tap from the customer's card: the message is ready and, with a phone saved, so is the chat.
+  async function inviteClient(id) {
+    if (!roleOwner()) return;
+    const {api,workspace,records} = state(), row = records.clients.find(item => item.id === id);
+    if (!row) return;
+    const dialog = openDialog("Invitar a " + (row.data?.name || "cliente")), message = document.createElement("div");
+    message.setAttribute("role","status");
+    dialog.querySelector("[data-content]").append(message);
+    try { await prepareWhatsAppInvite(api,workspace,null,id,message,row.data?.phone); }
+    catch (error) { message.textContent = error.message; }
   }
 
   function clientForm() {
@@ -1084,7 +1096,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       }
     }
   }
-  const actions={editPhoto:photoForm,removePhoto,camera:()=>cameraForm(false),cameraArticle:article=>cameraForm(false,article),trainPallet:()=>cameraForm(true),loadInvoices,invoiceDate:setInvoiceDate,importInvoices,reviewInvoice,clients:clientForm,previewClients,rules:ruleForm,splitPurchase};
+  const actions={inviteClient,editPhoto:photoForm,removePhoto,camera:()=>cameraForm(false),cameraArticle:article=>cameraForm(false,article),trainPallet:()=>cameraForm(true),loadInvoices,invoiceDate:setInvoiceDate,importInvoices,reviewInvoice,clients:clientForm,previewClients,rules:ruleForm,splitPurchase};
   window.sg10Ops=(action,...args)=>Promise.resolve().then(()=>actions[action]?.(...args)).catch(error=>toast(error.message));
   return {dialog:openDialog,splitPalletsRemaining,previewClients,settingsView,invoiceView,galleryView,commissionStatus,configureRate,decoratePurchase,afterRender,setTarget};
 }

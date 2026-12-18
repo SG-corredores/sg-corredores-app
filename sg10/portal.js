@@ -1,7 +1,7 @@
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.153";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.154";
 import { installAguacatin } from "./portal-aguacatin.js?v=foco";
 import { installCarousel } from "./portal-carousel.js";
-import { customerInviteMessage, openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.153";
+import { customerInviteMessage, openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.154";
 
 const element = (id) => document.getElementById(id);
 const status = (message) => { element("status").textContent = message; };
@@ -628,6 +628,23 @@ window.addEventListener("beforeinstallprompt", event => {
   button.hidden = false;
   button.onclick = async () => { button.hidden = true; await event.prompt(); };
 });
+// iPhone: the icon keeps its own data, so it gets its own access before showing the steps.
+if (!previewMode && /iPad|iPhone|iPod/i.test(navigator.userAgent) && navigator.standalone !== true) {
+  const button = element("install-icon");
+  button.hidden = false;
+  button.onclick = async () => {
+    const place = selected();
+    if (button.disabled || !place) return;
+    button.disabled = true;
+    try {
+      const {data,error} = await api.rpc("sg10_client_icon_invite",{space:place.workspace,company:place.company});
+      if (error) throw error;
+      if (!/^[a-f0-9]{64}$/.test(data || "")) throw Error("No se pudo preparar el icono.");
+      location.href = "./instalar.html?zona=clientes&icono=1#sg-acceso=" + data;
+    } catch (error) { status(error.message); }
+    finally { button.disabled = false; }
+  };
+}
 window.addEventListener("appinstalled", () => { element("install-icon").hidden = true; });
 function clearInviteUrl() {
   const url = new URL(location.href);
@@ -670,7 +687,11 @@ async function startPortal() {
     }
   };
   // Opened from the iPhone icon: the invitation belongs to this app, no extra tap.
-  if (params.has("auto") && (navigator.standalone === true || matchMedia("(display-mode: standalone)").matches)) button.click();
+  // A link opened by the customer also goes straight in. On a phone of the team it waits, so nobody spends it by mistake.
+  let staff = null;
+  try { staff = localStorage.getItem("sb-zyzcnosaavvcijsmcowq-auth-token"); } catch {}
+  if (staff) status("Este enlace es para el cliente. Si lo activas tú, él ya no podrá usarlo.");
+  else if (params.has("auto")) button.click();
   } else {
     await connect();
   }

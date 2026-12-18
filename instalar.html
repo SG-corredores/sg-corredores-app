@@ -13,7 +13,7 @@ ol{list-style:none;margin:0;padding:0;counter-reset:n}li{counter-increment:n;dis
 <div id="inapp" hidden><p><strong>Ábrelo en Safari para poder instalarlo.</strong></p><p>Copia el enlace, abre Safari y pégalo arriba.</p><button type="button" id="copy">Copiar enlace</button><p id="status" role="status" aria-live="polite"></p></div>
 <ol id="steps"><li><span id="step1"></span></li><li><span id="step2"></span></li><li><span>Pulsa <strong>Añadir</strong> y abre el icono <strong id="icon">SG</strong> de tu pantalla.</span></li></ol>
 <p class="note" id="done">Ya está. Al abrir el icono entras directamente: sin códigos ni contraseñas.</p>
-<details id="more"><summary>No encuentro esa opción</summary><p>Si ves una <strong>brújula</strong> abajo a la derecha, tócala: se abrirá en Safari y podrás seguir los pasos.</p><p>Si al pulsar Añadir aparece «Abrir como app web», déjalo activado.</p><p><a id="continue" href="./Index.html">Entrar sin poner el icono</a>. La invitación vale para un solo sitio: si entras así, el icono necesitará otra.</p></details>
+<details id="more"><summary>No encuentro esa opción</summary><p>Si ves una <strong>brújula</strong> abajo a la derecha, tócala: se abrirá en Safari y podrás seguir los pasos.</p><p>Si al pulsar Añadir aparece «Abrir como app web», déjalo activado.</p><p id="without"><a id="continue" href="./Index.html">Entrar sin poner el icono</a>. La invitación vale para un solo sitio: si entras así, el icono necesitará otra.</p></details>
 </div></section></main>
 <script>
 (()=>{const el=id=>document.getElementById(id),q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));
@@ -28,9 +28,11 @@ if(standalone){
   if(session){location.replace(clean);return;}
   target.searchParams.set('auto','1');location.replace(target.href);return;
 }
+// Customers go straight in; the icon is offered from inside, with an access of its own.
+if(customer&&q.get('icono')!=='1'){target.searchParams.set('auto','1');location.replace(target.href);return;}
 if(!ios){location.replace(target.href);return;}
 const name=customer?'SG Clientes':'SG Corredores';document.title=name;document.querySelector('meta[name="apple-mobile-web-app-title"]').content=name;
-el('title').textContent='Pon '+name+' en tu iPhone';el('icon').textContent=name;el('continue').href=target.href;el('guide').hidden=false;
+el('title').textContent='Pon '+name+' en tu iPhone';el('icon').textContent=name;el('continue').href=target.href;if(customer)el('without').hidden=true;el('guide').hidden=false;
 const key=html=>'<span class="key">'+html+'</span>',share=key('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>');
 const version=Number(/Version\/(\d+)/.exec(ua)?.[1])||0,other=/CriOS|FxiOS|EdgiOS/.test(ua);
 el('step1').innerHTML=other||(version&&version<26)?'Toca '+share+' <strong>Compartir</strong>.'

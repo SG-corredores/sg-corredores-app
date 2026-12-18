@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.153",
+  "version": "10.0.0-rc.154",
   "news": [
+    "Invitar a un cliente: botón Invitar en su ficha, que abre su chat de WhatsApp con el mensaje escrito. El cliente toca el enlace y ya está dentro; el icono del iPhone se pone después, si quiere, con Poner icono.",
     "Aguacatín hace más cosas hablando: radar de mercado, lo comprado con su puesto y precio, comisiones, facturas, y cambiar o anular pedidos con confirmación. El propietario puede preguntarle si la app va bien y apuntar mejoras. Los empleados también pueden hablar con él, solo para consultar.",
     "La llamada con Aguacatín ya no se corta al apagarse la pantalla ni al abrir otra aplicación: sigue con un aviso fijo desde el que se puede colgar. Necesita la APK RC65; en el navegador se mantiene la pantalla encendida mientras hablas.",
     "Aguacatín: selector de voces GPT en directo en Ajustes, con muestras de audio sin micrófono y preferencia personal guardada en el dispositivo. Lino, español de España, sigue siendo la voz inicial.",
