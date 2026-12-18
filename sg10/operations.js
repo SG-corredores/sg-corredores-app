@@ -1,5 +1,5 @@
-import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.145";
-import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=10.0.0-rc.145";
+import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.146";
+import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=10.0.0-rc.146";
 
 const formatting = new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"});
 const number = (value) => typeof value === "number" && Number.isFinite(value);
@@ -944,6 +944,23 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       lines.append(row);request=crypto.randomUUID();
     }
     add();form.querySelector("[data-add]").onclick=add;
+    const rest=window.sg10RestToDrop?.(orderId)||0;
+    if(rest>0){
+      const drop=document.createElement("button");
+      drop.type="button";drop.className="danger";drop.dataset.dropRest="";
+      drop.textContent="No echar el resto ("+formatPallets(rest)+")";
+      drop.onclick=async()=>{
+        if(context!==scope())return;
+        drop.disabled=true;
+        try{
+          if(!await window.sg10DropRest(orderId))return;
+          dialog.close();refresh();toast("Resto quitado. El pedido queda en lo comprado.");
+        }catch(error){feedback.textContent=error.message;}
+        finally{drop.disabled=false;}
+      };
+      drop.style.cssText="width:100%;margin-top:8px";
+      form.querySelector("[data-add]").parentElement.after(drop);
+    }
     form.onsubmit=async event=>{
       event.preventDefault();
       if(context!==scope())return;

@@ -1,10 +1,10 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.145";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.145";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.145";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.145";
-import { installOperations } from "./operations.js?v=10.0.0-rc.145";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.145";
-import { clientHistory, matchLine, frequentProducts, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.145";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.146";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.146";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.146";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.146";
+import { installOperations } from "./operations.js?v=10.0.0-rc.146";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.146";
+import { clientHistory, matchLine, frequentProducts, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.146";
 
 window.sg10PalletText = formatPallets;
 window.sg10ReadPallets = readPallets;

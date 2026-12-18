@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.145",
+  "version": "10.0.0-rc.146",
   "news": [
+    "Pedidos comprados en parte: botón «No echar el resto» en Repartir entre puestos y en la selección de productos. El pedido se queda en lo ya comprado y deja de salir como pendiente, sin tener que anotar palets de más.",
     "Impresión desde el móvil Android: las columnas se cortan con las medidas reales de la hoja que dibuja la app, así que cada columna llega hasta abajo. Un solo cliente por columna; los largos siguen en la columna de al lado con «(sigue)». Vale para pedidos, por comprador y hoja de carga.",
     "Pedidos por voz: dictado continuo con lo que se va oyendo en pantalla, botones con lo que suele pedir el cliente y, al revisar, el producto completo y la unidad sugeridos en amarillo según su historial. El último precio y puesto aparecen como botones para usarlos solo si se quiere; nunca se rellenan solos.",
     "Eliminar pedidos: confirmación dentro de la app (antes no aparecía en algunos móviles y no dejaba borrar) y botón Eliminar en la selección múltiple. No borra pedidos con compras anotadas.",
