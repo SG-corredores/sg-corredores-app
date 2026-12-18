@@ -1,8 +1,11 @@
 // Live voice call with Aguacatín (GPT-Live over WebRTC). Owner only for now.
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.148";
-import { esc } from "./common.js?v=10.0.0-rc.148";
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.149";
+import { esc } from "./common.js?v=10.0.0-rc.149";
 
 const QUIET = 45_000, LIMIT = 15 * 60_000;
+const VOICES = [["lino","Lino · España · Masculina"],["senda","Senda · España · Femenina"],["destello","Destello · México · Masculina"],["compas","Compás · Argentina · Masculina"],["hornero","Hornero · Argentina · Masculina"],["luciernaga","Luciérnaga · México · Femenina"],["calandria","Calandria · Argentina · Femenina"],["cedar","Cedar"],["echo","Echo"],["ash","Ash"],["verse","Verse"],["marin","Marin"]];
+const DEFAULT_VOICE = "lino";
+const voiceName = id => VOICES.find(v => v[0] === id)?.[1] || VOICES[0][1];
 const css = `
 #aguLive{position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;align-items:center;gap:12px;padding:calc(18px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 28%,#1d6b45,#0c3524 70%);color:#fff;box-sizing:border-box;overflow:auto}
 #aguLive .who{position:relative;flex:0 1 42vh;min-height:150px;display:flex;align-items:center;justify-content:center;width:100%}
@@ -17,28 +20,72 @@ const css = `
 #aguLive .draft .yes{background:#157a43;color:#fff}#aguLive .draft .no{background:#e9eee9;color:#183b27}
 #aguLive .bar{margin-top:auto;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
 #aguLive .bar button{background:#ffffff24;color:#fff}#aguLive .bar .hang{background:#d33a2f;min-width:130px}
-#aguLive [hidden]{display:none!important}`;
+#aguLive [hidden]{display:none!important}
+#aguVoiceDialog{position:fixed;inset:0;z-index:4999;background:#092d20bb;display:grid;place-items:center;padding:16px;box-sizing:border-box}
+#aguVoiceDialog .voice-card{width:min(100%,440px);max-height:85vh;overflow:auto;background:#fff;color:#173b29;border-radius:20px;padding:20px;box-sizing:border-box;box-shadow:0 12px 40px #0005}
+#aguVoiceDialog h2{margin:0 0 8px}#aguVoiceDialog p{margin:8px 0;line-height:1.45}
+#aguVoiceDialog select{width:100%;min-height:48px;font-size:16px;padding:10px;border:1px solid #a9c5b2;border-radius:10px;background:#fff;color:#173b29}
+#aguVoiceDialog .voice-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+#aguVoiceDialog button{min-height:48px;border:0;border-radius:12px;font-size:16px;font-weight:700;padding:8px;color:#153a25;background:#edf3ee}
+#aguVoiceDialog button[data-save]{background:#157a43;color:#fff}
+#aguVoiceDialog button[data-close]{width:100%;margin-top:8px}
+#aguVoiceDialog [role=status]{min-height:1.5em;color:#356448}`;
 
 export function installLive({ connection, data, sync, saved, openClassic }) {
   let call = null;
-
-  function start() {
-    if (call) return;
-    const { api, workspace } = connection(), account = connection().user?.id;
+  const voiceFallback = new Map();
+  const preferenceKey = () => "sg10-agu-live-voice:" + (connection().user?.id || "owner") + ":" + (connection().workspace || "");
+  function selectedVoice() {
+    try {
+      const value = localStorage.getItem(preferenceKey()) || voiceFallback.get(preferenceKey()) || DEFAULT_VOICE;
+      return VOICES.some(v => v[0] === value) ? value : DEFAULT_VOICE;
+    } catch { return voiceFallback.get(preferenceKey()) || DEFAULT_VOICE; }
+  }
+  function saveVoice(voice) {
+    voiceFallback.set(preferenceKey(),voice);
+    try { localStorage.setItem(preferenceKey(),voice); return true; } catch { return false; }
+  }
+  function ensureStyle() {
     if (!document.getElementById("agu-live-style")) document.head.append(Object.assign(document.createElement("style"),{id:"agu-live-style",textContent:css}));
+  }
+  function showSettings() {
+    if (call || document.getElementById("aguVoiceDialog")) return;
+    ensureStyle();
+    const modal = document.createElement("section");
+    modal.id = "aguVoiceDialog"; modal.setAttribute("role","dialog"); modal.setAttribute("aria-modal","true"); modal.setAttribute("aria-label","Voz de Aguacatín");
+    modal.innerHTML = '<div class="voice-card"><h2>Voz de Aguacatín</h2><p>Elige la voz GPT en directo. Puedes escuchar una muestra antes de guardarla.</p>'
+      + '<label for="aguVoiceSelect">Voz</label><select id="aguVoiceSelect"></select><p role="status"></p>'
+      + '<div class="voice-actions"><button type="button" data-preview>▶ Escuchar</button><button type="button" data-save>Guardar voz</button></div><button type="button" data-close>Volver</button></div>';
+    const select = modal.querySelector("select"), status = modal.querySelector("[role=status]");
+    for (const [id,label] of VOICES) select.add(new Option(label,id));
+    select.value = selectedVoice();
+    status.textContent = "Actual: " + voiceName(select.value);
+    modal.querySelector("[data-preview]").onclick = () => { if (!call) start({preview:true,voice:select.value}); };
+    modal.querySelector("[data-save]").onclick = () => { const stored = saveVoice(select.value); status.textContent = (stored ? "Voz guardada: " : "Voz elegida para esta sesión: ") + voiceName(select.value); };
+    modal.querySelector("[data-close]").onclick = () => modal.remove();
+    document.body.append(modal);
+    select.focus();
+  }
+
+  function start({preview=false,voice=selectedVoice()} = {}) {
+    if (call) return;
+    if (preview) window.sgVoiceInterrupt?.();
+    const { api, workspace } = connection(), account = connection().user?.id;
+    ensureStyle();
     const view = document.createElement("section");
     view.id = "aguLive"; view.setAttribute("role","dialog"); view.setAttribute("aria-modal","true"); view.setAttribute("aria-label","Hablar con Aguacatín");
     view.innerHTML = '<div class="who"><img alt="" src="./sg10/aguacatin.png"></div><p class="state" role="status">Conectando…</p><p class="said"></p>'
       + '<div class="draft" hidden></div><div class="bar"><button type="button" data-mute aria-pressed="false">Silenciar</button>'
-      + '<button type="button" class="hang">Colgar</button><button type="button" data-write>Escribir</button></div>';
+      + '<button type="button" class="hang">' + (preview ? "Cerrar muestra" : "Colgar") + '</button><button type="button" data-write>Escribir</button><button type="button" data-settings>Voces</button></div>';
+    if (preview) { view.querySelector("[data-mute]").hidden = true; view.querySelector("[data-write]").hidden = true; view.querySelector("[data-settings]").hidden = true; }
     document.body.append(view);
     const at = selector => view.querySelector(selector);
     const state = text => { at(".state").textContent = text; };
     const me = call = { closed: false };
-    let peer, channel, mic, audio, meter, raf, quiet, limit, ready = false, caption = "", captionAt = 0;
+    let peer, channel, mic, audio, meter, silentCtx, oscillator, raf, quiet, limit, ready = false, caption = "", captionAt = 0;
     const active = () => call === me && !me.closed;
     const send = event => { if (channel?.readyState === "open") channel.send(JSON.stringify(event)); };
-    const stillHere = () => { clearTimeout(quiet); quiet = setTimeout(() => finish("He colgado porque llevábamos un rato en silencio."),QUIET); };
+    const stillHere = () => { clearTimeout(quiet); quiet = setTimeout(() => finish(preview ? "" : "He colgado porque llevábamos un rato en silencio."),preview ? 9000 : QUIET); };
 
     const tools = createTools({ ...data,
       async store(request,lines) {
@@ -94,14 +141,14 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       let event;
       try { event = JSON.parse(raw); } catch { return; }
       if (!active()) return;
-      if (event.type === "session.started") { ready = true; state("Te escucho"); stillHere(); }
+      if (event.type === "session.started") { ready = true; state(preview ? "Muestra de " + voiceName(voice) : "Te escucho"); if (!preview) stillHere(); }
       else if (event.type === "session.input_transcript.delta") {
         tools.hear(event.delta || "",event.start_ms,event.end_ms); stillHere(); state("Te escucho"); caption = "";
       } else if (event.type === "session.output_transcript.delta") {
-        stillHere(); state("Aguacatín");
+        stillHere(); state(preview ? "Muestra de " + voiceName(voice) : "Aguacatín");
         if (Date.now() - captionAt > 2500) caption = "";
         captionAt = Date.now(); caption = (caption + (event.delta || "")).slice(-220); at(".said").textContent = caption.trim();
-      } else if (event.type === "response.event") void backend(event.event || {});
+      } else if (event.type === "response.event" && !preview) void backend(event.event || {});
       else if (event.type === "session.closed") finish(event.reason === "close_requested" ? "" : "La llamada ha terminado.");
       else if (event.type === "error") console.warn("Aguacatín en directo",event.error?.code,event.error?.message);
     }
@@ -109,6 +156,8 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
     function release() {
       cancelAnimationFrame(raf); clearTimeout(quiet); clearTimeout(limit);
       mic?.getTracks().forEach(track => track.stop());
+      try { oscillator?.stop(); } catch {}
+      silentCtx?.close().catch(() => {});
       meter?.close().catch(() => {});
       if (audio) { audio.pause(); audio.srcObject = null; }
       document.removeEventListener("visibilitychange",hidden);
@@ -122,6 +171,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       setTimeout(() => { try { channel?.close(); peer?.close(); } catch {} },800);
       if (!message) { view.remove(); return; }
       state(message); at(".said").textContent = ""; at(".draft").hidden = true;
+      if (preview) { at(".hang").textContent = "Volver"; at(".hang").onclick = () => view.remove(); return; }
       at("[data-mute]").textContent = "Volver a llamar"; at("[data-mute]").onclick = () => { view.remove(); start(); };
       at(".hang").textContent = "Cerrar"; at(".hang").onclick = () => view.remove();
     }
@@ -129,6 +179,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
     document.addEventListener("visibilitychange",hidden);
     at(".hang").onclick = () => finish("");
     at("[data-write]").onclick = () => { if (me.closed) view.remove(); else finish(""); openClassic(); };
+    at("[data-settings]").onclick = () => { if (me.closed) view.remove(); else finish(""); showSettings(); };
     at("[data-mute]").onclick = event => {
       const track = mic?.getAudioTracks()[0];
       if (!track) return;
@@ -150,14 +201,26 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
     }
     (async () => {
       try {
-        if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) throw Error("Este móvil no permite la voz en directo.");
-        mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+        if (!window.RTCPeerConnection || (!preview && !navigator.mediaDevices?.getUserMedia)) throw Error("Este móvil no permite la voz en directo.");
+        if (preview) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) throw Error("Este móvil no permite escuchar la muestra.");
+          silentCtx = new AudioCtx();
+          const dest = silentCtx.createMediaStreamDestination(), gain = silentCtx.createGain();
+          gain.gain.value = 0; oscillator = silentCtx.createOscillator(); oscillator.connect(gain); gain.connect(dest);
+          oscillator.start(); await silentCtx.resume(); mic = dest.stream;
+        } else mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
         if (!active()) return release();
         peer = new RTCPeerConnection();
         for (const track of mic.getAudioTracks()) peer.addTrack(track,mic);
         peer.ontrack = ({ streams:[stream], track }) => {
+          if (!active()) return;
           const sound = stream || new MediaStream([track]);
-          audio = new Audio(); audio.autoplay = true; audio.srcObject = sound; audio.play().catch(() => {}); level(sound);
+          audio = new Audio(); audio.autoplay = true; audio.srcObject = sound; audio.play().catch(() => {
+            if (!preview || !active()) return;
+            const play = at("[data-mute]"); play.hidden = false; play.textContent = "Reproducir";
+            play.onclick = () => audio.play().then(() => { play.hidden = true; }).catch(() => state("El móvil ha bloqueado el audio."));
+          }); level(sound);
         };
         peer.onconnectionstatechange = () => { if (["failed","closed"].includes(peer.connectionState) && active()) finish("Se ha cortado la conexión."); };
         channel = peer.createDataChannel("oai-events");
@@ -169,19 +232,19 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
           peer.addEventListener("icegatheringstatechange",() => { if (peer.iceGatheringState === "complete") { clearTimeout(timer); done(); } });
         });
         if (!active()) return release();
-        const { data: answer, error } = await api.functions.invoke("sg10-aguacatin-live",{body:{workspace,sdp:peer.localDescription.sdp}});
+        const { data: answer, error } = await api.functions.invoke("sg10-aguacatin-live",{body:{workspace,sdp:peer.localDescription.sdp,voice,preview}});
         if (error) {
           const detail = await error.context?.json?.().catch(() => null);
           throw Error(detail?.error || "No se pudo abrir la voz en directo.");
         }
         if (!active()) return release();
         await peer.setRemoteDescription({type:"answer",sdp:answer.sdp});
-        limit = setTimeout(() => finish("Llevamos quince minutos. Vuelve a llamar si me necesitas."),LIMIT);
+        limit = setTimeout(() => finish(preview ? (caption ? "" : "No se ha podido reproducir la muestra. Prueba otra vez.") : "Llevamos quince minutos. Vuelve a llamar si me necesitas."),preview ? 25_000 : LIMIT);
         setTimeout(() => { if (active() && !ready) finish("No he conseguido conectar. Prueba otra vez."); },15_000);
       } catch (error) {
         finish(error?.name === "NotAllowedError" ? "Necesito permiso para usar el micrófono." : error?.name === "NotReadableError" ? "Otra aplicación está usando el micrófono." : error?.message || "No se pudo conectar.");
       }
     })();
   }
-  return { start, active: () => Boolean(call) };
+  return { start, showSettings, selectedVoice, active: () => Boolean(call) };
 }
