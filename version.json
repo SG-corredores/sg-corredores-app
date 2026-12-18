@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.146",
+  "version": "10.0.0-rc.147",
   "news": [
+    "Nuevo pedido: «Suele llevar» muestra lo que pide habitualmente cada cliente y aún no está apuntado ese día, con su cantidad de siempre. Al tocarlo se rellenan cantidad, unidad y producto; el precio y el puesto no se rellenan. Aprende solo de los pedidos de los últimos 120 días y junta singular y plural. Además, el botón Guardar responde al primer toque aunque el cursor esté en un campo.",
     "Pedidos comprados en parte: botón «No echar el resto» en Repartir entre puestos y en la selección de productos. El pedido se queda en lo ya comprado y deja de salir como pendiente, sin tener que anotar palets de más.",
     "Impresión desde el móvil Android: las columnas se cortan con las medidas reales de la hoja que dibuja la app, así que cada columna llega hasta abajo. Un solo cliente por columna; los largos siguen en la columna de al lado con «(sigue)». Vale para pedidos, por comprador y hoja de carga.",
     "Pedidos por voz: dictado continuo con lo que se va oyendo en pantalla, botones con lo que suele pedir el cliente y, al revisar, el producto completo y la unidad sugeridos en amarillo según su historial. El último precio y puesto aparecen como botones para usarlos solo si se quiere; nunca se rellenan solos.",
