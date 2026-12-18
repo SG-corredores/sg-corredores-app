@@ -121,7 +121,9 @@ Deno.serve(async (request) => {
           audio: { output: { voice } },
           ...(preview ? {
             input: [{ role: "developer", content: [{ type: "input_text", text: "Habla ahora en español, con tono natural y cercano. Di: Hola Hugo, soy Aguacatín. ¿Qué compramos hoy? Estoy aquí para echarte una mano. Después guarda silencio." }] }],
-          } : { delegation: { type: "responses", responses: {
+          } : {
+            input: [{ role: "developer", content: [{ type: "input_text", text: "La llamada acaba de conectar. Di ahora solo «Dime, Hugo» para que sepa que ya estás listo, y calla hasta que hable." }] }],
+            delegation: { type: "responses", responses: {
             model: Deno.env.get("SG10_LIVE_BACKEND_MODEL") || "gpt-6-luna",
             instructions: backend, tools, tool_choice: "auto", parallel_tool_calls: false, reasoning: { effort: "low" },
           } } }),
