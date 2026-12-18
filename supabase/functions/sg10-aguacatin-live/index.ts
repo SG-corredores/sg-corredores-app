@@ -98,7 +98,7 @@ Deno.serve(async (request) => {
         session: {
           model: Deno.env.get("SG10_LIVE_MODEL") || "gpt-live-1.1",
           instructions: voiceInstructions,
-          audio: { output: { voice: Deno.env.get("SG10_LIVE_VOICE") || "marin" } },
+          audio: { output: { voice: "lino" } },
           delegation: { type: "responses", responses: {
             model: Deno.env.get("SG10_LIVE_BACKEND_MODEL") || "gpt-6-luna",
             instructions: backend, tools, tool_choice: "auto", parallel_tool_calls: false, reasoning: { effort: "low" },
