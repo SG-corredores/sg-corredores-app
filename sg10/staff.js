@@ -1,12 +1,12 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.151";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.151";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.151";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.151";
-import { installOperations } from "./operations.js?v=10.0.0-rc.151";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.151";
-import { installMessages } from "./recados.js?v=10.0.0-rc.151";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.151";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.151";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.152";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.152";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.152";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.152";
+import { installOperations } from "./operations.js?v=10.0.0-rc.152";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.152";
+import { installMessages } from "./recados.js?v=10.0.0-rc.152";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.152";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.152";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});

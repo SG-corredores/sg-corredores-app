@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.151",
+  "version": "10.0.0-rc.152",
   "news": [
+    "La llamada con Aguacatín ya no se corta al apagarse la pantalla ni al abrir otra aplicación: sigue con un aviso fijo desde el que se puede colgar. Necesita la APK RC65; en el navegador se mantiene la pantalla encendida mientras hablas.",
     "Aguacatín: selector de voces GPT en directo en Ajustes, con muestras de audio sin micrófono y preferencia personal guardada en el dispositivo. Lino, español de España, sigue siendo la voz inicial.",
     "Recados entre el equipo: Enviar recado en la campana, escrito o dictado. Llega con sonido, se lee en voz alta y se repite cada 5 minutos hasta que la persona toca Oído o Hecho, o contesta; si en 10 minutos no lo confirma, se avisa a quien lo envió. Solo lo ven quien lo envía y quien lo recibe. El propietario también puede mandarlos hablando con Aguacatín. Arreglado: un móvil que antes usó otra cuenta ya puede activar los avisos.",
     "Invitaciones más fáciles: un solo enlace de WhatsApp, sin códigos. En iPhone se toca Compartir y Añadir a pantalla de inicio, y al abrir el icono se entra directamente. En Android se entra con un toque y aparece Poner icono. Vale para clientes y empleados; las invitaciones antiguas siguen funcionando.",

@@ -1,7 +1,9 @@
 // Live voice call with Aguacatín (GPT-Live over WebRTC). Owner only for now.
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.151";
-import { esc } from "./common.js?v=10.0.0-rc.151";
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.152";
+import { esc } from "./common.js?v=10.0.0-rc.152";
 
+// The Android app keeps the call open with the screen off; a browser only gets a short grace period.
+const NATIVE_CALL = /SGNativeLiveCall\/1/.test(navigator.userAgent), AWAY = 30_000;
 const QUIET = 45_000, LIMIT = 15 * 60_000;
 const VOICES = [["lino","Lino · España · Masculina"],["senda","Senda · España · Femenina"],["destello","Destello · México · Masculina"],["compas","Compás · Argentina · Masculina"],["hornero","Hornero · Argentina · Masculina"],["luciernaga","Luciérnaga · México · Femenina"],["calandria","Calandria · Argentina · Femenina"],["cedar","Cedar"],["echo","Echo"],["ash","Ash"],["verse","Verse"],["marin","Marin"]];
 const DEFAULT_VOICE = "lino";
@@ -82,7 +84,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
     const at = selector => view.querySelector(selector);
     const state = text => { at(".state").textContent = text; };
     const me = call = { closed: false };
-    let peer, channel, mic, audio, meter, silentCtx, oscillator, raf, quiet, limit, ready = false, caption = "", captionAt = 0;
+    let peer, channel, mic, audio, meter, silentCtx, oscillator, raf, quiet, limit, away, screenLock, ready = false, caption = "", captionAt = 0;
     const active = () => call === me && !me.closed;
     const send = event => { if (channel?.readyState === "open") channel.send(JSON.stringify(event)); };
     const stillHere = () => { clearTimeout(quiet); quiet = setTimeout(() => finish(preview ? "" : "He colgado porque llevábamos un rato en silencio."),preview ? 9000 : QUIET); };
@@ -181,7 +183,10 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
     }
 
     function release() {
-      cancelAnimationFrame(raf); clearTimeout(quiet); clearTimeout(limit);
+      cancelAnimationFrame(raf); clearTimeout(quiet); clearTimeout(limit); clearTimeout(away);
+      screenLock?.release().catch(() => {}); screenLock = null;
+      if (me.native) { me.native = false; location.href = "./native-live-call?active=0"; }
+      if (window.sgLiveHangUp === hangUp) delete window.sgLiveHangUp;
       mic?.getTracks().forEach(track => track.stop());
       try { oscillator?.stop(); } catch {}
       silentCtx?.close().catch(() => {});
@@ -202,7 +207,21 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       at("[data-mute]").textContent = "Volver a llamar"; at("[data-mute]").onclick = () => { view.remove(); start(); };
       at(".hang").textContent = "Cerrar"; at(".hang").onclick = () => view.remove();
     }
-    const hidden = () => { if (document.hidden) finish("He colgado al salir de la app."); };
+    const hangUp = () => finish("");
+    const keepScreenOn = async () => {
+      if (me.native || document.hidden || !active()) return;
+      try {
+        const lock = await navigator.wakeLock?.request("screen");
+        if (active() && !screenLock) { screenLock = lock; lock?.addEventListener("release",() => { if (screenLock === lock) screenLock = null; }); }
+        else lock?.release().catch(() => {});
+      } catch {}
+    };
+    const hidden = () => {
+      clearTimeout(away);
+      if (!document.hidden) { void keepScreenOn(); return; }
+      if (preview) finish("");
+      else if (!me.native) away = setTimeout(() => finish("He colgado porque la app llevaba un rato cerrada."),AWAY);
+    };
     document.addEventListener("visibilitychange",hidden);
     at(".hang").onclick = () => finish("");
     at("[data-write]").onclick = () => { if (me.closed) view.remove(); else finish(""); openClassic(); };
@@ -238,6 +257,8 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
           oscillator.start(); await silentCtx.resume(); mic = dest.stream;
         } else mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
         if (!active()) return release();
+        if (NATIVE_CALL && !preview) { me.native = true; window.sgLiveHangUp = hangUp; location.href = "./native-live-call?active=1"; }
+        else void keepScreenOn();
         peer = new RTCPeerConnection();
         for (const track of mic.getAudioTracks()) peer.addTrack(track,mic);
         peer.ontrack = ({ streams:[stream], track }) => {
