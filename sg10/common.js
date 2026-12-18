@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.153";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.154";
 
-export const version = "10.0.0-rc.153";
+export const version = "10.0.0-rc.154";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -415,13 +415,19 @@ export function inviteLink(token,customer,direct=true) {
   link.hash = (direct ? "sg-acceso=" : "sg-invitacion=") + token;
   return link.href;
 }
-// One link and nothing else to copy: on iPhone the icon itself carries the invitation.
-const inviteText = (intro,token,customer,direct) => intro + "\n\n👉 Toca el enlace desde tu móvil y sigue los pasos:\n" + inviteLink(token,customer,direct)
+// One link and nothing else to copy. Customers are inside as soon as they open it.
+const inviteText = (intro,token,customer,direct) => intro + (customer ? "\n\n👉 Toca el enlace y ya estás dentro:\n" : "\n\n👉 Toca el enlace desde tu móvil y sigue los pasos:\n") + inviteLink(token,customer,direct)
   + "\n\nEs personal, vale para un solo móvil y caduca en 7 días.";
 export const customerInviteMessage = (token,direct=true) => inviteText("Ya tienes tu acceso a la Zona Clientes de SG Corredores 🍊",token,true,direct);
 export const employeeInviteMessage = (token,direct=true) => inviteText("Ya tienes tu acceso a la app de SG Corredores 🍊",token,false,direct);
 
-export async function prepareWhatsAppInvite(api, workspace, email, company, target) {
+// Spanish mobiles are stored without prefix; anything unclear opens WhatsApp to choose the chat.
+export function whatsappNumber(phone) {
+  const digits = String(phone || "").replace(/[\s().-]/g,"").replace(/^(\+|00)/,"");
+  return /^[67]\d{8}$/.test(digits) ? "34" + digits : /^[1-9]\d{10,14}$/.test(digits) ? digits : "";
+}
+
+export async function prepareWhatsAppInvite(api, workspace, email, company, target, phone = "") {
   target.textContent = "Preparando invitación…";
     const direct = email === null;
     const {data: token, error} = await (direct
@@ -434,14 +440,15 @@ export async function prepareWhatsAppInvite(api, workspace, email, company, targ
     const text = company !== null ? customerInviteMessage(token,direct) : employeeInviteMessage(token,direct);
 
     const share = document.createElement("a");
-    const webUrl = "https://wa.me/?text=" + encodeURIComponent(text);
+    const chat = whatsappNumber(phone), webUrl = "https://wa.me/" + chat + "?text=" + encodeURIComponent(text);
     const nativeAndroid = navigator.userAgent.includes("SGCorredoresAndroid/");
-    share.href = nativeAndroid ? "whatsapp://send?text=" + encodeURIComponent(text) : webUrl;
+    share.href = nativeAndroid ? "whatsapp://send?" + (chat ? "phone=" + chat + "&" : "") + "text=" + encodeURIComponent(text) : webUrl;
     share.target = "_self";
     share.rel = "noreferrer";
     share.referrerPolicy = "no-referrer";
     share.className = "primary";
     share.textContent = "Abrir WhatsApp";
+    share.style.cssText = "display:block;text-align:center;text-decoration:none;font-weight:700;font-size:17px;padding:14px;margin:12px 0;border-radius:12px;background:#157a43;color:#fff";
 
     const fallback = document.createElement("a");
     fallback.href = webUrl;
@@ -471,6 +478,6 @@ export async function prepareWhatsAppInvite(api, workspace, email, company, targ
         field.focus();field.select();
       }
     };
-    target.replaceChildren("Invitación preparada. Elige a quién enviarla en WhatsApp.",document.createElement("br"),share," · ",copy,document.createElement("br"),fallback,document.createElement("br"),status);
+    target.replaceChildren(chat ? "Invitación preparada. Se abrirá su chat de WhatsApp." : "Invitación preparada. Elige a quién enviarla en WhatsApp.",share,copy," ",fallback,document.createElement("br"),status);
 
 }
