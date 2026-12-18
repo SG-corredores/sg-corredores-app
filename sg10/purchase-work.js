@@ -615,6 +615,40 @@
   document.addEventListener("click",e=>{if(heldOrderClick&&Date.now()<heldOrderClick.until&&e.target.closest("[data-order-id]")?.dataset.orderId===heldOrderClick.id){heldOrderClick=null;e.preventDefault();e.stopImmediatePropagation();}},true);
   const noLoad = row => d(row).sgNoCarga === true && d(row).status === "Cancelado";
   const canNoLoad = row => !!row && !cancelled.has(d(row).status) && !completed.has(d(row).status) && !linked(row).length;
+  // Part of the order is bought and the rest will not be sent: the order is
+  // reduced to what was bought, so every pending list, load and print agrees.
+  const boughtOf = row => linked(row).reduce((sum,p)=>{
+    const amount=Number(d(p)[unit(row)==="pales"?"sgBoughtPallets":"boxes"]);
+    return unit(p)===unit(row)&&amount>0?sum+amount:NaN;
+  },0);
+  const restOf = row => {
+    if(!row||cancelled.has(d(row).status)||completed.has(d(row).status))return 0;
+    const bought=Math.round(boughtOf(row)*1000)/1000,left=Math.round((Number(d(row).boxes)-bought)*1000)/1000;
+    return bought>0&&left>0?left:0;
+  };
+  async function dropRest(ids) {
+    if(noLoadBusy||assignmentBusy||!loaded)return 0;
+    const account=scope(),lines=ids.map(id=>get("orders",id));
+    if(!lines.length||lines.some(row=>!restOf(row)||!canEdit(row.id)))throw Error("Solo se puede quitar el resto de pedidos con una parte ya comprada.");
+    const before=new Map(lines.map(row=>[row.id,restOf(row)]));
+    const text=lines.map(row=>productName(row)+": "+amountLabel(row,restOf(row))).join(", ");
+    noLoadBusy=true;
+    let done=0;
+    try{
+      if(!await window.sgAsk("¿No echar el resto? "+text+". El pedido se queda en lo ya comprado.","No echar"))return 0;
+      await sync(true);
+      for(const {id} of lines){
+        if(scope()!==account)throw Error("La sesión ha cambiado.");
+        const row=get("orders",id);
+        if(!row||!canEdit(id)||restOf(row)!==before.get(id))throw Error("El pedido cambió. Revisa lo que falta.");
+        await save("orders",{...d(row),boxes:Math.round(boughtOf(row)*1000)/1000},id,row.updated_at);done++;
+      }
+      return done;
+    }catch(error){throw Error(done?done+" artículos actualizados. "+err(error):err(error));}
+    finally{noLoadBusy=false;}
+  }
+  window.sg10RestToDrop=id=>{const row=get("orders",id);return loaded&&row&&canEdit(id)?restOf(row):0;};
+  window.sg10DropRest=id=>dropRest([id]);
   function askNoLoadReason(lines, editing=false) {
     return new Promise(resolve=>{
       const dialog=document.createElement("dialog");
@@ -664,7 +698,7 @@
     bar.id="sg-buyer-selection-dock";
     bar.className="sg-long-selection";
     bar.style.cssText="position:fixed;left:8px;right:8px;bottom:80px;z-index:1100;padding:8px;background:#fffdf7;color:#183b27;border:2px solid #26804c;border-radius:10px;display:none;flex-wrap:wrap;gap:5px;align-items:center;box-shadow:0 4px 18px #092c2040;max-height:42dvh;overflow:auto";
-    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-no-load class="danger">No se carga</button><button type="button" data-edit-load-reason>Editar motivo</button><button type="button" data-restore-load>Reactivar pedido</button><button type="button" data-delete-orders class="danger">Eliminar</button><button type="button" data-cancel>Cancelar</button>';
+    bar.innerHTML='<strong data-total role="status"></strong><button type="button" class="primary" data-mine>Asignarme</button><select aria-label="Comprador" data-target><option value="">Elegir comprador…</option></select><button type="button" data-assign>Asignar comprador</button><button type="button" data-clear>Retirar asignación</button><button type="button" data-no-load class="danger">No se carga</button><button type="button" data-drop-rest class="danger">No echar el resto</button><button type="button" data-edit-load-reason>Editar motivo</button><button type="button" data-restore-load>Reactivar pedido</button><button type="button" data-delete-orders class="danger">Eliminar</button><button type="button" data-cancel>Cancelar</button>';
     document.body.append(bar);
     const target=bar.querySelector("[data-target]"),assignButton=bar.querySelector("[data-assign]");
     const launch=document.createElement("button");launch.type="button";launch.className="secondary";launch.textContent="✓ Seleccionar productos";launch.style.cssText="margin:5px 0;width:100%;min-height:40px";table.before(launch);launch.onclick=()=>{selection.active=true;paint();};
@@ -686,6 +720,9 @@
       assignButton.disabled=!chosen.size||!target.value||assignmentBusy||noLoadBusy||hasNoLoad;
       for(const ctrl of bar.querySelectorAll("[data-mine],[data-clear]"))ctrl.disabled=!chosen.size||assignmentBusy||noLoadBusy||hasNoLoad;
       bar.querySelector("[data-no-load]").disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(canNoLoad);
+      const dropButton=bar.querySelector("[data-drop-rest]");
+      dropButton.disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(restOf);
+      dropButton.hidden=dropButton.disabled;if(dropButton.hidden)dropButton.style.display="none";
       bar.querySelector("[data-restore-load]").disabled=!chosen.size||assignmentBusy||noLoadBusy||!selectedRows.every(noLoad);
       bar.querySelector("[data-edit-load-reason]").disabled=bar.querySelector("[data-restore-load]").disabled;
       bar.querySelector("[data-delete-orders]").disabled=!chosen.size||assignmentBusy||noLoadBusy||selectedRows.some(row=>!row||linked(row).length);
@@ -716,6 +753,12 @@
       finally{render();}
     }
     bar.querySelector("[data-no-load]").onclick=()=>applyNoLoad(false);
+    bar.querySelector("[data-drop-rest]").onclick=async()=>{
+      if(noLoadBusy||holdSelection!==selection)return;
+      try{if(await dropRest([...chosen])){cancel();toast("Resto quitado. El pedido queda en lo comprado.");}}
+      catch(e){toast(err(e));}
+      finally{render();}
+    };
     bar.querySelector("[data-restore-load]").onclick=()=>applyNoLoad(true);
     bar.querySelector("[data-edit-load-reason]").onclick=()=>applyNoLoad(false,true);
     bar.querySelector("[data-delete-orders]").onclick=async()=>{
