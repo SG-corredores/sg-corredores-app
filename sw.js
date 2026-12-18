@@ -69,7 +69,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(
     typeof data.title === "string" ? data.title : "SG Corredores",
     { silent:!audible, body:typeof data.body === "string" ? data.body : "Tienes un aviso nuevo.", icon:url("icon-192.png"),
-      badge:url("icon-192.png"), tag:typeof data.tag === "string" ? data.tag : undefined, data:{url:target.href} },
+      badge:url("icon-192.png"), tag:typeof data.tag === "string" ? data.tag : undefined, renotify:typeof data.tag === "string" && data.kind === "recado", data:{url:target.href} },
   ));
 });
 self.addEventListener("notificationclick", (event) => {

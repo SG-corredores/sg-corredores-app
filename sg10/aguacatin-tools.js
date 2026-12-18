@@ -106,11 +106,11 @@ export function createTools({ orders, clients, read, today, pending, fruit, stor
     },
     async enviar_recado({ borrador }) {
       const { current, result } = await confirmed(borrador,"recado");
-      return { enviado: true, para: current.person.name, llega: result?.push ? "Le suena en el móvil." : "Lo verá cuando abra la app." };
+      return { enviado: true, para: current.person.name, llega: result?.push ? "Le suena en el móvil y se repite hasta que lo confirme." : "No tiene avisos activados: lo oirá cuando abra la app.", si_no_confirma: "Se te avisa a los diez minutos." };
     },
     async ver_recados() {
       const rows = await messages();
-      return { recados: rows.map(row => ({ [row.mine ? "para" : "de"]: row.name, recado: row.body, cuando: row.when, ...(row.mine ? { leido: row.read } : {}) })) };
+      return { recados: rows.map(row => ({ [row.mine ? "para" : "de"]: row.name, recado: row.body, cuando: row.when, ...(row.mine ? { confirmado: row.read ? "sí, lo ha oído" : "todavía no" } : {}) })) };
     },
     descartar_borrador({ borrador }) {
       if (draft?.id === borrador) { draft = null; onDraft(null); }

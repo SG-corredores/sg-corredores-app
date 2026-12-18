@@ -9,7 +9,9 @@ create table public.sg10_staff_messages(
   reply_to uuid references public.sg10_staff_messages(id) on delete set null,
   request uuid not null,
   created_at timestamptz not null default now(),
+  -- read_at: la persona ha tocado Oído, Hecho o ha contestado. alerted_at: se avisó a quien lo envió de que no lo confirma.
   read_at timestamptz,
+  alerted_at timestamptz,
   check (sender<>recipient),
   unique(sender,request),
   foreign key (workspace_id,sender) references public.sg_members(workspace_id,user_id) on delete cascade,
@@ -18,6 +20,7 @@ create table public.sg10_staff_messages(
 create index sg10_staff_messages_inbox on public.sg10_staff_messages(recipient,created_at desc);
 create index sg10_staff_messages_sent on public.sg10_staff_messages(sender,created_at desc);
 create index sg10_staff_messages_reply on public.sg10_staff_messages(reply_to) where reply_to is not null;
+create index sg10_staff_messages_waiting on public.sg10_staff_messages(created_at) where read_at is null and alerted_at is null and reply_to is null;
 alter table public.sg10_staff_messages enable row level security;
 revoke all on public.sg10_staff_messages from public,anon,authenticated;
 grant select on public.sg10_staff_messages to authenticated;
@@ -33,6 +36,8 @@ create table sg10_private.staff_message_push(
   subscription_id uuid references public.sg_push_subscriptions(id) on delete cascade,
   device_token text references public.sg10_native_push_devices(token) on delete cascade,
   attempts integer not null default 0,
+  repeats integer not null default 0,
+  alert boolean not null default false,
   due_at timestamptz not null default now(),
   lease uuid,
   check (num_nonnulls(subscription_id,device_token)=1)
@@ -113,8 +118,21 @@ begin
 end $$;
 
 create function public.sg10_claim_staff_message_push(p_limit integer default 24)
-returns table(job_id bigint,lease_token uuid,endpoint text,p256dh text,auth_key text,device_token text,message_id uuid,body text,sender_name text,is_reply boolean)
-language sql security definer set search_path='' as $$
+returns table(job_id bigint,lease_token uuid,endpoint text,p256dh text,auth_key text,device_token text,message_id uuid,body text,person text,addressee text,kind text)
+language plpgsql security definer set search_path='' as $$
+#variable_conflict use_column
+begin
+  -- A los 10 minutos sin confirmar, se avisa a quien lo envió.
+  with late as (
+    update public.sg10_staff_messages m set alerted_at=now() where m.read_at is null and m.alerted_at is null and m.reply_to is null
+      and m.created_at<now()-interval '10 minutes' returning m.id,m.workspace_id,m.sender
+  ), web as (
+    insert into sg10_private.staff_message_push(message_id,subscription_id,alert)
+    select l.id,s.id,true from late l join public.sg_push_subscriptions s on s.workspace_id=l.workspace_id and s.user_id=l.sender
+  )
+  insert into sg10_private.staff_message_push(message_id,device_token,alert)
+    select l.id,d.token,true from late l join public.sg10_native_push_devices d on d.workspace_id=l.workspace_id and d.user_id=l.sender;
+  return query
   with selected as (
     select j.id from sg10_private.staff_message_push j where j.due_at<=now() and j.attempts<8
     order by j.due_at,j.id limit least(greatest(coalesce(p_limit,24),1),40) for update skip locked
@@ -122,14 +140,17 @@ language sql security definer set search_path='' as $$
     update sg10_private.staff_message_push j set attempts=j.attempts+1,due_at=now()+interval '2 minutes',lease=gen_random_uuid()
     from selected q where j.id=q.id returning j.*
   )
-  -- Si ya lo ha leído, o el dispositivo ya no es suyo, no se envía.
-  select j.id,j.lease,case when m.read_at is null and s.user_id=m.recipient then s.endpoint end,s.p256dh,s.auth,
-    case when m.read_at is null and d.user_id=m.recipient then d.token end,m.id,m.body,n.display_name,m.reply_to is not null
+  -- Si ya lo ha confirmado, o el dispositivo ya no es suyo, no se envía.
+  select j.id,j.lease,case when m.read_at is null and s.user_id=t.target then s.endpoint end,s.p256dh,s.auth,
+    case when m.read_at is null and d.user_id=t.target then d.token end,m.id,m.body,n.display_name,own.display_name,
+    case when j.alert then 'alert' when m.reply_to is not null then 'reply' when j.repeats>0 then 'repeat' else 'message' end
   from claimed j join public.sg10_staff_messages m on m.id=j.message_id
+  cross join lateral (select case when j.alert then m.sender else m.recipient end target,case when j.alert then m.recipient else m.sender end other) t
   left join public.sg_push_subscriptions s on s.id=j.subscription_id
   left join public.sg10_native_push_devices d on d.token=j.device_token
-  left join public.sg10_staff_names n on n.workspace_id=m.workspace_id and n.user_id=m.sender
-$$;
+  left join public.sg10_staff_names n on n.workspace_id=m.workspace_id and n.user_id=t.other
+  left join public.sg10_staff_names own on own.workspace_id=m.workspace_id and own.user_id=t.target;
+end $$;
 create function public.sg10_finish_staff_message_push(p_id bigint,p_lease uuid,p_result text) returns void
 language plpgsql security definer set search_path='' as $$
 declare job sg10_private.staff_message_push;
@@ -138,6 +159,13 @@ begin
   if not found then return; end if;
   if p_result='retry' and job.attempts<8 then
     update sg10_private.staff_message_push set due_at=now()+make_interval(secs=>least(1800,20*power(2,job.attempts))::int),lease=null where id=p_id;
+    return;
+  end if;
+  -- Vuelve a sonar cada 5 minutos hasta que lo confirme. Tope de 3 horas, por si el móvil está olvidado.
+  if p_result='done' and not job.alert and job.repeats<36 and exists(
+    select 1 from public.sg10_staff_messages m where m.id=job.message_id and m.read_at is null and m.reply_to is null) then
+    update sg10_private.staff_message_push set repeats=job.repeats+1,attempts=0,lease=null,
+      due_at=now()+interval '5 minutes' where id=p_id;
     return;
   end if;
   delete from sg10_private.staff_message_push where id=p_id;

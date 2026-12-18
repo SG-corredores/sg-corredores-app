@@ -48,7 +48,7 @@ const tools = [
   tool("enviar_recado", "Envía el recado. Úsala solo después de que el usuario haya dicho que sí al resumen.", {
     borrador: { type: "string", description: "Identificador devuelto por preparar_recado." },
   }),
-  tool("ver_recados", "Últimos recados enviados y recibidos, con respuestas y si se han leído.", {}),
+  tool("ver_recados", "Últimos recados enviados y recibidos, con respuestas y si la persona ha confirmado que lo ha oído.", {}),
   tool("descartar_borrador", "Descarta el pedido o el recado preparado si el usuario no lo quiere.", { borrador: { type: "string" } }),
 ];
 
@@ -99,7 +99,7 @@ Deno.serve(async (request) => {
       "Usa guardar_pedido solo cuando el usuario haya dicho que sí después de oír el resumen. Si corrige algo, prepara otro borrador.",
       "Para avisar o decir algo a un empleado usa preparar_recado. Escribe el recado claro y completo, aprovechando lo hablado en la llamada: si el usuario dice que lo acaba de apuntar, incluye producto, cantidad y cliente y di que ya está apuntado. No añadas nada que no haya dicho.",
       "Si pide que un empleado apunte un pedido, manda el recado tal cual; no lo apuntes tú salvo que te lo pida.",
-      "Usa enviar_recado solo cuando el usuario haya dicho que sí después de oír el resumen.",
+      "Usa enviar_recado solo cuando el usuario haya dicho que sí después de oír el resumen. Enviado no significa oído: si preguntan si alguien lo ha oído, mira ver_recados.",
       "Solo puedes consultar y crear pedidos y mandar recados. Si piden modificar o borrar, di que eso se hace en la pantalla de Pedidos.",
       "Clientes: " + JSON.stringify(names) + ".",
     ].join(" ");

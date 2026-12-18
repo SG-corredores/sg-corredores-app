@@ -67,7 +67,7 @@ async function sendNative(db:any){
 }
 
 // Private staff messages. Runs after the order notices and never interrupts them.
-type MessageJob={job_id:number;lease_token:string;endpoint:string|null;p256dh:string|null;auth_key:string|null;device_token:string|null;message_id:string;body:string;sender_name:string|null;is_reply:boolean};
+type MessageJob={job_id:number;lease_token:string;endpoint:string|null;p256dh:string|null;auth_key:string|null;device_token:string|null;message_id:string;body:string;person:string|null;addressee:string|null;kind:"message"|"repeat"|"reply"|"alert"};
 async function sendMessages(db:any,vapid:{subject:string;publicKey:string;privateKey:string}|null){
  const stats={claimed:0,sent:0,failed:0};
  try{
@@ -76,7 +76,7 @@ async function sendMessages(db:any,vapid:{subject:string;publicKey:string;privat
  const jobs:MessageJob[]=data??[];stats.claimed=jobs.length;
  for(let i=0;i<jobs.length;i+=8)await Promise.all(jobs.slice(i,i+8).map(async job=>{
  let result="done";
- const from=job.sender_name||"SG Corredores",title=(job.is_reply?from+" contesta":"Recado de "+from).slice(0,80),body=job.body.slice(0,240);
+ const who=job.person||"SG Corredores",call=(job.addressee?job.addressee+", tengo":"Tengo")+" una cosa importante que decirte",title=({message:call,repeat:call,reply:who+" contesta",alert:who+" no ha confirmado tu recado"})[job.kind].slice(0,80),body=((job.kind==="message"||job.kind==="repeat")?who+": "+job.body:job.body).slice(0,240);
  try{
  if(job.device_token){
  const auth=await fcmAuth();
