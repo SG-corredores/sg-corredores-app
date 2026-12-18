@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.150",
+  "version": "10.0.0-rc.151",
   "news": [
+    "Aguacatín: selector de voces GPT en directo en Ajustes, con muestras de audio sin micrófono y preferencia personal guardada en el dispositivo. Lino, español de España, sigue siendo la voz inicial.",
     "Recados entre el equipo: Enviar recado en la campana, escrito o dictado. Llega con sonido, se lee en voz alta y se repite cada 5 minutos hasta que la persona toca Oído o Hecho, o contesta; si en 10 minutos no lo confirma, se avisa a quien lo envió. Solo lo ven quien lo envía y quien lo recibe. El propietario también puede mandarlos hablando con Aguacatín. Arreglado: un móvil que antes usó otra cuenta ya puede activar los avisos.",
     "Invitaciones más fáciles: un solo enlace de WhatsApp, sin códigos. En iPhone se toca Compartir y Añadir a pantalla de inicio, y al abrir el icono se entra directamente. En Android se entra con un toque y aparece Poner icono. Vale para clientes y empleados; las invitaciones antiguas siguen funcionando.",
     "Aguacatín con voz en directo, en pruebas solo para el propietario: conversación seguida, consulta pedidos, pendientes y lo que suele llevar cada cliente, y apunta pedidos nuevos tras repetirlos y oír un sí, o al pulsar Guardar. No modifica ni borra pedidos.",
