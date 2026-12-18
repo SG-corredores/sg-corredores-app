@@ -1,7 +1,7 @@
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.148";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.149";
 import { installAguacatin } from "./portal-aguacatin.js?v=foco";
 import { installCarousel } from "./portal-carousel.js";
-import { customerInviteMessage, openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.148";
+import { customerInviteMessage, openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.149";
 
 const element = (id) => document.getElementById(id);
 const status = (message) => { element("status").textContent = message; };
@@ -458,7 +458,7 @@ element("team-invite").onsubmit=async event=>{
     element("team-share").hidden=false;element("team-name").value="";teamStatus("Invitación preparada.");await loadTeam();
   }catch(e){teamStatus(e.message);}finally{button.disabled=false;}
 };
-element("team-copy").onclick=async()=>{try{await navigator.clipboard.writeText(element("team-link").value);teamStatus("Invitación y código copiados.");}catch{element("team-link").focus();element("team-link").select();teamStatus("Selecciona y copia el enlace.");}};
+element("team-copy").onclick=async()=>{try{await navigator.clipboard.writeText(element("team-link").value);teamStatus("Invitación copiada.");}catch{element("team-link").focus();element("team-link").select();teamStatus("Selecciona y copia el enlace.");}};
 window.addEventListener("hashchange",()=>{if(location.hash==="#empresa-equipo"&&teamAllowed())void loadTeam();});
 async function openCompany(index) {
   inbox?.close();
@@ -620,10 +620,20 @@ if(!previewMode){
   onSession:async()=>{await connect();if(element("portal").hidden)throw Error("No se pudo abrir la cuenta de cliente.");}
  });
 }
+// Android: offer the icon with a single tap once the customer is inside.
+window.addEventListener("beforeinstallprompt", event => {
+  if (previewMode) return;
+  event.preventDefault();
+  const button = element("install-icon");
+  button.hidden = false;
+  button.onclick = async () => { button.hidden = true; await event.prompt(); };
+});
+window.addEventListener("appinstalled", () => { element("install-icon").hidden = true; });
 function clearInviteUrl() {
   const url = new URL(location.href);
   url.hash = "";
   url.searchParams.delete("sg_invite");
+  url.searchParams.delete("auto");
   history.replaceState(null,"",url.pathname + url.search);
 }
 async function startPortal() {
@@ -659,6 +669,8 @@ async function startPortal() {
       button.disabled = false;
     }
   };
+  // Opened from the iPhone icon: the invitation belongs to this app, no extra tap.
+  if (params.has("auto") && (navigator.standalone === true || matchMedia("(display-mode: standalone)").matches)) button.click();
   } else {
     await connect();
   }
