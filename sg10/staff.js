@@ -1,11 +1,11 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.148";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.148";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.148";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.148";
-import { installOperations } from "./operations.js?v=10.0.0-rc.148";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.148";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.148";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.148";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.149";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.149";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.149";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.149";
+import { installOperations } from "./operations.js?v=10.0.0-rc.149";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.149";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.149";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.149";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -963,6 +963,7 @@ const live = installLive({
   saved:() => { if (!editing && !document.querySelector("dialog[open], #dailyDialog:not([hidden])")) render(); },
   openClassic:() => classicAgu?.(),
 });
+window.sg10AguLiveSettings = () => { if (role === "owner" && user && !user.is_anonymous) live.showSettings(); };
 window.openAgu = () => role === "owner" && user && !user.is_anonymous && !document.body.classList.contains("sg-car") ? live.start() : classicAgu?.();
 
 const walkie=installWalkie({connection:()=>({api,workspace,user}),dialog:operations.dialog});
@@ -1346,7 +1347,7 @@ window.sg10CopyApkLink = async () => {
   catch { if(status){const field=document.createElement("input");field.readOnly=true;field.value=apkDownloadUrl;status.replaceChildren(field);field.focus();field.select();} }
 };
 const originalSettings = settings;
-settings = () => originalSettings() + '<div class="card"><h2>Cambiar de dispositivo</h2><p>Utiliza tu misma cuenta en otro móvil o tablet.</p><button class="primary" type="button" onclick="sg10ChangeDevice()">Cambiar de dispositivo</button></div>' + '<div class="card"><h2>Voz de Aguacatín</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
+settings = () => originalSettings() + '<div class="card"><h2>Cambiar de dispositivo</h2><p>Utiliza tu misma cuenta en otro móvil o tablet.</p><button class="primary" type="button" onclick="sg10ChangeDevice()">Cambiar de dispositivo</button></div>' + (role === "owner" && user && !user.is_anonymous ? '<div class="card"><h2>Voz de Aguacatín en directo</h2><p>Elige y escucha voces GPT.</p><button class="primary" type="button" onclick="sg10AguLiveSettings()">Elegir voz</button></div>' : '') + '<div class="card"><h2>Voz de lectura y avisos</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
   + '</strong></p><button type="button" onclick="sg10ReloadWeb(this)">Recargar versión web</button><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><div class="actions"><button type="button" class="primary" onclick="sg10DownloadApk()">Descargar APK</button><button type="button" class="secondary" onclick="sg10CopyApkLink()">Copiar enlace APK</button></div><p class="muted">Descarga el instalador Android completo, incluso si ya tienes la última versión.</p><div id="sg10ApkStatus" role="status"></div><p id="sg10ReleaseStatus" role="status"></p>'
   + '<ul id="sg10ReleaseNews"></ul><button id="sg10Update" onclick="sg10ApplyRelease(this)" hidden>Actualizar aplicación</button></div>'
   + operations.settingsView();
