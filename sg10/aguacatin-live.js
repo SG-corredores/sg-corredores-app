@@ -1,6 +1,6 @@
 // Live voice call with Aguacatín (GPT-Live over WebRTC). Owner only for now.
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.152";
-import { esc } from "./common.js?v=10.0.0-rc.152";
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.153";
+import { esc } from "./common.js?v=10.0.0-rc.153";
 
 // The Android app keeps the call open with the screen off; a browser only gets a short grace period.
 const NATIVE_CALL = /SGNativeLiveCall\/1/.test(navigator.userAgent), AWAY = 30_000;
@@ -72,13 +72,14 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
   function start({preview=false,voice=selectedVoice()} = {}) {
     if (call) return;
     if (preview) window.sgVoiceInterrupt?.();
-    const { api, workspace } = connection(), account = connection().user?.id;
+    const { api, workspace, level: access = "employee" } = connection(), account = connection().user?.id;
     ensureStyle();
     const view = document.createElement("section");
     view.id = "aguLive"; view.setAttribute("role","dialog"); view.setAttribute("aria-modal","true"); view.setAttribute("aria-label","Hablar con Aguacatín");
     view.innerHTML = '<div class="who"><img alt="" src="./sg10/aguacatin.png"></div><p class="state" role="status">Conectando…</p><p class="said"></p>'
       + '<div class="draft" hidden></div><div class="bar"><button type="button" data-mute aria-pressed="false">Silenciar</button>'
       + '<button type="button" class="hang">' + (preview ? "Cerrar muestra" : "Colgar") + '</button><button type="button" data-write>Escribir</button><button type="button" data-settings>Voces</button></div>';
+    if (access === "employee") view.querySelector("[data-settings]").hidden = true;
     if (preview) { view.querySelector("[data-mute]").hidden = true; view.querySelector("[data-write]").hidden = true; view.querySelector("[data-settings]").hidden = true; }
     document.body.append(view);
     const at = selector => view.querySelector(selector);
@@ -89,7 +90,24 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
     const send = event => { if (channel?.readyState === "open") channel.send(JSON.stringify(event)); };
     const stillHere = () => { clearTimeout(quiet); quiet = setTimeout(() => finish(preview ? "" : "He colgado porque llevábamos un rato en silencio."),preview ? 9000 : QUIET); };
 
-    const tools = createTools({ ...data,
+    const ask = async query => { const { data: result, error } = await query; if (error) throw Error("No he podido consultarlo ahora."); return result; };
+    const tools = createTools({ ...data, level: access,
+      market: query => data.market(query),
+      commissions: (from,to) => ask(api.rpc("sg10_commission_report",{space:workspace,from_day:from,to_day:to})),
+      async invoices(from,to) {
+        const rows = await ask(api.from("sg_invoices").select("invoice_number,customer_name,fecha:invoice_data->>fecha,total:invoice_data->>total,proveedor:invoice_data->>proveedor")
+          .eq("workspace_id",workspace).gte("invoice_data->>fecha",from).lte("invoice_data->>fecha",to).order("created_at",{ascending:false}).limit(1000));
+        return rows.map(row => ({ number: row.invoice_number, client: row.customer_name, date: row.fecha, total: row.total, supplier: row.proveedor || "" }));
+      },
+      health: () => ask(api.rpc("sg10_app_health",{space:workspace})),
+      improvements: () => ask(api.from("sg10_improvements").select("body,created_at").eq("workspace_id",workspace).eq("done",false).order("created_at").limit(40)),
+      addImprovement: body => ask(api.from("sg10_improvements").insert({workspace_id:workspace,body})),
+      async update(row) {
+        const now = connection();
+        if (now.user?.id !== account || now.workspace !== workspace) throw Error("La sesión ha cambiado.");
+        await data.update(row);
+        await sync().catch(() => {});
+      },
       async store(request,lines) {
         const now = connection();
         if (now.user?.id !== account || now.workspace !== workspace) throw Error("La sesión ha cambiado.");
@@ -118,17 +136,17 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       onDraft(draft, done) {
         const box = at(".draft");
         box.hidden = !draft;
-        if (done) { state(done.kind === "recado" ? "✓ Recado enviado a " + done.person.name : "✓ Pedido de " + done.client + " guardado"); if (done.kind === "pedido") saved(done); }
+        if (done) { state(done.kind === "recado" ? "✓ Recado enviado a " + done.person.name : done.kind === "cambio" ? "✓ Cambio guardado" : "✓ Pedido de " + done.client + " guardado"); if (done.kind !== "recado") saved(done); }
         if (!draft) { box.replaceChildren(); return; }
-        const message = draft.kind === "recado";
-        box.innerHTML = message ? "<h3>Recado para " + esc(draft.person.name) + '</h3><p style="font-size:18px;margin:0 0 12px">' + esc(draft.text)
+        const message = draft.kind === "recado", change = draft.kind === "cambio";
+        box.innerHTML = change ? "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + '</h3><ul><li>Antes: ' + esc(draft.before) + "</li><li><b>" + (draft.cancel ? "Se anula" : "Ahora: " + esc(draft.after)) + '</b></li></ul><div><button type="button" class="no">No cambiar</button><button type="button" class="yes">' + (draft.cancel ? "Anular" : "Cambiar") + "</button></div>" : message ? "<h3>Recado para " + esc(draft.person.name) + '</h3><p style="font-size:18px;margin:0 0 12px">' + esc(draft.text)
           + '</p><div><button type="button" class="no">No enviar</button><button type="button" class="yes">Enviar</button></div>' : "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + "</h3><ul>" + draft.lines.map(line =>
           "<li>" + esc(amountText(line.boxes,line.quantityUnit) + " · " + line.product + (line.price !== null ? " · " + String(line.price).replace(".",",") + " €/" + line.priceUnit : "")
             + (line.supplier ? " · " + line.supplier : "")) + "</li>").join("") + '</ul><div><button type="button" class="no">No guardar</button><button type="button" class="yes">Guardar</button></div>';
         box.querySelector(".no").onclick = () => { tools.discard(); tell("El usuario ha descartado el borrador en la pantalla. No se ha guardado ni enviado."); };
         box.querySelector(".yes").onclick = async event => {
           event.target.disabled = true;
-          try { await tools.tapSave(); tell(message ? "El usuario ha pulsado Enviar y el recado ya está enviado. No lo envíes otra vez." : "El usuario ha pulsado Guardar y el pedido ya está guardado. No lo guardes otra vez."); }
+          try { await tools.tapSave(); tell(change ? "El usuario ha pulsado el botón y el cambio ya está guardado. No lo guardes otra vez." : message ? "El usuario ha pulsado Enviar y el recado ya está enviado. No lo envíes otra vez." : "El usuario ha pulsado Guardar y el pedido ya está guardado. No lo guardes otra vez."); }
           catch (error) { event.target.disabled = false; state(error.message); }
         };
       },
@@ -287,7 +305,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
         }
         if (!active()) return release();
         await peer.setRemoteDescription({type:"answer",sdp:answer.sdp});
-        limit = setTimeout(() => finish(preview ? (caption ? "" : "No se ha podido reproducir la muestra. Prueba otra vez.") : "Llevamos quince minutos. Vuelve a llamar si me necesitas."),preview ? 25_000 : LIMIT);
+        limit = setTimeout(() => finish(preview ? (caption ? "" : "No se ha podido reproducir la muestra. Prueba otra vez.") : "Se ha acabado el tiempo de la llamada. Vuelve a llamar si me necesitas."),preview ? 25_000 : access === "employee" ? 5 * 60_000 : LIMIT);
         setTimeout(() => { if (active() && !ready) finish("No he conseguido conectar. Prueba otra vez."); },15_000);
       } catch (error) {
         finish(error?.name === "NotAllowedError" ? "Necesito permiso para usar el micrófono." : error?.name === "NotReadableError" ? (/SGCorredoresAndroid/.test(navigator.userAgent) ? "No puedo abrir el micrófono. Actualiza la app de Android en Ajustes; si ya está al día, cierra la que lo esté usando." : "Otra aplicación está usando el micrófono.") : error?.message || "No se pudo conectar.");
