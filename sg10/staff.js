@@ -1,12 +1,12 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.152";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.152";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.152";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.152";
-import { installOperations } from "./operations.js?v=10.0.0-rc.152";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.152";
-import { installMessages } from "./recados.js?v=10.0.0-rc.152";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.152";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.152";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.153";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.153";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.153";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.153";
+import { installOperations } from "./operations.js?v=10.0.0-rc.153";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.153";
+import { installMessages } from "./recados.js?v=10.0.0-rc.153";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.153";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.153";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -208,6 +208,31 @@ function sgMarketQuoteRows(briefs,q){
   }
   out.sort((a,b)=>b.date.localeCompare(a.date)||a.product.localeCompare(b.product,"es")||a.market.localeCompare(b.market,"es"));
   if(!q.explicit){const latest=new Set();return out.filter(row=>{const k=JSON.stringify([sgMarketIdentity(row),row.market,row.stage,row.origin,row.caliber||row.calibre,row.grade||row.quality,row.unit,row.kind]);if(latest.has(k))return false;latest.add(k);return true;});}return out;
+}
+// Short figures for the voice assistant: no product means the biggest moves.
+async function sgMarketForVoice({product,market,date}){
+  if(!sgCanUseMarket())throw Error("Esta cuenta no tiene acceso al radar.");
+  const q={product,market:market?sgMarketQuestion("precio origen en "+market,today())?.market||sgMarketNorm(market):"",stage:"",date:date||today(),explicit:false};
+  const start=new Date(q.date+"T12:00:00Z");start.setUTCDate(start.getUTCDate()-30);
+  const {data:briefs,error}=await api.from("sg10_market_briefs").select("report_date,report").eq("workspace_id",workspace).gte("report_date",start.toISOString().slice(0,10)).lte("report_date",q.date).order("report_date",{ascending:false}).limit(31);
+  if(error)throw Error("No he podido consultar el radar.");
+  const groups=new Map();
+  // One report at a time: together, only the latest quote of each would survive.
+  for(const brief of briefs||[])for(const row of sgMarketQuoteRows([brief],q)){
+    const key=JSON.stringify([sgMarketIdentity(row),row.market,row.stage,row.origin,row.caliber||row.calibre,row.grade||row.quality,row.unit,row.kind]);
+    if(!groups.has(key))groups.set(key,new Map());
+    groups.get(key).set(row.date,row);
+  }
+  let list=[...groups.values()].map(byDate=>{
+    const [last,before]=[...byDate.values()].sort((a,b)=>b.date.localeCompare(a.date));
+    return {last,before,move:before&&before.price>0?(last.price/before.price-1)*100:null};
+  });
+  const total=list.length;
+  if(product)list.sort((a,b)=>b.last.date.localeCompare(a.last.date)||a.last.price-b.last.price);
+  else list=list.filter(item=>item.move!==null&&Math.abs(item.move)>=1).sort((a,b)=>Math.abs(b.move)-Math.abs(a.move));
+  return {consulta:[product||"mayores subidas y bajadas",market].filter(Boolean).join(" en "),cotizaciones:total,ultimo_informe:briefs?.[0]?.report_date||"ninguno",
+    precios:list.slice(0,product?20:12).map(({last,before,move})=>({producto:sgMarketQuoteLabel(last),mercado:last.market,fase:last.stage||"",precio:fmt(last.price)+(/^€/.test(last.unit)?last.unit.slice(1):" ("+last.unit.toLowerCase()+")"),fecha:last.date,...(move!==null?{variacion:(move>0?"sube ":move<0?"baja ":"")+Math.abs(move).toFixed(1).replace(".",",")+" % desde el "+before.date}:{})})),
+    ...(total?{}:{aviso:"No hay precio publicado para eso. No lo inventes."})};
 }
 async function sgMarketReadQuestion(q){
   if(!sgCanUseMarket())return "El radar de mercado es privado y esta cuenta no tiene acceso.";
@@ -958,16 +983,20 @@ window.sg10PalletsRemainingToSplit = operations.splitPalletsRemaining;
 // Live voice for the owner; everyone else keeps the current assistant.
 const classicAgu = window.openAgu;
 let staffNames = new Map();
+// owner, manager or employee; decided by the server and null until it answers.
+let aguLevel = null;
+const aguReady = () => aguLevel || (role === "owner" && user && !user.is_anonymous ? "owner" : null);
 function staffName(id) { return staffNames.get(id); }
 const live = installLive({
-  connection:() => ({api,workspace,user}),
-  data:{ orders:() => records.orders, clients:() => records.clients, read:d, today, pending:row => window.sg10QuantityToSource(row), fruit:value => window.sgFruitProduct(value), names:staffName },
+  connection:() => ({api,workspace,user,level:aguReady() || "employee"}),
+  data:{ market:sgMarketForVoice, update:row => save("orders",row.data,row.id,row.stamp),
+    bought:row => records.purchases.some(item => d(item).orderId === row.id && !["Anulado","Cancelado"].includes(d(item).status)), orders:() => records.orders, clients:() => records.clients, read:d, today, pending:row => window.sg10QuantityToSource(row), fruit:value => window.sgFruitProduct(value), names:staffName },
   sync:() => sync(true),
   saved:() => { if (!editing && !document.querySelector("dialog[open], #dailyDialog:not([hidden])")) render(); },
   openClassic:() => classicAgu?.(),
 });
-window.sg10AguLiveSettings = () => { if (role === "owner" && user && !user.is_anonymous) live.showSettings(); };
-window.openAgu = () => role === "owner" && user && !user.is_anonymous && !document.body.classList.contains("sg-car") ? live.start() : classicAgu?.();
+window.sg10AguLiveSettings = () => { if (["owner","manager"].includes(aguReady())) live.showSettings(); };
+window.openAgu = () => aguReady() && user && !document.body.classList.contains("sg-car") ? live.start() : classicAgu?.();
 
 const messages = installMessages({ say:text => inbox?.say(text), live, names:staffName, pushReady:() => inbox?.pushReady() ?? true, enablePush:() => inbox?.enablePush() });
 
@@ -1022,7 +1051,9 @@ function connectScope() {
   orderDraft = null;
   walkie.setScope(key);
   messages.setScope();
+  aguLevel = null;
   if (!key) return;
+  api.rpc("sg10_agu_level",{space:workspace}).then(({ data: level }) => { if (key === scope && ["owner","manager","employee"].includes(level)) aguLevel = level; });
   inbox = attachInbox({api,space:workspace,user:user.id,button:notices,panel:noticePanel,onOpen:goToNotice,
   });
   // Names first, so the card says who it is from.
@@ -1359,7 +1390,7 @@ window.sg10CopyApkLink = async () => {
   catch { if(status){const field=document.createElement("input");field.readOnly=true;field.value=apkDownloadUrl;status.replaceChildren(field);field.focus();field.select();} }
 };
 const originalSettings = settings;
-settings = () => originalSettings() + '<div class="card"><h2>Cambiar de dispositivo</h2><p>Utiliza tu misma cuenta en otro móvil o tablet.</p><button class="primary" type="button" onclick="sg10ChangeDevice()">Cambiar de dispositivo</button></div>' + (role === "owner" && user && !user.is_anonymous ? '<div class="card"><h2>Voz de Aguacatín en directo</h2><p>Elige y escucha voces GPT.</p><button class="primary" type="button" onclick="sg10AguLiveSettings()">Elegir voz</button></div>' : '') + '<div class="card"><h2>Voz de lectura y avisos</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
+settings = () => originalSettings() + '<div class="card"><h2>Cambiar de dispositivo</h2><p>Utiliza tu misma cuenta en otro móvil o tablet.</p><button class="primary" type="button" onclick="sg10ChangeDevice()">Cambiar de dispositivo</button></div>' + (["owner","manager"].includes(aguReady()) ? '<div class="card"><h2>Voz de Aguacatín en directo</h2><p>Elige y escucha voces GPT.</p><button class="primary" type="button" onclick="sg10AguLiveSettings()">Elegir voz</button></div>' : '') + '<div class="card"><h2>Voz de lectura y avisos</h2><div id="sgAguVoiceSettings"></div></div>' + '<div class="card"><h2>Actualizaciones</h2><p>' + (navigator.userAgent.includes('SGCorredoresAndroid/') ? 'Versión web: ' : 'Instalada: ') + '<strong>' + version
   + '</strong></p><button type="button" onclick="sg10ReloadWeb(this)">Recargar versión web</button><button onclick="sg10CheckRelease(this)">Buscar actualizaciones</button><div class="actions"><button type="button" class="primary" onclick="sg10DownloadApk()">Descargar APK</button><button type="button" class="secondary" onclick="sg10CopyApkLink()">Copiar enlace APK</button></div><p class="muted">Descarga el instalador Android completo, incluso si ya tienes la última versión.</p><div id="sg10ApkStatus" role="status"></div><p id="sg10ReleaseStatus" role="status"></p>'
   + '<ul id="sg10ReleaseNews"></ul><button id="sg10Update" onclick="sg10ApplyRelease(this)" hidden>Actualizar aplicación</button></div>'
   + operations.settingsView();

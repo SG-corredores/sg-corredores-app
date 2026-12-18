@@ -1,8 +1,8 @@
 // What Aguacatín may do during a live call. Runs in the app with the user's own
 // session. Saving or sending needs a "sí" heard after the draft was shown, or a tap:
 // the check is here, not in the model.
-import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.152";
-import { usualMissing } from "./order-hints.js?v=10.0.0-rc.152";
+import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.153";
+import { usualMissing } from "./order-hints.js?v=10.0.0-rc.153";
 
 const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apuntalo|esta bien|todo bien|claro que si)\b/;
 const DOUBT = /\b(?:no|espera|cambia|cambialo|quita|quitale|pero|mejor|menos|falta|anade|cancela|en vez|perdon)\b/;
@@ -11,7 +11,13 @@ export const isYes = text => { const said = normalized(text); return said.split(
 const isDay = value => /^20\d{2}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T12:00:00Z"));
 export const amountText = (amount, unit) => (unit === "pales" ? formatPallets(amount) : String(amount).replace(".",",")) + " " + orderUnitLabel(unit,amount);
 
-export function createTools({ orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
+// What each person may ask for by voice. The server offers the same lists; this one is the gate in the app.
+const CONSULT = ["consultar_pedidos","consultar_compras","suele_llevar","ver_recados"];
+const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido",
+  "consultar_radar","consultar_comisiones","consultar_facturas"];
+const ALLOWED = { employee: CONSULT, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
+
+export function createTools({ level = "employee", bought = () => false, update, market, commissions, invoices, health, improvements, addImprovement, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
   const companies = () => clients().map(row => ({ id: row.id, name: read(row).name || "" }));
   function company(name) {
@@ -44,7 +50,84 @@ export function createTools({ orders, clients, read, today, pending, fruit, stor
     if (!isYes(heard)) { heard = ""; throw Error("No he oído un sí claro después del resumen. Pregunta otra vez, o que pulse el botón verde de la pantalla."); }
     return { current, result: await commit(current) };
   }
+  function range(desde, hasta, most) {
+    const from = day(desde), to = hasta ? day(hasta) : desde ? from : today();
+    if (to < from) throw Error("Las fechas están al revés.");
+    if ((Date.parse(to) - Date.parse(from)) / 864e5 > most) throw Error("Como mucho " + most + " días de una vez.");
+    return { from, to };
+  }
+  const euros = value => String(Math.round(Number(value || 0) * 100) / 100).replace(".",",") + " euros";
+  const line = x => amountText(x.boxes,x.quantityUnit || "cajas") + " de " + [x.product,x.variety].filter(Boolean).join(" ");
   const tools = {
+    // Goods already bought are the order lines that have a stall.
+    consultar_compras({ desde, hasta, cliente, producto, puesto }) {
+      const { from, to } = range(desde,hasta,31), who = cliente ? company(cliente) : null, words = producto ? plain(producto) : [], stall = normalized(puesto || "");
+      const found = orders().map(row => read(row)).filter(x => x.date >= from && x.date <= to && String(x.supplier || "").trim() && !["Cancelado","Anulado"].includes(x.status) && !x.sgNoCarga
+        && (!who || x.clientId === who.id) && (!stall || normalized(x.supplier).includes(stall)) && words.every(word => plain([x.product,x.variety].filter(Boolean).join(" ")).includes(word)))
+        .sort((a,b) => b.date.localeCompare(a.date));
+      return { desde: from, hasta: to, total_lineas: found.length, lineas: found.slice(0,60).map(x => {
+        const cents = x.priceCents ?? (x.price != null && x.price !== "" ? Number(x.price) * 100 : null);
+        return { fecha: x.date, producto: line(x), cliente: companies().find(item => item.id === x.clientId)?.name || "sin identificar", puesto: x.supplier, precio: cents != null ? euros(cents / 100) + " por " + (x.priceUnit || "kg") : "sin precio" };
+      }), ...(found.length > 60 ? { aviso: "Hay más líneas. Pide que concrete." } : {}) };
+    },
+    async consultar_radar({ producto, mercado, fecha }) { return market({ product: String(producto || "").trim(), market: String(mercado || "").trim(), date: fecha ? day(fecha) : null }); },
+    async consultar_comisiones({ desde, hasta, cliente }) {
+      const { from, to } = range(desde,hasta,366), who = cliente ? company(cliente) : null, data = await commissions(from,to);
+      const rows = (data.clients || []).filter(item => who ? item.id === who.id : item.active !== false), total = key => rows.reduce((sum,item) => sum + Number(item[key] || 0),0);
+      return { desde: from, hasta: to, comision_confirmada: euros(total("commission")), kilos_confirmados: Math.round(total("kg")), facturas_pendientes: total("pending_invoices"),
+        por_cliente: rows.map(item => ({ cliente: item.name, comision: euros(item.commission), kilos: Math.round(item.kg || 0), facturas_pendientes: item.pending_invoices || 0, pedidos_sin_factura: item.pending_orders || 0 })).slice(0,40),
+        nota: "Solo cuenta lo que ya tiene factura conciliada." };
+    },
+    async consultar_facturas({ desde, hasta, proveedor }) {
+      const { from, to } = range(desde,hasta,31), name = normalized(proveedor || "");
+      const rows = (await invoices(from,to)).filter(item => !name || normalized(item.supplier).includes(name));
+      return { desde: from, hasta: to, numero_facturas: rows.length, suma: euros(rows.reduce((sum,item) => sum + (Number(item.total) || 0),0)),
+        facturas: rows.slice(0,40).map(item => ({ fecha: item.date, proveedor: item.supplier, cliente: item.client, numero: item.number, total: item.total == null ? "sin total" : euros(item.total) })) };
+    },
+    preparar_cambio({ cliente, fecha, producto, accion, cantidad, unidad, precio, unidad_precio, puesto, nueva_fecha }) {
+      const who = company(cliente), date = day(fecha), words = plain(producto);
+      if (!words.length) throw Error("Falta el producto.");
+      if (!["cambiar","anular"].includes(accion)) throw Error("Di si es cambiar o anular.");
+      const open = orders().filter(row => { const x = read(row); return x.clientId === who.id && x.date === date && !["Cancelado","Anulado"].includes(x.status); });
+      let matches = open.filter(row => { const tokens = plain([read(row).product,read(row).variety].filter(Boolean).join(" ")); return words.every(word => tokens.includes(word)); });
+      const same = matches.filter(row => plain([read(row).product,read(row).variety].filter(Boolean).join(" ")).length === words.length);
+      if (matches.length > 1 && same.length === 1) matches = same;
+      if (matches.length !== 1) throw Error((matches.length ? "Hay varias líneas: " : "No encuentro ese producto. Ese día tiene: ") + ((matches.length ? matches : open).slice(0,12).map(row => line(read(row))).join("; ") || "nada apuntado") + ".");
+      const row = matches[0], x = read(row), next = { ...x }, notes = [];
+      if (bought(row) || x.receivedAt || x.sgNoCarga) throw Error("Esa línea ya está cargada, recibida o marcada como no se carga. Hay que cambiarla en la pantalla de Pedidos.");
+      if (accion === "anular") next.status = "Cancelado";
+      else {
+        if (cantidad != null) next.boxes = Number(cantidad);
+        if (unidad != null) next.quantityUnit = unidad;
+        if (!["cajas","pales","sacos","kg"].includes(next.quantityUnit || "cajas") || !(next.boxes > 0) || next.boxes > 100000 || (next.quantityUnit === "pales" && !Number.isInteger(next.boxes * 2))) throw Error("Revisa la cantidad.");
+        if (precio != null) {
+          if (!(precio >= 0) || Math.abs(precio * 100 - Math.round(precio * 100)) > 1e-6) throw Error("Revisa el precio.");
+          next.price = precio; next.priceCents = Math.round(precio * 100);
+          if (unidad_precio) next.priceUnit = unidad_precio;
+          notes.push("a " + euros(precio) + " por " + (next.priceUnit || "kg"));
+        }
+        if (puesto != null) { next.supplier = String(puesto).trim().slice(0,160); notes.push(next.supplier ? "en " + next.supplier : "sin puesto"); }
+        if (nueva_fecha != null) { if (day(nueva_fecha) < today()) throw Error("Esa fecha ya ha pasado."); next.date = nueva_fecha; notes.push("para el " + nueva_fecha); }
+        if (JSON.stringify(next) === JSON.stringify(x)) throw Error("No hay ningún cambio. Pregunta qué quiere cambiar.");
+      }
+      heard = "";
+      const after = accion === "anular" ? "anulado" : [line(next),...notes].join(" ");
+      draft = { kind: "cambio", id: crypto.randomUUID().slice(0,8), client: who.name, date, before: line(x), after, cancel: accion === "anular", row: { id: row.id, stamp: row.updated_at, data: next }, saving: null };
+      onDraft(draft);
+      return { borrador: draft.id, cliente: who.name, fecha: date, antes: draft.before, despues: after, ...(x.supplier ? { ojo: "Ya está comprado en " + x.supplier + "." } : {}), siguiente: "Todavía no está cambiado. Di el cambio en una frase y pregunta si está bien." };
+    },
+    async guardar_cambio({ borrador }) {
+      const { current } = await confirmed(borrador,"cambio");
+      return { guardado: true, cliente: current.client, resultado: current.after };
+    },
+    async revisar_app() { return health(); },
+    async apuntar_mejora({ mejora }) {
+      const text = String(mejora || "").trim();
+      if (!text || text.length > 1000) throw Error("Di la mejora en una frase.");
+      await addImprovement(text);
+      return { apuntada: true, nota: "Queda en la lista. La app no cambia sola: hay que hacerla." };
+    },
+    async ver_mejoras() { return { pendientes: (await improvements()).map(item => ({ mejora: item.body, apuntada: String(item.created_at).slice(0,10) })) }; },
     consultar_pedidos({ fecha, cliente, producto, solo_pendientes }) {
       const date = day(fecha), who = cliente ? company(cliente) : null, words = producto ? plain(producto) : [];
       const found = [];
@@ -121,7 +204,7 @@ export function createTools({ orders, clients, read, today, pending, fruit, stor
   tools.descartar_pedido = tools.descartar_borrador;
   function commit(current) {
     // Same request id on every attempt, so a retry never duplicates the order.
-    current.saving ??= (current.kind === "recado" ? sendMessage(current.request,current.person.id,current.text) : store(current.request,current.lines))
+    current.saving ??= (current.kind === "cambio" ? update(current.row) : current.kind === "recado" ? sendMessage(current.request,current.person.id,current.text) : store(current.request,current.lines))
       .then(result => { if (draft === current) { draft = null; onDraft(null,current); } return result; },
       error => { current.saving = null; throw error; });
     return current.saving;
@@ -138,6 +221,7 @@ export function createTools({ orders, clients, read, today, pending, fruit, stor
     tapSave() { return draft ? commit(draft) : Promise.reject(Error("No hay nada que confirmar.")); },
     async run(name, args) {
       if (!Object.hasOwn(tools,name)) return { error: "Esa operación no existe." };
+      if (!(ALLOWED[level] || CONSULT).includes(name)) return { error: "Esta persona solo puede consultar. Eso lo hace Hugo, o se hace en la pantalla." };
       try { return await tools[name](JSON.parse(args || "{}")); }
       catch (error) { return { error: String(error?.message || "No se pudo completar.").slice(0,300) }; }
     },
