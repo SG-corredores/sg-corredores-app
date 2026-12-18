@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.148",
+  "version": "10.0.0-rc.149",
   "news": [
+    "Aguacatín: selector de voces GPT en directo en Ajustes, con muestras de audio sin micrófono y preferencia personal guardada en el dispositivo. Lino, español de España, sigue siendo la voz inicial.",
     "Aguacatín con voz en directo, en pruebas solo para el propietario: conversación seguida, consulta pedidos, pendientes y lo que suele llevar cada cliente, y apunta pedidos nuevos tras repetirlos y oír un sí, o al pulsar Guardar. No modifica ni borra pedidos.",
     "Nuevo pedido: «Suele llevar» muestra lo que pide habitualmente cada cliente y aún no está apuntado ese día, con su cantidad de siempre. Al tocarlo se rellenan cantidad, unidad y producto; el precio y el puesto no se rellenan. Aprende solo de los pedidos de los últimos 120 días y junta singular y plural. Además, el botón Guardar responde al primer toque aunque el cursor esté en un campo.",
     "Pedidos comprados en parte: botón «No echar el resto» en Repartir entre puestos y en la selección de productos. El pedido se queda en lo ya comprado y deja de salir como pendiente, sin tener que anotar palets de más.",
