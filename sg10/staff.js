@@ -210,6 +210,8 @@ function sgMarketQuoteRows(briefs,q){
   out.sort((a,b)=>b.date.localeCompare(a.date)||a.product.localeCompare(b.product,"es")||a.market.localeCompare(b.market,"es"));
   if(!q.explicit){const latest=new Set();return out.filter(row=>{const k=JSON.stringify([sgMarketIdentity(row),row.market,row.stage,row.origin,row.caliber||row.calibre,row.grade||row.quality,row.unit,row.kind]);if(latest.has(k))return false;latest.add(k);return true;});}return out;
 }
+// Boards that do not allow an app to collect their prices: one tap opens them.
+const sgAuctionBoards='<div class="card"><b>Todas las pizarras de hoy</b><p class="muted">Se abren en su página. Estos precios no entran en el radar.</p><p style="display:flex;flex-wrap:wrap;gap:14px">'+[["Almería","almeria"],["Granada","granada"],["Murcia","murcia"],["Alicante","alicante"]].map(([name,id])=>'<a target="_blank" rel="noopener noreferrer" style="padding:10px 0;font-weight:700" href="https://www.fhalmeria.com/pizarra-de-precios/'+id+'">'+name+'</a>').join("")+'</p></div>';
 // What someone says as "market": a place, but also "origen", "subastas", "España" or "Almería".
 function sgVoicePlace(said,day){
   const text=sgMarketNorm(said),stage=/\b(origen|subastas?|alhondigas?|lonjas?|corridas?|cooperativas?|productor(?:es)?|campo)\b/.test(text)?"origin":/\b(mayoristas?|destino)\b/.test(text)?"wholesale":/\b(almeria|el ejido|ejido|poniente|roquetas|agroejido|agroponiente|agrupa ?2|la union|casi|cehorpa|vega ?canada)\b/.test(text)?"origin":"";
@@ -251,7 +253,7 @@ async function sgMarketForVoice({product,market,date}){
   const unit=row=>/^€/.test(row.unit)?row.unit.slice(1):" ("+row.unit.toLowerCase()+")";
   return {consulta:[product||(session?"última sesión en origen":"mayores subidas y bajadas"),market].filter(Boolean).join(" en "),cotizaciones:total,ultimo_informe:briefs?.[0]?.report_date||"ninguno",
     ...(total&&newest<q.date?{fecha_de_lo_ultimo:newest,ojo:"Del "+q.date+" todavía no hay nada recogido. Da lo último y di de qué día es."}:{}),
-    ...(place.stage==="origin"&&total?{mercados:[...new Set(list.map(item=>sgMarketSpoken(item.last.row)))].join(", "),cobertura:"Solo estos mercados; otras subastas no llegan al radar."}:{}),
+    ...(place.stage==="origin"&&total?{mercados:[...new Set(list.map(item=>sgMarketSpoken(item.last.row)))].join(", "),cobertura:"Solo estos mercados. Las demás pizarras de Almería, Granada, Murcia y Alicante se abren en la app: Radar, Precios en origen. Dilo solo si pregunta por otra subasta o no hay lo que busca."}:{}),
     precios:list.slice(0,session?35:product?20:12).map(({last:{row,low,high},before,move})=>({producto:sgMarketQuoteLabel(row),mercado:sgMarketSpoken(row),fase:row.stage||"",precio:(low<high?"de "+fmt(low)+" a ":"")+fmt(high)+unit(row),fecha:row.date,...(move!==null?{variacion:(move>0?"sube ":move<0?"baja ":"")+Math.abs(move).toFixed(1).replace(".",",")+" % desde el "+before.row.date}:{})})),
     ...(total?{}:{aviso:"El radar no tiene ese precio. Di que no te ha llegado, no que no se haya publicado, y no lo inventes."})};
 }
@@ -581,7 +583,7 @@ function sgOpenCommercial(initialTab="prices",radarOnly=false){
     if(externalTab()&&tab!=="market"){
       if(marketBriefDay!==day)void loadMarketBrief(day);
       status.textContent="Consulta de cotizaciones publicadas y series verificadas. Revisa las fechas de cada dato.";
-      output.innerHTML=renderMarketBrief(day);return;
+      output.innerHTML=(tab==="origin"?sgAuctionBoards:"")+renderMarketBrief(day);return;
     }
     if(tab==="market"){
       if(marketBriefDay!==day)void loadMarketBrief(day);
