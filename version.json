@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.156",
+  "version": "10.0.0-rc.157",
   "news": [
+    "Aguacatín conversa con más naturalidad: contesta antes, se calla si le interrumpes, sigue el hilo («¿y de uva?», «lo mismo para Fuentes») y, si un pedido sale entero de una vez, pasa directo al resumen. Entiende más formas de decir que sí, como «venga», «dale» o «guárdamelo», y ya no toma por un sí una frase que añade más cajas.",
     "Los empleados ya pueden dictar pedidos nuevos a Aguacatín: «veinte cajas de limas para Carrillo». Lee el resumen y lo guarda al oír un sí o al pulsar Guardar. Cambiar, anular, apuntar compras y mandar recados sigue en la pantalla.",
     "Aguacatín aprende cómo habláis: si le corriges un nombre o le explicas una expresión, lo recuerda para las siguientes llamadas, y al colgar repasa la llamada para quedarse con lo que haya quedado claro. Cuando no entiende algo, razona con lo aprendido, los clientes, los productos y los puestos, y solo pregunta si caben varias opciones. Cantidades, precios y fechas no los supone nunca. Se le puede decir «¿qué has aprendido?» o «olvida eso».",
     "Aguacatín apunta puestos y precios de lo pedido: «los limones de Frutorbel, dos en Gamero y uno en Peyro a noventa». Vale con precio o solo el puesto, para varios productos de una vez, y pide un sí antes de guardar.",
