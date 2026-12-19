@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.158",
+  "version": "10.0.0-rc.159",
   "news": [
+    "Aguacatín da los precios en origen: entiende «origen», «subastas», «Almería», «España» o «extranjero», dice el precio de cada subasta de menor a mayor y avisa de qué día es lo último que ha llegado. En Radar, Precios en origen, hay botones para abrir todas las pizarras de Almería, Granada, Murcia y Alicante.",
     "Aguacatín dice si un género va a subir o bajar la próxima semana: mira cómo viene en los mercados del radar y qué pasó otras veces después de un movimiento parecido. Es una orientación con su frecuencia de acierto, no una garantía.",
     "Aguacatín apunta lo que se le dice sin preguntar si ya estaba apuntado: «otras veinte cajas» son veinte más. Y se le puede preguntar a qué hora se metió un producto, quién lo apuntó o qué se metió sobre una hora.",
     "Aguacatín se pone al día solo: si la app lleva horas abierta y hay una versión nueva, al tocarlo se recarga antes de llamar. No lo hace si hay algo a medio guardar.",
