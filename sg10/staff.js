@@ -1,12 +1,12 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.154";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.154";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.154";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.154";
-import { installOperations } from "./operations.js?v=10.0.0-rc.154";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.154";
-import { installMessages } from "./recados.js?v=10.0.0-rc.154";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.154";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.154";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.155";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.155";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.155";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.155";
+import { installOperations } from "./operations.js?v=10.0.0-rc.155";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.155";
+import { installMessages } from "./recados.js?v=10.0.0-rc.155";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.155";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.155";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -990,6 +990,7 @@ function staffName(id) { return staffNames.get(id); }
 const live = installLive({
   connection:() => ({api,workspace,user,level:aguReady() || "employee"}),
   data:{ market:sgMarketForVoice, update:row => save("orders",row.data,row.id,row.stamp),
+    purchases:row => records.purchases.filter(item => d(item).orderId === row.id && !["Anulado","Cancelado"].includes(d(item).status)),
     bought:row => records.purchases.some(item => d(item).orderId === row.id && !["Anulado","Cancelado"].includes(d(item).status)), orders:() => records.orders, clients:() => records.clients, read:d, today, pending:row => window.sg10QuantityToSource(row), fruit:value => window.sgFruitProduct(value), names:staffName },
   sync:() => sync(true),
   saved:() => { if (!editing && !document.querySelector("dialog[open], #dailyDialog:not([hidden])")) render(); },

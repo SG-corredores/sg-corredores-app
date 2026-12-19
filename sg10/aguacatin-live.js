@@ -1,6 +1,6 @@
 // Live voice call with Aguacatín (GPT-Live over WebRTC). Owner only for now.
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.154";
-import { esc } from "./common.js?v=10.0.0-rc.154";
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.155";
+import { esc } from "./common.js?v=10.0.0-rc.155";
 
 // The Android app keeps the call open with the screen off; a browser only gets a short grace period.
 const NATIVE_CALL = /SGNativeLiveCall\/1/.test(navigator.userAgent), AWAY = 30_000;
@@ -108,6 +108,13 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
         await data.update(row);
         await sync().catch(() => {});
       },
+      async buy(request,items) {
+        const now = connection();
+        if (now.user?.id !== account || now.workspace !== workspace) throw Error("La sesión ha cambiado.");
+        const { error } = await now.api.rpc("sg10_buy_lines",{space:workspace,request,items});
+        if (error) throw Error(error.message);
+        await sync().catch(() => {});
+      },
       async store(request,lines) {
         const now = connection();
         if (now.user?.id !== account || now.workspace !== workspace) throw Error("La sesión ha cambiado.");
@@ -136,17 +143,18 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       onDraft(draft, done) {
         const box = at(".draft");
         box.hidden = !draft;
-        if (done) { state(done.kind === "recado" ? "✓ Recado enviado a " + done.person.name : done.kind === "cambio" ? "✓ Cambio guardado" : "✓ Pedido de " + done.client + " guardado"); if (done.kind !== "recado") saved(done); }
+        if (done) { state(done.kind === "recado" ? "✓ Recado enviado a " + done.person.name : done.kind === "cambio" ? "✓ Cambio guardado" : done.kind === "compra" ? "✓ Compra de " + done.client + " apuntada" : "✓ Pedido de " + done.client + " guardado"); if (done.kind !== "recado") saved(done); }
         if (!draft) { box.replaceChildren(); return; }
-        const message = draft.kind === "recado", change = draft.kind === "cambio";
-        box.innerHTML = change ? "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + '</h3><ul><li>Antes: ' + esc(draft.before) + "</li><li><b>" + (draft.cancel ? "Se anula" : "Ahora: " + esc(draft.after)) + '</b></li></ul><div><button type="button" class="no">No cambiar</button><button type="button" class="yes">' + (draft.cancel ? "Anular" : "Cambiar") + "</button></div>" : message ? "<h3>Recado para " + esc(draft.person.name) + '</h3><p style="font-size:18px;margin:0 0 12px">' + esc(draft.text)
+        const message = draft.kind === "recado", change = draft.kind === "cambio", buying = draft.kind === "compra";
+        box.innerHTML = buying ? "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + "</h3><ul>" + draft.lines.map(line => "<li><b>" + esc(line.name) + "</b>: " + esc(line.text) + "</li>").join("") + "</ul>"
+          + draft.notes.map(note => "<p>⚠ " + esc(note.replace(/\. (?:Dilo tal cual en el resumen|Pregunta cuál es)\.$/,".")) + "</p>").join("") + '<div><button type="button" class="no">No apuntar</button><button type="button" class="yes">Apuntar</button></div>' : change ? "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + '</h3><ul><li>Antes: ' + esc(draft.before) + "</li><li><b>" + (draft.cancel ? "Se anula" : "Ahora: " + esc(draft.after)) + '</b></li></ul><div><button type="button" class="no">No cambiar</button><button type="button" class="yes">' + (draft.cancel ? "Anular" : "Cambiar") + "</button></div>" : message ? "<h3>Recado para " + esc(draft.person.name) + '</h3><p style="font-size:18px;margin:0 0 12px">' + esc(draft.text)
           + '</p><div><button type="button" class="no">No enviar</button><button type="button" class="yes">Enviar</button></div>' : "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + "</h3><ul>" + draft.lines.map(line =>
           "<li>" + esc(amountText(line.boxes,line.quantityUnit) + " · " + line.product + (line.price !== null ? " · " + String(line.price).replace(".",",") + " €/" + line.priceUnit : "")
             + (line.supplier ? " · " + line.supplier : "")) + "</li>").join("") + '</ul><div><button type="button" class="no">No guardar</button><button type="button" class="yes">Guardar</button></div>';
         box.querySelector(".no").onclick = () => { tools.discard(); tell("El usuario ha descartado el borrador en la pantalla. No se ha guardado ni enviado."); };
         box.querySelector(".yes").onclick = async event => {
           event.target.disabled = true;
-          try { await tools.tapSave(); tell(change ? "El usuario ha pulsado el botón y el cambio ya está guardado. No lo guardes otra vez." : message ? "El usuario ha pulsado Enviar y el recado ya está enviado. No lo envíes otra vez." : "El usuario ha pulsado Guardar y el pedido ya está guardado. No lo guardes otra vez."); }
+          try { await tools.tapSave(); tell(buying ? "El usuario ha pulsado el botón y la compra ya está apuntada. No la apuntes otra vez." : change ? "El usuario ha pulsado el botón y el cambio ya está guardado. No lo guardes otra vez." : message ? "El usuario ha pulsado Enviar y el recado ya está enviado. No lo envíes otra vez." : "El usuario ha pulsado Guardar y el pedido ya está guardado. No lo guardes otra vez."); }
           catch (error) { event.target.disabled = false; state(error.message); }
         };
       },

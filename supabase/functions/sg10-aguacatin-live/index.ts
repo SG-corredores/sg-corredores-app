@@ -75,6 +75,22 @@ const tools = [
   tool("guardar_cambio", "Guarda el cambio o la anulación. Úsala solo después de que el usuario haya dicho que sí.", {
     borrador: { type: "string", description: "Identificador devuelto por preparar_cambio." },
   }),
+  tool("preparar_compra", "Prepara en pantalla a qué puesto y a qué precio se ha comprado lo que un cliente tiene pedido. Sirve para un puesto, para repartir un producto entre varios puestos y para poner solo el precio. Admite varios productos a la vez. No guarda nada.", {
+    cliente: { type: "string" }, fecha: text("Día del pedido, YYYY-MM-DD. Null es hoy."),
+    productos: { type: "array", items: object({
+      producto: { type: "string", description: "Como está en el pedido." },
+      puestos: { type: "array", description: "Uno por puesto.", items: object({
+        puesto: text("Puesto tal como se llama. Null solo si únicamente pone el precio."),
+        cantidad: { type: ["number", "null"], description: "Lo que va en ese puesto. Medio palet es 0.5. Null si va todo, o si es «el resto»." },
+        unidad: { type: ["string", "null"], enum: ["cajas", "pales", "sacos", "kg", null] },
+        precio: { type: ["number", "null"], description: "En euros, solo si lo dice. Noventa céntimos es 0.9." },
+        unidad_precio: { type: ["string", "null"], enum: ["kg", "caja", "pale", null], description: "Null si no lo dice." },
+      }) },
+    }) },
+  }),
+  tool("guardar_compra", "Apunta los puestos y precios. Úsala solo después de que el usuario haya dicho que sí.", {
+    borrador: { type: "string", description: "Identificador devuelto por preparar_compra." },
+  }),
   tool("revisar_app", "Comprueba si la app va bien: Gmail, facturas, radar, avisos, tareas automáticas y servicios.", {}),
   tool("apuntar_mejora", "Apunta una mejora o un fallo de la app en la lista del propietario. No cambia la app.", { mejora: { type: "string" } }),
   tool("ver_mejoras", "Mejoras de la app que están pendientes.", {}),
@@ -94,6 +110,7 @@ const voiceInstructions = [
   "Interrumpe el dictado solo si no has entendido algo, y pregunta solo eso en pocas palabras: «¿Cuántas de limas?». No preguntes por la variedad, el calibre, la marca, el precio ni el puesto: si dice solo «patatas», es patatas y ya está.",
   "Antes de guardar un pedido lee el resumen una sola vez y seguido: cliente, día, cada producto con su cantidad y unidad, y «¿Lo guardo?». Por ejemplo: «Naranjos, lunes: veinte cajas de limas y medio palet de uva. ¿Lo guardo?». Nada más. Después espera la respuesta en silencio.",
   "Si corrige una línea, di solo la línea corregida y «¿Lo guardo?». Cuando el sistema confirme que está guardado o enviado, di solo «Guardado» o «Enviado», salvo que haya un aviso que deba conocer.",
+  "También puede decirte a qué puesto y a qué precio ha comprado lo pedido, por ejemplo «los limones de Frutorbel, dos en Gamero y uno en Peyro a noventa». Escucha igual, sin interrumpir, y delega. Luego di el resumen una vez y «¿Lo apunto?». Si solo dice el puesto, no preguntes el precio.",
   "Antes de enviar un recado di a quién va y qué dice, y pregunta si lo mandas. Después espera la respuesta en silencio.",
   "No digas que algo está guardado o enviado hasta que el sistema lo confirme.",
   "Di las cantidades como en el mercado: medio palet, dos palets y medio, veinte cajas.",
@@ -142,6 +159,14 @@ Deno.serve(async (request) => {
     if (!preview) {
     const clients = await admin.from("sg_clients").select("data->name").eq("workspace_id", workspace).limit(200);
     if (clients.error) throw clients.error;
+    const stalls: string[] = [];
+    if (level !== "employee") {
+      const recent = await admin.from("sg_orders").select("data->supplier").eq("workspace_id", workspace).not("data->>supplier", "is", null).neq("data->>supplier", "").order("updated_at", { ascending: false }).limit(1000);
+      if (recent.error) throw recent.error;
+      const count = new Map<string, number>();
+      for (const row of recent.data ?? []) { const name = String((row as any).supplier ?? "").trim().slice(0, 60); if (name) count.set(name, (count.get(name) ?? 0) + 1); }
+      stalls.push(...[...count].filter(([, times]) => times > 1).sort((a, b) => b[1] - a[1]).slice(0, 90).map(([name]) => name));
+    }
     const now = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", dateStyle: "full", timeStyle: "short" }).format(new Date());
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
     const names = (clients.data ?? []).map((row: any) => String(row.name ?? "").slice(0, 80)).filter(Boolean);
@@ -156,6 +181,8 @@ Deno.serve(async (request) => {
       "Para avisar o decir algo a un empleado usa preparar_recado. Escribe el recado claro y completo, aprovechando lo hablado en la llamada: si el usuario dice que lo acaba de apuntar, incluye producto, cantidad y cliente y di que ya está apuntado. No añadas nada que no haya dicho.",
       "Si pide que un empleado apunte un pedido, manda el recado tal cual; no lo apuntes tú salvo que te lo pida.",
       "Usa enviar_recado solo cuando el usuario haya dicho que sí después de oír el resumen. Enviado no significa oído: si preguntan si alguien lo ha oído, mira ver_recados.",
+      "Para apuntar puestos o precios de lo pedido usa preparar_compra, con todos los productos que diga de ese cliente en una sola vez. Ejemplo: «limones, dos en Gamero y uno en Peyro a noventa céntimos» son dos puestos, y el precio va solo en el que lo dice. Si dice que el precio es para todo, ponlo en todos. No preguntes el precio si no lo dice. Di el resumen en una frase acabada en «¿Lo apunto?», con los avisos que traiga, y usa guardar_compra solo cuando haya dicho que sí; responde solo «Apuntado».",
+      "Puestos habituales, del más usado al menos; si lo que oyes suena como uno de ellos, usa ese nombre con su letra si la dice: " + JSON.stringify(stalls) + ".",
       "Para cambiar o anular una línea ya apuntada usa preparar_cambio y di el cambio en una frase acabada en «¿Lo cambio?» o «¿Lo anulo?». Si ya estaba comprado, avísalo. Usa guardar_cambio solo cuando haya dicho que sí, y responde solo «Cambiado» o «Anulado». Nunca borres pedidos.",
       "Para el radar usa consultar_radar. Di precio, mercado y fecha; son referencias publicadas, no ofertas. Para comparar con lo nuestro usa también consultar_compras. No inventes previsiones.",
       "Las comisiones y las facturas salen solo de consultar_comisiones y consultar_facturas.",
