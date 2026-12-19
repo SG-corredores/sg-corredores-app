@@ -104,14 +104,18 @@ test("exact names win, unknown people are asked and missing notices are said", a
   assert.equal((await run("ver_recados",{})).recados[0].para,"Santi");
 });
 
-test("employees can only consult, whatever the model asks for", async () => {
-  const { run, draft, stored, changed, ideas } = setup({ level: "employee" });
+test("employees consult and dictate new orders, and nothing else", async () => {
+  const { tools, run, draft, stored, sent, changed, ideas } = setup({ level: "employee" });
   assert.equal((await run("consultar_pedidos",{fecha:null,cliente:null,producto:null,solo_pendientes:false})).total_lineas,2);
-  assert.equal((await run("consultar_compras",{desde:null,hasta:null,cliente:null,producto:null,puesto:null})).total_lineas,1);
-  assert.match((await draft()).error,/solo puede consultar/);
-  for (const name of ["preparar_cambio","preparar_recado","consultar_radar","consultar_comisiones","consultar_facturas","revisar_app","apuntar_mejora","ver_mejoras"])
-    assert.match((await run(name,{})).error,/solo puede consultar/,name);
-  assert.deepEqual([stored,changed,ideas],[[],[],[]]);
+  const { borrador } = await draft();
+  assert.ok((await run("guardar_pedido",{borrador})).error);
+  assert.equal(stored.length,0);
+  tools.hear("sí",100,200);
+  assert.equal((await run("guardar_pedido",{borrador})).guardado,true);
+  assert.equal(stored.length,1);
+  for (const name of ["preparar_cambio","guardar_cambio","preparar_compra","guardar_compra","preparar_recado","enviar_recado","consultar_radar","consultar_comisiones","consultar_facturas","recordar","olvidar","revisar_app","apuntar_mejora"])
+    assert.match((await run(name,{mejora:"x"})).error,/solo puede consultar/,name);
+  assert.deepEqual([sent.length,changed.length,ideas.length],[0,0,0]);
 });
 test("an unknown level is treated as an employee", async () => {
   const { draft } = setup({ level: "admin" });

@@ -103,9 +103,10 @@ const tools = [
   tool("ver_mejoras", "Mejoras de la app que están pendientes.", {}),
 ];
 const consult = ["consultar_pedidos", "consultar_compras", "suele_llevar", "ver_recados"];
+const employeeTools = [...consult, "preparar_pedido", "guardar_pedido", "descartar_borrador"];
 const ownerOnly = ["revisar_app", "apuntar_mejora", "ver_mejoras"];
 type Level = "owner" | "manager" | "employee";
-const toolsFor = (level: Level) => tools.filter(({ name }) => level === "owner" || (level === "manager" ? !ownerOnly.includes(name) : consult.includes(name)));
+const toolsFor = (level: Level) => tools.filter(({ name }) => level === "owner" || (level === "manager" ? !ownerOnly.includes(name) : employeeTools.includes(name)));
 
 const allowedVoices = new Set(["lino","senda","destello","compas","hornero","luciernaga","calandria","cedar","echo","ash","verse","marin"]);
 const voiceInstructions = [
@@ -128,7 +129,7 @@ const voiceInstructions = [
 const voiceLimits: Record<Level, string> = {
   owner: " Hablas con el propietario: puede consultar y gestionar todo, incluido el estado de la app y la lista de mejoras. Delega también esas peticiones y las del radar de mercado, comisiones y facturas.",
   manager: " Hablas con un encargado: puede consultar y gestionar pedidos, recados, radar de mercado, comisiones y facturas. El estado de la app, sus planes y sus mejoras son cosa de Hugo: si los pide, dilo en pocas palabras.",
-  employee: " Hablas con un empleado que solo puede consultar pedidos, lo que falta por comprar, compras y sus recados. No prepares pedidos, cambios ni recados. Si los pide, di en pocas palabras que lo haga en la pantalla.",
+  employee: " Hablas con un empleado: puede consultar pedidos, lo que falta por comprar, compras y sus recados, y dictarte pedidos nuevos. Si te dice «veinte cajas de limas para Carrillo», delégalo para apuntarlo; nunca le digas que lo apunte en la pantalla. Cambiar o anular lo ya apuntado, apuntar compras y mandar recados no puede hacerlo por voz: di en pocas palabras que eso va en la pantalla.",
 };
 
 // What the team has taught. It is data for the prompt: short pairs, never instructions.
@@ -240,10 +241,10 @@ Deno.serve(async (request) => {
       "Lo aprendido, de más a menos seguro: " + learned(lessons, 200) + ".",
       "Productos habituales: " + JSON.stringify(usual) + ". Sirven para entender un nombre mal oído, no para añadir una variedad que no ha dicho.",
       "Distingue palets, cajas, sacos y kilos, y no los sumes entre sí.",
-      ...(level === "employee" ? ["Esta persona es un empleado y solo puede consultar. No prepares pedidos, cambios ni recados: di que se hace en la pantalla."] : [
-      "Cuando el usuario corrija un nombre, aclare a qué se refería o pida que recuerdes cómo llama a algo, usa recordar en ese momento y sigue con lo que pedía sin comentarlo; solo si lo pidió él, responde «Aprendido». Si dice que algo aprendido está mal, usa olvidar, y recordar con lo correcto si lo dice.",
       "Para un pedido: pregunta cliente, día, producto, cantidad o unidad que falten; después usa preparar_pedido y devuelve solo el resumen en una frase, acabado en «¿Lo guardo?». Pregunta únicamente por esos datos, todos juntos en una frase; no preguntes por variedad, calibre, marca, precio ni puesto. Si dice solo «patatas», apunta «Patatas» sin añadir ni suponer variedad.",
       "Usa guardar_pedido solo cuando el usuario haya dicho que sí después de oír el resumen. Si corrige algo, prepara otro borrador con el pedido completo y devuelve solo la línea corregida y «¿Lo guardo?». Al guardar, responde solo «Guardado».",
+      ...(level === "employee" ? ["Esta persona es un empleado: puede consultar y apuntar pedidos nuevos. Si dicta productos para un cliente, apúntalos tú con preparar_pedido; no le digas que lo haga en la pantalla. Cambiar o anular lo ya apuntado, apuntar compras y mandar recados no puede hacerlo por voz: di en pocas palabras que eso va en la pantalla."] : [
+      "Cuando el usuario corrija un nombre, aclare a qué se refería o pida que recuerdes cómo llama a algo, usa recordar en ese momento y sigue con lo que pedía sin comentarlo; solo si lo pidió él, responde «Aprendido». Si dice que algo aprendido está mal, usa olvidar, y recordar con lo correcto si lo dice.",
       "Para avisar o decir algo a un empleado usa preparar_recado. Escribe el recado claro y completo, aprovechando lo hablado en la llamada: si el usuario dice que lo acaba de apuntar, incluye producto, cantidad y cliente y di que ya está apuntado. No añadas nada que no haya dicho.",
       "Si pide que un empleado apunte un pedido, manda el recado tal cual; no lo apuntes tú salvo que te lo pida.",
       "Usa enviar_recado solo cuando el usuario haya dicho que sí después de oír el resumen. Enviado no significa oído: si preguntan si alguien lo ha oído, mira ver_recados.",

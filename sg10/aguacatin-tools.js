@@ -15,7 +15,9 @@ export const amountText = (amount, unit) => (unit === "pales" ? formatPallets(am
 const CONSULT = ["consultar_pedidos","consultar_compras","suele_llevar","ver_recados"];
 const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_compra","guardar_compra","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido","recordar","olvidar","ver_aprendido",
   "consultar_radar","consultar_comisiones","consultar_facturas"];
-const ALLOWED = { employee: CONSULT, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
+// Employees dictate new orders; changing, cancelling, buying and messages stay on the screen.
+const EMPLOYEE = [...CONSULT,"preparar_pedido","guardar_pedido","descartar_borrador","descartar_pedido"];
+const ALLOWED = { employee: EMPLOYEE, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
 
 export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
@@ -343,7 +345,7 @@ export function createTools({ level = "employee", bought = () => false, purchase
     tapSave() { return draft ? commit(draft) : Promise.reject(Error("No hay nada que confirmar.")); },
     async run(name, args) {
       if (!Object.hasOwn(tools,name)) return { error: "Esa operación no existe." };
-      if (!(ALLOWED[level] || CONSULT).includes(name)) return { error: "Esta persona solo puede consultar. Eso lo hace Hugo, o se hace en la pantalla." };
+      if (!(ALLOWED[level] || CONSULT).includes(name)) return { error: "Esta persona solo puede consultar y apuntar pedidos nuevos. Eso lo hace Hugo, o se hace en la pantalla." };
       try { return await tools[name](JSON.parse(args || "{}")); }
       catch (error) { return { error: String(error?.message || "No se pudo completar.").slice(0,300) }; }
     },
