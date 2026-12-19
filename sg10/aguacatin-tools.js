@@ -1,8 +1,8 @@
 // What Aguacatín may do during a live call. Runs in the app with the user's own
 // session. Saving or sending needs a "sí" heard after the draft was shown, or a tap:
 // the check is here, not in the model.
-import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.155";
-import { usualMissing } from "./order-hints.js?v=10.0.0-rc.155";
+import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.156";
+import { usualMissing } from "./order-hints.js?v=10.0.0-rc.156";
 
 const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apunta(?:lo|la|los|las)(?=$| por favor$| ya$)|esta bien|todo bien|claro que si)\b/;
 const DOUBT = /\b(?:no|espera|cambia|cambialo|quita|quitale|pero|mejor|menos|falta|anade|cancela|en vez|perdon)\b/;
@@ -13,11 +13,13 @@ export const amountText = (amount, unit) => (unit === "pales" ? formatPallets(am
 
 // What each person may ask for by voice. The server offers the same lists; this one is the gate in the app.
 const CONSULT = ["consultar_pedidos","consultar_compras","suele_llevar","ver_recados"];
-const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_compra","guardar_compra","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido",
+const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_compra","guardar_compra","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido","recordar","olvidar","ver_aprendido",
   "consultar_radar","consultar_comisiones","consultar_facturas"];
-const ALLOWED = { employee: CONSULT, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
+// Employees dictate new orders; changing, cancelling, buying and messages stay on the screen.
+const EMPLOYEE = [...CONSULT,"preparar_pedido","guardar_pedido","descartar_borrador","descartar_pedido"];
+const ALLOWED = { employee: EMPLOYEE, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
 
-export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, commissions, invoices, health, improvements, addImprovement, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
+export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
   const companies = () => clients().map(row => ({ id: row.id, name: read(row).name || "" }));
   function company(name) {
@@ -224,6 +226,23 @@ export function createTools({ level = "employee", bought = () => false, purchase
       const { current } = await confirmed(borrador,"cambio");
       return { guardado: true, cliente: current.client, resultado: current.after };
     },
+    async recordar({ oido, significa, tipo }) {
+      const heardAs = String(oido || "").trim(), means = tipo === "cliente" ? company(significa).name : String(significa || "").trim();
+      if (normalized(heardAs).length < 3 || heardAs.length > 80 || !means || means.length > 160) throw Error("Eso no se puede aprender. Di en pocas palabras qué se oye y qué quiere decir.");
+      if (normalized(heardAs) === normalized(means)) return { aprendido: true, nota: "Ya se llama así." };
+      const other = companies().find(item => normalized(item.name) === normalized(heardAs));
+      if (other) throw Error("«" + other.name + "» es el nombre de un cliente. No lo cambies por otro.");
+      await learn({ heard: heardAs, means, kind: tipo });
+      return { aprendido: true, oido: heardAs, significa: means };
+    },
+    async olvidar({ oido }) {
+      if (!await forget(String(oido || ""))) throw Error("No tengo aprendido «" + oido + "». Mira ver_aprendido.");
+      return { olvidado: true };
+    },
+    async ver_aprendido() {
+      const rows = await learned();
+      return { total: rows.length, aprendido: rows.map(row => ({ oido: row.heard, significa: row.means, tipo: row.kind })) };
+    },
     async revisar_app() { return health(); },
     async apuntar_mejora({ mejora }) {
       const text = String(mejora || "").trim();
@@ -326,7 +345,7 @@ export function createTools({ level = "employee", bought = () => false, purchase
     tapSave() { return draft ? commit(draft) : Promise.reject(Error("No hay nada que confirmar.")); },
     async run(name, args) {
       if (!Object.hasOwn(tools,name)) return { error: "Esa operación no existe." };
-      if (!(ALLOWED[level] || CONSULT).includes(name)) return { error: "Esta persona solo puede consultar. Eso lo hace Hugo, o se hace en la pantalla." };
+      if (!(ALLOWED[level] || CONSULT).includes(name)) return { error: "Esta persona solo puede consultar y apuntar pedidos nuevos. Eso lo hace Hugo, o se hace en la pantalla." };
       try { return await tools[name](JSON.parse(args || "{}")); }
       catch (error) { return { error: String(error?.message || "No se pudo completar.").slice(0,300) }; }
     },
