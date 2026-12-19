@@ -1,12 +1,12 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.157";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.157";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.157";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.157";
-import { installOperations } from "./operations.js?v=10.0.0-rc.157";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.157";
-import { installMessages } from "./recados.js?v=10.0.0-rc.157";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.157";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.157";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.158";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.158";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.158";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.158";
+import { installOperations } from "./operations.js?v=10.0.0-rc.158";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.158";
+import { installMessages } from "./recados.js?v=10.0.0-rc.158";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.158";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.158";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -997,7 +997,28 @@ const live = installLive({
   openClassic:() => classicAgu?.(),
 });
 window.sg10AguLiveSettings = () => { if (["owner","manager"].includes(aguReady())) live.showSettings(); };
-window.openAgu = () => aguReady() && user && !document.body.classList.contains("sg-car") ? live.start() : classicAgu?.();
+// An app left open for hours keeps its old code, while Aguacatín's server side is always the latest.
+let newerRelease = null;
+const lookForRelease = () => { if (!document.hidden) readRelease().then(release => { newerRelease = release.version !== version ? release.version : null; }).catch(() => {}); };
+setTimeout(lookForRelease,15_000);
+setInterval(lookForRelease,5 * 60_000);
+document.addEventListener("visibilitychange",lookForRelease);
+function updateBeforeCall() {
+  // Never over unsaved work, and only once per version in case the published files lag behind.
+  if (!newerRelease || editing || document.querySelector("dialog[open], #dailyDialog:not([hidden])")) return false;
+  try {
+    if (sessionStorage.getItem("sg10-agu-update") === newerRelease) return false;
+    sessionStorage.setItem("sg10-agu-update",newerRelease);
+  } catch { return false; }
+  toast("Hay una versión nueva. Se actualiza sola: vuelve a tocar a Aguacatín en unos segundos.");
+  setTimeout(() => window.sg10ReloadWeb(),1500);
+  return true;
+}
+window.openAgu = () => {
+  if (!aguReady() || !user || document.body.classList.contains("sg-car")) return classicAgu?.();
+  if (!live.active() && updateBeforeCall()) return;
+  live.start();
+};
 
 const messages = installMessages({ say:text => inbox?.say(text), live, names:staffName, pushReady:() => inbox?.pushReady() ?? true, enablePush:() => inbox?.enablePush() });
 
