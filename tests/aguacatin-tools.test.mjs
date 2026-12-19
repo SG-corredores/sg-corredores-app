@@ -220,3 +220,20 @@ test("what it learns: real clients only, never a client's own name, and employee
   assert.match((await run("olvidar",{oido:"otra cosa"})).error,/No tengo aprendido/);
   assert.equal(known.length,1);
 });
+test("tells when something was entered, in Madrid time, and by whom", async () => {
+  const asked = [];
+  const list = [row("a",{clientId:"c1",date:"2026-12-19",product:"Limas",boxes:20,quantityUnit:"cajas"}),row("b",{clientId:"c1",date:"2026-12-19",product:"Limas",boxes:20,quantityUnit:"cajas"}),
+    row("c",{clientId:"c2",date:"2026-12-20",product:"Uva",boxes:1,quantityUnit:"pales",status:"Cancelado"}),row("d",{clientId:"c1",date:"2026-12-19",product:"Limas",boxes:5,quantityUnit:"cajas"})];
+  const tools = createTools({ level: "employee", orders: () => list, read: item => item.data, today: () => "2026-12-19", onDraft() {}, clients: () => [row("c1",{name:"Carrillo"}),row("c2",{name:"Fuentes"})],
+    created: async (from, to) => { asked.push([from,to]); return [{order:"b",by:"Santi",at:"2026-12-19T08:47:36+00:00"},{order:"a",by:"Santi",at:"2026-12-19T08:35:51+00:00"},{order:"c",by:null,at:"2026-12-19T06:10:00+00:00"},
+      {order:"d",by:"Ana",at:"2026-12-18T22:30:00+00:00"},{order:"borrado",by:"Ana",at:"2026-12-19T08:40:00+00:00"}]; } });
+  const run = args => tools.run("consultar_hora",JSON.stringify({producto:null,cliente:null,dia:null,hora:null,...args}));
+  const limes = await run({producto:"lima",cliente:"carrillo"});
+  assert.deepEqual(limes.apuntados.map(item => item.apuntado + " " + item.por),["2026-12-19 a las 09:47 Santi","2026-12-19 a las 09:35 Santi","2026-12-18 a las 23:30 Ana"]);
+  assert.deepEqual(asked[0],["2026-12-16T22:00:00Z","2026-12-19T23:00:00Z"]);
+  assert.deepEqual((await run({hora:"9:40"})).apuntados.map(item => item.apuntado),["2026-12-19 a las 09:35","2026-12-19 a las 09:47"]);
+  const early = await run({hora:"07:00"});
+  assert.deepEqual([early.total,early.apuntados[0].por,early.apuntados[0].estado],[1,"sin nombre","anulado"]);
+  assert.match((await run({hora:"15:00"})).aviso,/cerca de esa hora/);
+  assert.ok((await run({})).error); assert.ok((await run({hora:"luego"})).error);
+});

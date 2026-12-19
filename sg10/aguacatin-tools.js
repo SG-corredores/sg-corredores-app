@@ -12,14 +12,14 @@ const isDay = value => /^20\d{2}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date
 export const amountText = (amount, unit) => (unit === "pales" ? formatPallets(amount) : String(amount).replace(".",",")) + " " + orderUnitLabel(unit,amount);
 
 // What each person may ask for by voice. The server offers the same lists; this one is the gate in the app.
-const CONSULT = ["consultar_pedidos","consultar_compras","suele_llevar","ver_recados"];
+const CONSULT = ["consultar_pedidos","consultar_hora","consultar_compras","suele_llevar","ver_recados"];
 const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_compra","guardar_compra","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido","recordar","olvidar","ver_aprendido",
   "consultar_radar","consultar_comisiones","consultar_facturas"];
 // Employees dictate new orders; changing, cancelling, buying and messages stay on the screen.
 const EMPLOYEE = [...CONSULT,"preparar_pedido","guardar_pedido","descartar_borrador","descartar_pedido"];
 const ALLOWED = { employee: EMPLOYEE, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
 
-export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
+export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, created, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
   const companies = () => clients().map(row => ({ id: row.id, name: read(row).name || "" }));
   function company(name) {
@@ -269,6 +269,23 @@ export function createTools({ level = "employee", bought = () => false, purchase
             : x.supplier ? { puesto: x.supplier } : {}) });
       }
       return { fecha: date, total_lineas: found.length, lineas: found.slice(0,60), ...(found.length > 60 ? { aviso: "Hay más líneas. Pide que concrete cliente o producto." } : {}) };
+    },
+    // When something was typed in, and by whom. It comes from the change history, not from the delivery day.
+    async consultar_hora({ producto, cliente, dia, hora }) {
+      const who = cliente ? company(cliente) : null, words = producto ? plain(producto) : [];
+      const clock = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/.exec(String(hora || "").trim()), near = clock ? Number(clock[1]) * 60 + Number(clock[2]) : null;
+      if (hora && !clock) throw Error("No he entendido la hora.");
+      if (!who && !words.length && near === null) throw Error("Di el producto, el cliente o la hora.");
+      const last = day(dia), shift = (value, days) => new Date(Date.parse(value + "T12:00:00Z") + days * 864e5).toISOString().slice(0,10);
+      const first = dia || near !== null ? last : shift(last,-2), known = new Map(orders().map(row => [row.id,read(row)]));
+      const found = (await created(shift(first,-1) + "T22:00:00Z",last + "T23:00:00Z")).flatMap(item => {
+        const x = known.get(item.order), at = new Date(item.at);
+        const when = at.toLocaleDateString("sv-SE",{timeZone:"Europe/Madrid"}), time = at.toLocaleTimeString("es-ES",{timeZone:"Europe/Madrid",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+        if (!x || when < first || when > last || (who && x.clientId !== who.id) || !words.every(word => plain(label(x)).includes(word))) return [];
+        const away = near === null ? 0 : Math.abs(Number(time.slice(0,2)) * 60 + Number(time.slice(3)) - near);
+        return away > 45 ? [] : [{ away, at: item.at, row: { producto: line(x), cliente: companies().find(one => one.id === x.clientId)?.name || "sin identificar", apuntado: when + " a las " + time, por: item.by || "sin nombre", para_el_dia: x.date, ...(["Cancelado","Anulado"].includes(x.status) ? { estado: "anulado" } : {}) } }];
+      }).sort((a,b) => a.away - b.away || b.at.localeCompare(a.at));
+      return { total: found.length, apuntados: found.slice(0,30).map(item => item.row), ...(found.length ? {} : { aviso: near === null ? "No hay nada así apuntado " + (dia ? "ese día." : "en los tres últimos días. Pregunta qué día fue.") : "No hay nada así apuntado cerca de esa hora." }) };
     },
     suele_llevar({ cliente, fecha }) {
       const who = company(cliente), date = day(fecha);

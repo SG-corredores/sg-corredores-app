@@ -102,6 +102,17 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       health: () => ask(api.rpc("sg10_app_health",{space:workspace})),
       improvements: () => ask(api.from("sg10_improvements").select("body,created_at").eq("workspace_id",workspace).eq("done",false).order("created_at").limit(40)),
       addImprovement: body => ask(api.from("sg10_improvements").insert({workspace_id:workspace,body})),
+      async created(from,to) {
+        const rows = [];
+        // The server returns at most 1000 rows at a time.
+        for (let start = 0; start < 5000; start += 1000) {
+          const page = await ask(api.from("sg10_order_audit").select("id,order_id,actor_name,created_at").eq("workspace_id",workspace).eq("field","Pedido creado")
+            .gte("created_at",from).lt("created_at",to).order("created_at",{ascending:false}).order("id",{ascending:false}).range(start,start + 999));
+          rows.push(...page);
+          if (page.length < 1000) break;
+        }
+        return rows.map(row => ({ order: row.order_id, by: row.actor_name, at: row.created_at }));
+      },
       learn: item => ask(api.rpc("sg10_agu_learn",{space:workspace,items:[item]})),
       forget: said => ask(api.rpc("sg10_agu_forget",{space:workspace,said})),
       learned: () => ask(api.from("sg10_agu_memory").select("heard,means,kind").eq("workspace_id",workspace).order("updated_at",{ascending:false}).limit(60)),

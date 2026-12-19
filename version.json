@@ -1,6 +1,7 @@
 {
   "version": "10.0.0-rc.158",
   "news": [
+    "Aguacatín apunta lo que se le dice sin preguntar si ya estaba apuntado: «otras veinte cajas» son veinte más. Y se le puede preguntar a qué hora se metió un producto, quién lo apuntó o qué se metió sobre una hora.",
     "Aguacatín se pone al día solo: si la app lleva horas abierta y hay una versión nueva, al tocarlo se recarga antes de llamar. No lo hace si hay algo a medio guardar.",
     "Aguacatín conversa con más naturalidad: contesta antes, se calla si le interrumpes, sigue el hilo («¿y de uva?», «lo mismo para Fuentes») y, si un pedido sale entero de una vez, pasa directo al resumen. Entiende más formas de decir que sí, como «venga», «dale» o «guárdamelo», y ya no toma por un sí una frase que añade más cajas.",
     "Los empleados ya pueden dictar pedidos nuevos a Aguacatín: «veinte cajas de limas para Carrillo». Lee el resumen y lo guarda al oír un sí o al pulsar Guardar. Cambiar, anular, apuntar compras y mandar recados sigue en la pantalla.",
