@@ -199,3 +199,20 @@ test("a price can be added later to what was bought", async () => {
 test("employees cannot record purchases by voice", async () => {
   assert.match((await setup({level:"employee"}).run("preparar_compra",{})).error,/solo puede consultar/);
 });
+test("what it learns: real clients only, never a client's own name, and employees cannot teach", async () => {
+  const known = [];
+  const make = level => createTools({ level, orders: () => [], read: item => item.data, today: () => "2026-12-18", onDraft() {},
+    clients: () => [row("c1",{name:"Huerta los Naranjos"}),row("c2",{name:"Fuentes"})],
+    learn: async item => { known.push(item); }, forget: async said => said === "naranjitos" ? 1 : 0, learned: async () => known });
+  const run = (name, args, level = "owner") => make(level).run(name,JSON.stringify(args));
+  assert.equal((await run("recordar",{oido:"naranjitos",significa:"naranjos",tipo:"cliente"})).significa,"Huerta los Naranjos");
+  assert.deepEqual(known,[{heard:"naranjitos",means:"Huerta los Naranjos",kind:"cliente"}]);
+  assert.match((await run("recordar",{oido:"los del norte",significa:"Mercadona",tipo:"cliente"})).error,/No sé qué cliente/);
+  assert.match((await run("recordar",{oido:"fuentes",significa:"naranjos",tipo:"cliente"})).error,/nombre de un cliente/);
+  assert.ok((await run("recordar",{oido:"na",significa:"naranjos",tipo:"cliente"})).error);
+  assert.match((await run("recordar",{oido:"papas",significa:"patatas",tipo:"producto"},"employee")).error,/solo puede consultar/);
+  assert.equal((await run("ver_aprendido",{},"manager")).total,1);
+  assert.equal((await run("olvidar",{oido:"naranjitos"})).olvidado,true);
+  assert.match((await run("olvidar",{oido:"otra cosa"})).error,/No tengo aprendido/);
+  assert.equal(known.length,1);
+});

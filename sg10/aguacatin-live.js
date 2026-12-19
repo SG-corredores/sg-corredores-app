@@ -1,6 +1,6 @@
-// Live voice call with Aguacatín (GPT-Live over WebRTC). Owner only for now.
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.155";
-import { esc } from "./common.js?v=10.0.0-rc.155";
+// Live voice call with Aguacatín (GPT-Live over WebRTC).
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.156";
+import { esc } from "./common.js?v=10.0.0-rc.156";
 
 // The Android app keeps the call open with the screen off; a browser only gets a short grace period.
 const NATIVE_CALL = /SGNativeLiveCall\/1/.test(navigator.userAgent), AWAY = 30_000;
@@ -102,6 +102,9 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       health: () => ask(api.rpc("sg10_app_health",{space:workspace})),
       improvements: () => ask(api.from("sg10_improvements").select("body,created_at").eq("workspace_id",workspace).eq("done",false).order("created_at").limit(40)),
       addImprovement: body => ask(api.from("sg10_improvements").insert({workspace_id:workspace,body})),
+      learn: item => ask(api.rpc("sg10_agu_learn",{space:workspace,items:[item]})),
+      forget: said => ask(api.rpc("sg10_agu_forget",{space:workspace,said})),
+      learned: () => ask(api.from("sg10_agu_memory").select("heard,means,kind").eq("workspace_id",workspace).order("updated_at",{ascending:false}).limit(60)),
       async update(row) {
         const now = connection();
         if (now.user?.id !== account || now.workspace !== workspace) throw Error("La sesión ha cambiado.");
@@ -168,6 +171,15 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       return true;
     };
 
+    // What was said in this call, kept only until it ends. Aguacatín then reviews it to learn how the team talks.
+    const log = [];
+    const note = (who, text) => { const last = log.at(-1); if (last?.who === who && who !== "Sistema") last.text += text; else log.push({who,text}); };
+    function review() {
+      if (preview || access === "employee" || log.filter(item => item.who === "Persona").length < 2) return;
+      const text = log.map(item => item.who + ": " + item.text.trim()).join("\n").slice(-12_000);
+      api.functions.invoke("sg10-aguacatin-live",{body:{workspace,review:text}}).catch(() => {});
+    }
+
     // One turn of the backend: answer every call, then let it continue.
     const turns = new Map();
     const turn = id => { if (!turns.has(id)) turns.set(id,{calls:0,answered:0,done:false,resumed:false}); return turns.get(id); };
@@ -186,6 +198,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
         now.calls++;
         state("Mirando…");
         const output = await tools.run(event.item.name,event.item.arguments);
+        note("Sistema",(event.item.name + " " + (event.item.arguments || "")).slice(0,500) + (output?.error ? " → " + output.error : " → bien"));
         if (!active()) return;
         send({type:"response.item.create",event_id:crypto.randomUUID(),item:{type:"function_call_output",call_id:event.item.call_id,output:JSON.stringify(output)}});
         now.answered++;
@@ -198,9 +211,9 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       if (!active()) return;
       if (event.type === "session.started") { ready = true; state(preview ? "Muestra de " + voiceName(voice) : "Te escucho"); if (!preview) stillHere(); }
       else if (event.type === "session.input_transcript.delta") {
-        tools.hear(event.delta || "",event.start_ms,event.end_ms); stillHere(); state("Te escucho"); caption = "";
+        note("Persona",event.delta || ""); tools.hear(event.delta || "",event.start_ms,event.end_ms); stillHere(); state("Te escucho"); caption = "";
       } else if (event.type === "session.output_transcript.delta") {
-        stillHere(); state(preview ? "Muestra de " + voiceName(voice) : "Aguacatín");
+        note("Aguacatín",event.delta || ""); stillHere(); state(preview ? "Muestra de " + voiceName(voice) : "Aguacatín");
         if (Date.now() - captionAt > 2500) caption = "";
         captionAt = Date.now(); caption = (caption + (event.delta || "")).slice(-220); at(".said").textContent = caption.trim();
       } else if (event.type === "response.event" && !preview) void backend(event.event || {});
@@ -225,6 +238,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       send({type:"session.close"});
       me.closed = true; call = null;
       release();
+      review();
       // Leave a moment for the close request to go out.
       setTimeout(() => { try { channel?.close(); peer?.close(); } catch {} },800);
       if (!message) { view.remove(); return; }
