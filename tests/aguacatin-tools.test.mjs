@@ -28,8 +28,8 @@ function setup({ fail = 0, level = "owner", bought = false } = {}) {
 }
 
 test("only a clear yes counts", () => {
-  for (const yes of ["Sí","sí, guárdalo","Vale.","perfecto, adelante","Pues sí","está bien","apúntalo","Apúntalos, por favor"]) assert.equal(isYes(yes),true,yes);
-  for (const no of ["","no","sí, pero cambia la piña","vale, mejor dos","espera","si tienes tomates dime cuántos quedan para mañana por favor","y tres cajas de kiwi","apúntalo en otro puesto"]) assert.equal(isYes(no),false,no);
+  for (const yes of ["Sí","sí, guárdalo","Vale.","perfecto, adelante","Pues sí","está bien","apúntalo","Apúntalos, por favor","Venga","dale","eso","sí, sí","guárdamelo","apúntamelo","mándaselo","hazlo"]) assert.equal(isYes(yes),true,yes);
+  for (const no of ["","no","sí, pero cambia la piña","vale, mejor dos","espera","si tienes tomates dime cuántos quedan para mañana por favor","y tres cajas de kiwi","apúntalo en otro puesto","venga, y tres cajas más","vale, y dos palets de uva","sí, y también limones","vale, otra cosa","eso no","venga, hasta luego","eso lo dejamos"]) assert.equal(isYes(no),false,no);
 });
 test("queries report pending amounts and skip cancelled orders", async () => {
   const { run } = setup();
