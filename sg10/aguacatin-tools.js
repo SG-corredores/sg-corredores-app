@@ -14,12 +14,12 @@ export const amountText = (amount, unit) => (unit === "pales" ? formatPallets(am
 // What each person may ask for by voice. The server offers the same lists; this one is the gate in the app.
 const CONSULT = ["consultar_pedidos","consultar_hora","consultar_compras","suele_llevar","ver_recados"];
 const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_compra","guardar_compra","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido","recordar","olvidar","ver_aprendido",
-  "consultar_radar","consultar_comisiones","consultar_facturas"];
+  "consultar_radar","prevision_precio","consultar_comisiones","consultar_facturas"];
 // Employees dictate new orders; changing, cancelling, buying and messages stay on the screen.
 const EMPLOYEE = [...CONSULT,"preparar_pedido","guardar_pedido","descartar_borrador","descartar_pedido"];
 const ALLOWED = { employee: EMPLOYEE, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
 
-export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, created, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
+export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, outlook, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, created, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
   const companies = () => clients().map(row => ({ id: row.id, name: read(row).name || "" }));
   function company(name) {
@@ -183,6 +183,11 @@ export function createTools({ level = "employee", bought = () => false, purchase
       }), ...(found.length > 60 ? { aviso: "Hay más líneas. Pide que concrete." } : {}) };
     },
     async consultar_radar({ producto, mercado, fecha }) { return market({ product: String(producto || "").trim(), market: String(mercado || "").trim(), date: fecha ? day(fecha) : null }); },
+    async prevision_precio({ producto, mercado }) {
+      const product = String(producto || "").trim();
+      if (!product) throw Error("Pregunta de qué género.");
+      return outlook({ product, market: String(mercado || "").trim() });
+    },
     async consultar_comisiones({ desde, hasta, cliente }) {
       const { from, to } = range(desde,hasta,366), who = cliente ? company(cliente) : null, data = await commissions(from,to);
       const rows = (data.clients || []).filter(item => who ? item.id === who.id : item.active !== false), total = key => rows.reduce((sum,item) => sum + Number(item[key] || 0),0);

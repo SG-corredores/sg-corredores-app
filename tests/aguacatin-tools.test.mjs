@@ -237,3 +237,17 @@ test("tells when something was entered, in Madrid time, and by whom", async () =
   assert.match((await run({hora:"15:00"})).aviso,/cerca de esa hora/);
   assert.ok((await run({})).error); assert.ok((await run({hora:"luego"})).error);
 });
+test("the price outlook gives frequencies and stays silent without data", async () => {
+  const { priceOutlook } = await import("../sg10/market-outlook.js");
+  const quotes = [], add = (key, values, extra = {}) => values.forEach(([date,price]) => quotes.push({ key, label: key, market: "Mercabarna", unit: "€/kg", type: "publication", spanish: true, target: false, date, price, ...extra }));
+  for (let i = 0; i < 20; i++) add("m" + i,[["2026-11-27",1],["2026-12-04",1.2],["2026-12-11",i < 12 ? 1 : i < 16 ? 1.2 : 1.4]]);
+  add("limon",[["2026-11-20",1],["2026-12-11",1],["2026-12-18",1.2]],{target:true});
+  const r = priceOutlook(quotes,"2026-12-19");
+  assert.equal(r.next.likely,"down"); assert.equal(r.next.cases,20); assert.equal(Math.round(r.next.down * 10),6);
+  assert.equal(Math.round(r.week * 100),20); assert.equal(Math.round(r.month * 100),20);
+  assert.equal(priceOutlook(quotes.slice(0,15).concat(quotes.slice(-3)),"2026-12-19").next,null);
+  assert.equal(priceOutlook(quotes,"2027-01-20").items.length,0);
+  const tools = level => createTools({ level, orders: () => [], clients: () => [], read: x => x, today: () => "2026-12-19", onDraft() {}, outlook: async query => query });
+  assert.deepEqual(await tools("manager").run("prevision_precio",'{"producto":"limón","mercado":null}'),{product:"limón",market:""});
+  assert.match((await tools("employee").run("prevision_precio",'{"producto":"limón","mercado":null}')).error,/solo puede/);
+});

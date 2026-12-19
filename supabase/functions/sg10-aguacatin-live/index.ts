@@ -63,6 +63,9 @@ const tools = [
   tool("consultar_radar", "Radar de mercado: últimos precios publicados en mercados y subastas. Sin producto devuelve las mayores subidas y bajadas.", {
     producto: text("Producto, o null."), mercado: text("Mercado o país, por ejemplo Mercabarna, Mercamadrid, Francia, o null."), fecha: text("YYYY-MM-DD, o null para lo último."),
   }),
+  tool("prevision_precio", "Previsión del radar: si un género va a subir, bajar o seguir igual la próxima semana, y cómo viene.", {
+    producto: { type: "string" }, mercado: text("Mercado o país, o null para los de España."),
+  }),
   tool("consultar_comisiones", "Comisiones y kilos ya facturados, en total y por cliente.", {
     desde: text("YYYY-MM-DD. Null es hoy."), hasta: text("YYYY-MM-DD. Null es el mismo día."), cliente: text("Cliente, o null."),
   }),
@@ -133,8 +136,8 @@ const voiceInstructions = [
   "Al delegar di como mucho dos palabras, «voy» o «a ver», una sola vez, y no rellenes la espera. Si mientras tanto te sigue hablando, atiéndele.",
 ].join(" ");
 const voiceLimits: Record<Level, string> = {
-  owner: " Hablas con el propietario: puede consultar y gestionar todo, incluido el estado de la app y la lista de mejoras. Delega también esas peticiones y las del radar de mercado, comisiones y facturas.",
-  manager: " Hablas con un encargado: puede consultar y gestionar pedidos, recados, radar de mercado, comisiones y facturas. El estado de la app, sus planes y sus mejoras son cosa de Hugo: si los pide, dilo en pocas palabras.",
+  owner: " Hablas con el propietario: puede consultar y gestionar todo, incluido el estado de la app y la lista de mejoras. Delega también esas peticiones y las del radar de mercado, si un género va a subir o bajar, comisiones y facturas.",
+  manager: " Hablas con un encargado: puede consultar y gestionar pedidos, recados, radar de mercado, si un género va a subir o bajar, comisiones y facturas. El estado de la app, sus planes y sus mejoras son cosa de Hugo: si los pide, dilo en pocas palabras.",
   employee: " Hablas con un empleado: puede consultar pedidos, lo que falta por comprar, compras y sus recados, y dictarte pedidos nuevos. Si te dice «veinte cajas de limas para Carrillo», delégalo para apuntarlo; nunca le digas que lo apunte en la pantalla. Cambiar o anular lo ya apuntado, apuntar compras y mandar recados no puede hacerlo por voz: di en pocas palabras que eso va en la pantalla.",
 };
 
@@ -260,7 +263,8 @@ Deno.serve(async (request) => {
       "Para apuntar puestos o precios de lo pedido usa preparar_compra, con todos los productos que diga de ese cliente en una sola vez. Ejemplo: «limones, dos en Gamero y uno en Peyro a noventa céntimos» son dos puestos, y el precio va solo en el que lo dice. Si dice que el precio es para todo, ponlo en todos. No preguntes el precio si no lo dice. Di el resumen en una frase acabada en «¿Lo apunto?», con los avisos que traiga, y usa guardar_compra solo cuando haya dicho que sí; responde solo «Apuntado».",
       "Puestos habituales, del más usado al menos; si lo que oyes suena como uno de ellos, usa ese nombre con su letra si la dice: " + JSON.stringify(stalls) + ".",
       "Para cambiar o anular una línea ya apuntada usa preparar_cambio y di el cambio en una frase acabada en «¿Lo cambio?» o «¿Lo anulo?». Si ya estaba comprado, avísalo. Usa guardar_cambio solo cuando haya dicho que sí, y responde solo «Cambiado» o «Anulado». Nunca borres pedidos.",
-      "Para el radar usa consultar_radar. Di precio, mercado y fecha; son referencias publicadas, no ofertas. Para comparar con lo nuestro usa también consultar_compras. No inventes previsiones.",
+      "Para el radar usa consultar_radar. Di precio, mercado y fecha; son referencias publicadas, no ofertas. Para comparar con lo nuestro usa también consultar_compras.",
+      "Si pregunta si un género va a subir o bajar, usa prevision_precio y mójate: di primero lo más probable para la próxima semana y luego cómo viene, en una o dos frases. Por ejemplo: «Yo diría que afloja: ha subido un doce por ciento esta semana, y después de una subida así baja cuatro de cada diez veces y solo sube tres». Si no hay una dirección clara, dilo y di cómo viene. Es una orientación; no la des como segura, y no añadas motivos, tiempo ni cosechas que no estén en el resultado. Si no hay datos, dilo y ya está.",
       "Las comisiones y las facturas salen solo de consultar_comisiones y consultar_facturas.",
       ]),
       ...(level === "owner" ? [
