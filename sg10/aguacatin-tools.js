@@ -1,10 +1,10 @@
 // What Aguacatín may do during a live call. Runs in the app with the user's own
 // session. Saving or sending needs a "sí" heard after the draft was shown, or a tap:
 // the check is here, not in the model.
-import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.154";
-import { usualMissing } from "./order-hints.js?v=10.0.0-rc.154";
+import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.155";
+import { usualMissing } from "./order-hints.js?v=10.0.0-rc.155";
 
-const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apuntalo|esta bien|todo bien|claro que si)\b/;
+const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apunta(?:lo|la|los|las)(?=$| por favor$| ya$)|esta bien|todo bien|claro que si)\b/;
 const DOUBT = /\b(?:no|espera|cambia|cambialo|quita|quitale|pero|mejor|menos|falta|anade|cancela|en vez|perdon)\b/;
 export const isYes = text => { const said = normalized(text); return said.split(" ").length <= 8 && YES.test(said) && !DOUBT.test(said); };
 
@@ -13,11 +13,11 @@ export const amountText = (amount, unit) => (unit === "pales" ? formatPallets(am
 
 // What each person may ask for by voice. The server offers the same lists; this one is the gate in the app.
 const CONSULT = ["consultar_pedidos","consultar_compras","suele_llevar","ver_recados"];
-const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido",
+const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_compra","guardar_compra","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido",
   "consultar_radar","consultar_comisiones","consultar_facturas"];
 const ALLOWED = { employee: CONSULT, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
 
-export function createTools({ level = "employee", bought = () => false, update, market, commissions, invoices, health, improvements, addImprovement, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
+export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, commissions, invoices, health, improvements, addImprovement, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
   const companies = () => clients().map(row => ({ id: row.id, name: read(row).name || "" }));
   function company(name) {
@@ -58,11 +58,121 @@ export function createTools({ level = "employee", bought = () => false, update, 
   }
   const euros = value => String(Math.round(Number(value || 0) * 100) / 100).replace(".",",") + " euros";
   const line = x => amountText(x.boxes,x.quantityUnit || "cajas") + " de " + [x.product,x.variety].filter(Boolean).join(" ");
+  const label = x => [x.product,x.variety].filter(Boolean).join(" ");
+  const noPrice = x => (x.priceCents ?? x.price) == null || (x.priceCents ?? x.price) === "";
+  // One order line by its spoken name. `prefer` breaks a tie between repeated products.
+  function findLine(who, date, producto, prefer) {
+    const words = plain(producto);
+    if (!words.length) throw Error("Falta el producto.");
+    const open = orders().filter(row => { const x = read(row); return x.clientId === who.id && x.date === date && !["Cancelado","Anulado"].includes(x.status); });
+    let matches = open.filter(row => { const tokens = plain(label(read(row))); return words.every(word => tokens.includes(word)); });
+    const same = matches.filter(row => plain(label(read(row))).length === words.length);
+    if (matches.length > 1 && same.length) matches = same;
+    if (matches.length > 1 && prefer) { const fit = matches.filter(prefer); if (fit.length) matches = fit; }
+    if (matches.length !== 1) throw Error((matches.length ? "Hay varias líneas: " : "No encuentro «" + producto + "». Ese día tiene: ") + ((matches.length ? matches : open).slice(0,12).map(row => line(read(row)) + (read(row).supplier ? " en " + read(row).supplier : "")).join("; ") || "nada apuntado") + ".");
+    return matches[0];
+  }
+  // Stalls are typed in many ways: a known one keeps its usual spelling, an unknown one brings the closest names.
+  const key = value => normalized(value).replace(/ /g,"");
+  function stalls() {
+    const count = new Map();
+    for (const row of orders()) {
+      const found = [read(row).supplier,...purchases(row).map(item => read(item).supplier)];
+      for (const value of found) { const name = String(value || "").trim(); if (name) count.set(name,(count.get(name) || 0) + 1); }
+    }
+    const usual = new Map();
+    for (const [name] of [...count].sort((a,b) => b[1] - a[1])) if (!usual.has(key(name))) usual.set(key(name),name);
+    return usual;
+  }
+  function distance(a, b) {
+    let previous = Array.from({length: b.length + 1},(_,i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(previous[j] + 1,next[j - 1] + 1,previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      previous = next;
+    }
+    return previous[b.length];
+  }
+  function prepareBuy({ cliente, fecha, productos }) {
+    const who = company(cliente), date = day(fecha);
+    if (!Array.isArray(productos) || !productos.length || productos.length > 30) throw Error("Di entre 1 y 30 productos.");
+    const known = stalls(), notes = new Set(), seen = new Set(), lines = [], items = [];
+    const stall = value => {
+      const name = String(value || "").trim().slice(0,160);
+      if (!name) return null;
+      const usual = known.get(key(name));
+      if (usual) return usual;
+      const near = [...known].filter(([other]) => distance(key(name),other) <= (key(name).length > 6 ? 2 : 1)).map(item => item[1]).slice(0,3);
+      notes.add("«" + name + "» no está entre los puestos conocidos" + (near.length ? "; se parece a " + near.join(" o ") + ". Pregunta cuál es." : ". Dilo tal cual en el resumen."));
+      return name;
+    };
+    for (const { producto, puestos } of productos) {
+      if (!Array.isArray(puestos) || !puestos.length || puestos.length > 12) throw Error("Falta el puesto de " + producto + ".");
+      const parts = puestos.map(part => {
+        const price = part.precio ?? null;
+        if (price !== null && (!(price >= 0) || Math.abs(price * 100 - Math.round(price * 100)) > 1e-6)) throw Error("Revisa el precio de " + producto + ".");
+        return { supplier: stall(part.puesto), amount: part.cantidad == null ? null : Number(part.cantidad), unit: part.unidad || null, price, priceUnit: part.unidad_precio || null };
+      });
+      if (parts.some(part => !part.supplier && part.price === null)) throw Error("Falta el puesto de " + producto + ".");
+      const placing = parts.some(part => part.supplier);
+      const row = findLine(who,date,producto,item => placing ? pending(item) > 0 : Boolean(read(item).supplier || purchases(item).length) && [read(item),...purchases(item).map(read)].some(noPrice));
+      const x = read(row), unit = x.quantityUnit || "cajas", all = Number(x.boxes), name = label(x);
+      if (x.receivedAt || x.sgNoCarga) throw Error(name + " ya está recibido o marcado como no se carga. Se cambia en la pantalla.");
+      if (seen.has(row.id)) throw Error("Di " + name + " una sola vez, con todos sus puestos juntos.");
+      seen.add(row.id);
+      if (parts.some(part => part.unit && part.unit !== unit)) throw Error(name + " está apuntado como " + amountText(all,unit) + ". Di el reparto en " + orderUnitLabel(unit,2) + ".");
+      const money = part => part.price === null ? "" : " a " + euros(part.price) + " por " + (part.priceUnit || x.priceUnit || "kg");
+      const priced = part => part.price === null ? {} : { price: part.price, priceUnit: part.priceUnit || x.priceUnit || "kg" };
+      const base = { order: row.id, stamp: row.updated_at }, made = purchases(row), one = parts.length === 1 ? parts[0] : null;
+      const count = item => Number(read(item)[unit === "pales" ? "sgBoughtPallets" : "boxes"]) || 0;
+      // A price for something already bought.
+      const target = one && one.price !== null && one.amount === null ? made.filter(item => !one.supplier || key(read(item).supplier || "") === key(one.supplier)) : [];
+      if (target.length > 1) throw Error(name + " tiene varias compras: " + made.map(item => amountText(count(item),unit) + " en " + read(item).supplier).join("; ") + ". Pregunta a cuál pone el precio.");
+      if (target.length === 1) {
+        if (read(target[0]).receivedAt) throw Error(name + " ya está recibido. Se cambia en la pantalla.");
+        items.push({ ...base, purchase: target[0].id, purchaseStamp: target[0].updated_at, ...priced(one) });
+        lines.push({ name, text: "lo de " + (read(target[0]).supplier || "ese puesto") + money(one) });
+        continue;
+      }
+      if (!made.length && one && (one.amount === null || one.amount === all)) {
+        items.push({ ...base, ...(one.supplier ? { supplier: one.supplier } : {}), ...priced(one) });
+        if (one.supplier && x.supplier && key(x.supplier) !== key(one.supplier)) notes.add(name + " estaba en " + x.supplier + " y pasa a " + one.supplier + ".");
+        if (one.supplier && one.price === null && !noPrice(x)) notes.add(name + " ya tenía precio y se queda como estaba.");
+        lines.push({ name, text: amountText(all,unit) + (one.supplier || x.supplier ? " en " + (one.supplier || x.supplier) : "") + money(one) });
+        continue;
+      }
+      if (parts.some(part => !part.supplier)) throw Error("Falta un puesto de " + name + ".");
+      const left = Math.round((all - made.reduce((sum,item) => sum + count(item),0)) * 1000) / 1000, open = parts.filter(part => part.amount === null);
+      if (!(left > 0)) throw Error(name + " ya está comprado entero: " + made.map(item => amountText(count(item),unit) + " en " + read(item).supplier).join("; ") + ". Para cambiarlo, en la pantalla de Compras.");
+      if (open.length > 1) throw Error("Pregunta cuánto va en cada puesto de " + name + ". Faltan " + amountText(left,unit) + ".");
+      // «Dos en uno y el resto en otro».
+      if (open.length) open[0].amount = Math.round((left - parts.reduce((sum,part) => sum + (part.amount || 0),0)) * 1000) / 1000;
+      if (parts.some(part => !(part.amount > 0) || part.amount > 100000 || (unit === "pales" && !Number.isInteger(part.amount * 2)))) throw Error("Revisa las cantidades de " + name + ". Faltan por comprar " + amountText(left,unit) + ".");
+      if (new Set(parts.map(part => key(part.supplier))).size !== parts.length) throw Error("Junta en una sola cantidad lo del mismo puesto en " + name + ".");
+      const rest = Math.round((left - parts.reduce((sum,part) => sum + part.amount,0)) * 1000) / 1000;
+      if (rest < 0) throw Error("Te pasas: de " + name + " solo faltan " + amountText(left,unit) + ".");
+      items.push({ ...base, split: parts.map(part => ({ supplier: part.supplier, amount: part.amount, ...priced(part) })) });
+      lines.push({ name, text: parts.map(part => amountText(part.amount,unit) + " en " + part.supplier + money(part)).join(" y ") + (rest ? ". Quedan por comprar " + amountText(rest,unit) : "") });
+    }
+    heard = "";
+    draft = { kind: "compra", id: crypto.randomUUID().slice(0,8), request: crypto.randomUUID(), client: who.name, date, lines, items, notes: [...notes], saving: null };
+    onDraft(draft);
+    return { borrador: draft.id, cliente: who.name, fecha: date, compras: lines.map(item => item.name + ": " + item.text), ...(notes.size ? { avisos: [...notes] } : {}), siguiente: "Todavía no está apuntado. Dilo en una frase y pregunta si lo apuntas." };
+  }
   const tools = {
+    preparar_compra: prepareBuy,
+    async guardar_compra({ borrador }) {
+      const { current } = await confirmed(borrador,"compra");
+      return { guardado: true, cliente: current.client, productos: current.lines.length };
+    },
     // Goods already bought are the order lines that have a stall.
     consultar_compras({ desde, hasta, cliente, producto, puesto }) {
       const { from, to } = range(desde,hasta,31), who = cliente ? company(cliente) : null, words = producto ? plain(producto) : [], stall = normalized(puesto || "");
-      const found = orders().map(row => read(row)).filter(x => x.date >= from && x.date <= to && String(x.supplier || "").trim() && !["Cancelado","Anulado"].includes(x.status) && !x.sgNoCarga
+      // A line split between stalls counts as its purchases, not as the order.
+      const found = orders().flatMap(row => {
+        const made = purchases(row), unit = read(row).quantityUnit || "cajas";
+        return made.length ? made.map(item => ({ ...read(row), ...read(item), variety: read(row).variety, sgNoCarga: read(row).sgNoCarga, quantityUnit: unit, boxes: Number(read(item)[unit === "pales" ? "sgBoughtPallets" : "boxes"]) || read(row).boxes })) : [read(row)];
+      }).filter(x => x.date >= from && x.date <= to && String(x.supplier || "").trim() && !["Cancelado","Anulado"].includes(x.status) && !x.sgNoCarga
         && (!who || x.clientId === who.id) && (!stall || normalized(x.supplier).includes(stall)) && words.every(word => plain([x.product,x.variety].filter(Boolean).join(" ")).includes(word)))
         .sort((a,b) => b.date.localeCompare(a.date));
       return { desde: from, hasta: to, total_lineas: found.length, lineas: found.slice(0,60).map(x => {
@@ -85,15 +195,9 @@ export function createTools({ level = "employee", bought = () => false, update, 
         facturas: rows.slice(0,40).map(item => ({ fecha: item.date, proveedor: item.supplier, cliente: item.client, numero: item.number, total: item.total == null ? "sin total" : euros(item.total) })) };
     },
     preparar_cambio({ cliente, fecha, producto, accion, cantidad, unidad, precio, unidad_precio, puesto, nueva_fecha }) {
-      const who = company(cliente), date = day(fecha), words = plain(producto);
-      if (!words.length) throw Error("Falta el producto.");
+      const who = company(cliente), date = day(fecha);
       if (!["cambiar","anular"].includes(accion)) throw Error("Di si es cambiar o anular.");
-      const open = orders().filter(row => { const x = read(row); return x.clientId === who.id && x.date === date && !["Cancelado","Anulado"].includes(x.status); });
-      let matches = open.filter(row => { const tokens = plain([read(row).product,read(row).variety].filter(Boolean).join(" ")); return words.every(word => tokens.includes(word)); });
-      const same = matches.filter(row => plain([read(row).product,read(row).variety].filter(Boolean).join(" ")).length === words.length);
-      if (matches.length > 1 && same.length === 1) matches = same;
-      if (matches.length !== 1) throw Error((matches.length ? "Hay varias líneas: " : "No encuentro ese producto. Ese día tiene: ") + ((matches.length ? matches : open).slice(0,12).map(row => line(read(row))).join("; ") || "nada apuntado") + ".");
-      const row = matches[0], x = read(row), next = { ...x }, notes = [];
+      const row = findLine(who,date,producto), x = read(row), next = { ...x }, notes = [];
       if (bought(row) || x.receivedAt || x.sgNoCarga) throw Error("Esa línea ya está cargada, recibida o marcada como no se carga. Hay que cambiarla en la pantalla de Pedidos.");
       if (accion === "anular") next.status = "Cancelado";
       else {
@@ -142,7 +246,8 @@ export function createTools({ level = "employee", bought = () => false, update, 
         found.push({ cliente: companies().find(item => item.id === x.clientId)?.name || "sin identificar", producto: name,
           pedido: amountText(x.boxes,unit), falta_por_comprar: left > 0 ? amountText(left,unit) : "nada",
           ...(cents != null ? { precio: String(Math.round(cents) / 100).replace(".",",") + " euros por " + (x.priceUnit || "kg") } : {}),
-          ...(x.supplier ? { puesto: x.supplier } : {}) });
+          ...(purchases(row).length ? { compras: purchases(row).map(item => amountText(Number(read(item)[unit === "pales" ? "sgBoughtPallets" : "boxes"]) || 0,unit) + " en " + (read(item).supplier || "sin puesto") + (noPrice(read(item)) ? "" : " a " + euros(read(item).priceCents != null ? read(item).priceCents / 100 : read(item).price) + " por " + (read(item).priceUnit || "kg"))) }
+            : x.supplier ? { puesto: x.supplier } : {}) });
       }
       return { fecha: date, total_lineas: found.length, lineas: found.slice(0,60), ...(found.length > 60 ? { aviso: "Hay más líneas. Pide que concrete cliente o producto." } : {}) };
     },
@@ -204,7 +309,7 @@ export function createTools({ level = "employee", bought = () => false, update, 
   tools.descartar_pedido = tools.descartar_borrador;
   function commit(current) {
     // Same request id on every attempt, so a retry never duplicates the order.
-    current.saving ??= (current.kind === "cambio" ? update(current.row) : current.kind === "recado" ? sendMessage(current.request,current.person.id,current.text) : store(current.request,current.lines))
+    current.saving ??= (current.kind === "cambio" ? update(current.row) : current.kind === "compra" ? buy(current.request,current.items) : current.kind === "recado" ? sendMessage(current.request,current.person.id,current.text) : store(current.request,current.lines))
       .then(result => { if (draft === current) { draft = null; onDraft(null,current); } return result; },
       error => { current.saving = null; throw error; });
     return current.saving;

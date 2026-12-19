@@ -28,8 +28,8 @@ function setup({ fail = 0, level = "owner", bought = false } = {}) {
 }
 
 test("only a clear yes counts", () => {
-  for (const yes of ["Sí","sí, guárdalo","Vale.","perfecto, adelante","Pues sí","está bien"]) assert.equal(isYes(yes),true,yes);
-  for (const no of ["","no","sí, pero cambia la piña","vale, mejor dos","espera","si tienes tomates dime cuántos quedan para mañana por favor","y tres cajas de kiwi"]) assert.equal(isYes(no),false,no);
+  for (const yes of ["Sí","sí, guárdalo","Vale.","perfecto, adelante","Pues sí","está bien","apúntalo","Apúntalos, por favor"]) assert.equal(isYes(yes),true,yes);
+  for (const no of ["","no","sí, pero cambia la piña","vale, mejor dos","espera","si tienes tomates dime cuántos quedan para mañana por favor","y tres cajas de kiwi","apúntalo en otro puesto"]) assert.equal(isYes(no),false,no);
 });
 test("queries report pending amounts and skip cancelled orders", async () => {
   const { run } = setup();
@@ -144,4 +144,58 @@ test("changes need a yes and keep the rest of the order", async () => {
 test("improvements are only written down", async () => {
   const { run, ideas } = setup();
   assert.ok((await run("apuntar_mejora",{mejora:" Botón más grande "})).apuntada); assert.deepEqual(ideas,["Botón más grande"]);
+});
+
+function market({ buys = [], supplier = "" } = {}) {
+  const bought = [], drafts = [], at = "2026-12-19T01:00:00Z";
+  const line = (id,product,boxes,quantityUnit,extra = {}) => ({ id, updated_at: at, data: { clientId:"f",date:"2026-12-19",product,boxes,quantityUnit,status:"Pendiente",supplier:"",priceUnit:"kg",priceCents:null,price:null,...extra } });
+  const rows = [line("lim","Limón",3,"pales",{supplier}),line("esc","escarola bandeja",30,"cajas"),line("ice","iceberg buenas",2,"pales",{supplier:"Very fruit F"}),line("old","Pera",1,"pales",{date:"2026-12-01",supplier:"Gamero"}),line("old2","Pera",1,"pales",{date:"2026-12-02",supplier:"Gamero"}),line("old3","Pera",1,"pales",{date:"2026-12-02",supplier:"gamero"}),line("old4","Pera",1,"pales",{date:"2026-12-03",supplier:"Peyro"})];
+  const purchases = row => buys.filter(item => item.data.orderId === row.id);
+  const tools = createTools({ level:"owner", orders:() => rows, purchases, bought: row => purchases(row).length > 0, clients:() => [{id:"f",data:{name:"Frutorbel"}}], read:item => item.data, today:() => "2026-12-19",
+    pending:row => row.data.boxes - purchases(row).reduce((sum,item) => sum + (item.data.sgBoughtPallets || item.data.boxes),0) - (row.data.supplier && !purchases(row).length ? row.data.boxes : 0),
+    fruit:x => x, buy:async (request,items) => { bought.push([request,items]); }, onDraft:draft => drafts.push(draft), wait:async () => {} });
+  const run = (name,args) => tools.run(name,JSON.stringify(args));
+  const part = (puesto,cantidad = null,precio = null,unidad_precio = null,unidad = null) => ({puesto,cantidad,unidad,precio,unidad_precio});
+  const ask = (producto,...puestos) => run("preparar_compra",{cliente:"Frutorbel",fecha:null,productos:[{producto,puestos}]});
+  return { tools, run, ask, part, bought, drafts };
+}
+test("three pallets split between two stalls, with or without price", async () => {
+  const { tools, run, ask, part, bought } = market();
+  const made = await ask("limones",part("gamero",2,0.9),part("Peyro",1));
+  assert.deepEqual(made.compras,["Limón: 2 palets en Gamero a 0,9 euros por kg y 1 palet en Peyro"]); assert.equal(made.avisos,undefined);
+  assert.ok((await run("guardar_compra",{borrador:made.borrador})).error); assert.equal(bought.length,0);
+  tools.hear("sí, apúntalo",9000,9100); assert.ok((await run("guardar_compra",{borrador:made.borrador})).guardado);
+  assert.deepEqual(bought[0][1],[{order:"lim",stamp:"2026-12-19T01:00:00Z",split:[{supplier:"Gamero",amount:2,price:0.9,priceUnit:"kg"},{supplier:"Peyro",amount:1}]}]);
+});
+test("one stall for everything, the rest, and several products at once", async () => {
+  const { run, ask, part, drafts } = market();
+  await ask("limón",part("Gamero")); assert.deepEqual(drafts.at(-1).items,[{order:"lim",stamp:"2026-12-19T01:00:00Z",supplier:"Gamero"}]);
+  await ask("limón",part("Gamero",2),part("Peyro")); assert.deepEqual(drafts.at(-1).items[0].split.map(x => x.amount),[2,1]);
+  assert.match((await ask("limón",part("Gamero",1))).compras[0],/Quedan por comprar 2 palets/);
+  assert.match((await ask("escarola",part("Gamero",10,12,"caja"),part("Peyro",20))).compras[0],/^escarola bandeja: 10 cajas en Gamero a 12 euros por caja y 20 cajas en Peyro$/);
+  const both = await run("preparar_compra",{cliente:"Frutorbel",fecha:null,productos:[{producto:"limones",puestos:[part("Gamero")]},{producto:"iceberg",puestos:[part(null,null,1.1)]}]});
+  assert.deepEqual(both.compras,["Limón: 3 palets en Gamero","iceberg buenas: 2 palets en Very fruit F a 1,1 euros por kg"]);
+  assert.deepEqual(drafts.at(-1).items[1],{order:"ice",stamp:"2026-12-19T01:00:00Z",price:1.1,priceUnit:"kg"});
+});
+test("mistakes are asked, never guessed", async () => {
+  const { ask, part } = market();
+  assert.match((await ask("limón",part("Gamero",3),part("Peyro",1))).error,/Te pasas: de Limón solo faltan 3 palets/);
+  assert.match((await ask("limón",part("Gamero"),part("Peyro"))).error,/cuánto va en cada puesto/);
+  assert.match((await ask("limón",part("Gamero",2,null,null,"cajas"))).error,/apuntado como 3 palets/);
+  assert.match((await ask("limón",part(null))).error,/Falta el puesto/);
+  assert.match((await ask("kiwi",part("Gamero"))).error,/No encuentro/);
+  assert.match((await ask("limón",part("Gamera"))).avisos[0],/se parece a Gamero/);
+  assert.match((await market({supplier:"Peyro"}).ask("limón",part("Gamero"))).avisos[0],/estaba en Peyro y pasa a Gamero/);
+});
+test("a price can be added later to what was bought", async () => {
+  const buys = [{id:"p1",updated_at:"t1",data:{orderId:"lim",supplier:"Gamero",sgBoughtPallets:2}},{id:"p2",updated_at:"t2",data:{orderId:"lim",supplier:"Peyro",sgBoughtPallets:1}}];
+  const { ask, part, drafts, run } = market({ buys });
+  await ask("limón",part("peyro",null,0.8)); assert.deepEqual(drafts.at(-1).items,[{order:"lim",stamp:"2026-12-19T01:00:00Z",purchase:"p2",purchaseStamp:"t2",price:0.8,priceUnit:"kg"}]);
+  assert.match((await ask("limón",part(null,null,0.8))).error,/a cuál pone el precio/);
+  assert.match((await ask("limón",part("Gamero",1))).error,/ya está comprado entero/);
+  const seen = await run("consultar_compras",{desde:null,hasta:null,cliente:null,producto:"limon",puesto:null});
+  assert.deepEqual(seen.lineas.map(x => [x.producto,x.puesto]),[["2 palets de Limón","Gamero"],["1 palet de Limón","Peyro"]]);
+});
+test("employees cannot record purchases by voice", async () => {
+  assert.match((await setup({level:"employee"}).run("preparar_compra",{})).error,/solo puede consultar/);
 });
