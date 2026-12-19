@@ -214,11 +214,12 @@ function sgMarketQuoteRows(briefs,q){
 function sgVoicePlace(said,day){
   const text=sgMarketNorm(said),stage=/\b(origen|subastas?|alhondigas?|lonjas?|corridas?|cooperativas?|productor(?:es)?|campo)\b/.test(text)?"origin":/\b(mayoristas?|destino)\b/.test(text)?"wholesale":/\b(almeria|el ejido|ejido|poniente|roquetas|agroejido|agroponiente|agrupa ?2|la union|casi|cehorpa|vega ?canada)\b/.test(text)?"origin":"";
   const almeria=/\b(almeria|andalucia|el ejido|ejido|poniente|roquetas)\b/.test(text);
-  const rest=text.replace(/\b(origen|subastas?|alhondigas?|lonjas?|corridas?|cooperativas?|productor(?:es)?|campo|mayoristas?|destino|mercados?|precios?|almeria|andalucia|el ejido|ejido|poniente|roquetas|espana|espanol(?:es|as?)?|nacional(?:es)?|tod[oa]s?|en|de|del|el|la|las|los|y|hoy|ahora)\b/g," ").replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
-  return {stage,almeria,spain:/\b(espana|espanol(?:es|as?)?|nacional(?:es)?)\b/.test(text),market:rest?sgMarketQuestion("precio origen en "+rest,day)?.market||rest:""};
+  const rest=text.replace(/\b(origen|subastas?|alhondigas?|lonjas?|corridas?|cooperativas?|productor(?:es)?|campo|mayoristas?|destino|mercados?|precios?|almeria|andalucia|el ejido|ejido|poniente|roquetas|espana|espanol(?:es|as?)?|nacional(?:es)?|extranjer[oa]s?|europe[oa]s?|europa|internacional(?:es)?|fuera|tod[oa]s?|en|de|del|el|la|las|los|y|hoy|ahora)\b/g," ").replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
+  return {stage,almeria,foreign:/\b(extranjer[oa]s?|europe[oa]s?|europa|internacional(?:es)?|fuera)\b/.test(text),spain:/\b(espana|espanol(?:es|as?)?|nacional(?:es)?)\b/.test(text),market:rest?sgMarketQuestion("precio origen en "+rest,day)?.market||rest:""};
 }
+const sgMarketSpoken=row=>/^UE · National average/.test(row.market)?"media de "+(row.country||row.market.slice(-3,-1)):row.market;
 const sgIsSpanish=row=>/^(espana|spain|es|esp)$/.test(sgMarketNorm(row.country))||/\(es\)|^merca|agroejido/.test(sgMarketNorm(row.market));
-const sgInPlace=(row,place)=>(!place.spain||sgIsSpanish(row))&&(!place.almeria||/agroejido|agroponiente|agrupa ?2|la union|\bcasi\b|cehorpa|costa de almeria|vega ?canada|san isidro|almeria/.test(sgMarketNorm(row.market)));
+const sgInPlace=(row,place)=>(!place.spain||sgIsSpanish(row))&&(!place.foreign||place.spain||!sgIsSpanish(row))&&(!place.almeria||/agroejido|agroponiente|agrupa ?2|la union|\bcasi\b|cehorpa|costa de almeria|vega ?canada|san isidro|almeria/.test(sgMarketNorm(row.market)));
 const sgIsCut=row=>/subasta/.test(sgMarketNorm(row.stage)),sgKnown=value=>/\bno (especific|public|indic)/.test(sgMarketNorm(value))?"":value||"";
 // Short figures for the voice assistant: no product means the biggest moves, or the whole last session at origin.
 async function sgMarketForVoice({product,market,date}){
@@ -241,16 +242,17 @@ async function sgMarketForVoice({product,market,date}){
     return {last,before,move:before&&before.high>0?(last.high/before.high-1)*100:null};
   });
   // At origin, what is sold in Spain comes first when there is any.
-  if(place.stage==="origin"&&!place.market&&list.some(item=>sgIsSpanish(item.last.row)))list=list.filter(item=>sgIsSpanish(item.last.row));
+  if(place.stage==="origin"&&!place.market&&!place.foreign&&list.some(item=>sgIsSpanish(item.last.row)))list=list.filter(item=>sgIsSpanish(item.last.row));
   const total=list.length,newest=list.map(item=>item.last.row.date).sort().at(-1),session=!product&&place.stage==="origin";
-  if(session)list=list.filter(item=>item.last.row.date===newest).sort((a,b)=>a.last.row.product.localeCompare(b.last.row.product,"es"));
+  const since=place.foreign&&newest?new Date(Date.parse(newest+"T12:00:00Z")-14*86400000).toISOString().slice(0,10):newest;
+  if(session)list=list.filter(item=>item.last.row.date>=since).sort((a,b)=>a.last.row.product.localeCompare(b.last.row.product,"es"));
   else if(product)list.sort((a,b)=>b.last.row.date.localeCompare(a.last.row.date)||a.last.low-b.last.low);
   else list=list.filter(item=>item.move!==null&&Math.abs(item.move)>=1).sort((a,b)=>Math.abs(b.move)-Math.abs(a.move));
   const unit=row=>/^€/.test(row.unit)?row.unit.slice(1):" ("+row.unit.toLowerCase()+")";
   return {consulta:[product||(session?"última sesión en origen":"mayores subidas y bajadas"),market].filter(Boolean).join(" en "),cotizaciones:total,ultimo_informe:briefs?.[0]?.report_date||"ninguno",
     ...(total&&newest<q.date?{fecha_de_lo_ultimo:newest,ojo:"Del "+q.date+" todavía no hay nada recogido. Da lo último y di de qué día es."}:{}),
-    ...(place.stage==="origin"&&total?{mercados:[...new Set(list.map(item=>item.last.row.market))].join(", "),cobertura:"Solo estos mercados; otras subastas no llegan al radar."}:{}),
-    precios:list.slice(0,session?35:product?20:12).map(({last:{row,low,high},before,move})=>({producto:sgMarketQuoteLabel(row),mercado:row.market,fase:row.stage||"",precio:(low<high?"de "+fmt(low)+" a ":"")+fmt(high)+unit(row),fecha:row.date,...(move!==null?{variacion:(move>0?"sube ":move<0?"baja ":"")+Math.abs(move).toFixed(1).replace(".",",")+" % desde el "+before.row.date}:{})})),
+    ...(place.stage==="origin"&&total?{mercados:[...new Set(list.map(item=>sgMarketSpoken(item.last.row)))].join(", "),cobertura:"Solo estos mercados; otras subastas no llegan al radar."}:{}),
+    precios:list.slice(0,session?35:product?20:12).map(({last:{row,low,high},before,move})=>({producto:sgMarketQuoteLabel(row),mercado:sgMarketSpoken(row),fase:row.stage||"",precio:(low<high?"de "+fmt(low)+" a ":"")+fmt(high)+unit(row),fecha:row.date,...(move!==null?{variacion:(move>0?"sube ":move<0?"baja ":"")+Math.abs(move).toFixed(1).replace(".",",")+" % desde el "+before.row.date}:{})})),
     ...(total?{}:{aviso:"El radar no tiene ese precio. Di que no te ha llegado, no que no se haya publicado, y no lo inventes."})};
 }
 // "Will it go up or down?" for the voice assistant.
@@ -267,14 +269,14 @@ async function sgOutlookForVoice({product,market}){
   const base={product:"",market:"",stage:"",date:day,explicit:false},place=sgVoicePlace(market,day),wanted={...base,product,market:place.market,stage:place.stage},quotes=[];
   for(const brief of sgOutlookCache.briefs){
     const target=new Set(sgMarketQuoteRows([brief],wanted).filter(row=>sgInPlace(row,place)));
-    for(const row of sgMarketQuoteRows([brief],base))quotes.push({key:JSON.stringify([sgMarketIdentity(row),row.market,sgIsCut(row)?"subasta":row.stage,sgKnown(row.origin),sgKnown(row.caliber||row.calibre),row.grade||row.quality,row.unit,row.kind]),label:sgMarketQuoteLabel(row),market:row.market,unit:row.unit,type:row.period_type,date:row.date,price:row.price,target:target.has(row),spanish:sgIsSpanish(row)});
+    for(const row of sgMarketQuoteRows([brief],base))quotes.push({key:JSON.stringify([sgMarketIdentity(row),row.market,sgIsCut(row)?"subasta":row.stage,sgKnown(row.origin),sgKnown(row.caliber||row.calibre),row.grade||row.quality,row.unit,row.kind]),label:sgMarketQuoteLabel(row),market:sgMarketSpoken(row),unit:row.unit,type:row.period_type,date:row.date,price:row.price,target:target.has(row),spanish:sgIsSpanish(row)});
   }
   const r=priceOutlook(quotes,day),move=v=>v===null?"sin dato anterior para comparar":Math.abs(v)<0.03?"casi igual":(v>0?"ha subido ":"ha bajado ")+Math.round(Math.abs(v)*100)+" %",ten=v=>Math.round(v*10);
   if(!r.items.length)return {producto:product,aviso:"El radar no tiene precios recientes de ese producto. No inventes una previsión."};
   return {producto:product,cotizaciones_comparadas:r.measured,ultima_semana:move(r.week),...(r.month!==null?{ultimo_mes:move(r.month)}:{}),...(r.measured>1?{suben:r.rising,bajan:r.falling}:{}),
     proxima_semana:!r.next?"No hay datos suficientes para orientar.":({up:"lo más probable es que suba",down:"lo más probable es que baje",same:"lo más probable es que siga más o menos igual"})[r.next.likely]||"no hay una dirección clara",
     ...(r.next?{de_cada_diez_veces_parecidas:{sube:ten(r.next.up),igual:ten(r.next.same),baja:ten(r.next.down)},casos_mirados:r.next.cases}:{}),
-    precios:r.items.slice(0,6).map(x=>({producto:x.label,mercado:x.market.replace(/^UE · National average \(ES\)$/,"media de España"),precio:fmt(x.price)+(/^€/.test(x.unit)?x.unit.slice(1):" ("+x.unit.toLowerCase()+")"),fecha:x.date,semana:move(x.week)})),
+    precios:r.items.slice(0,6).map(x=>({producto:x.label,mercado:x.market,precio:fmt(x.price)+(/^€/.test(x.unit)?x.unit.slice(1):" ("+x.unit.toLowerCase()+")"),fecha:x.date,semana:move(x.week)})),
     nota:"Orientación según precios publicados, no una garantía. No tiene en cuenta el tiempo ni las cosechas."};
 }
 async function sgMarketReadQuestion(q){
