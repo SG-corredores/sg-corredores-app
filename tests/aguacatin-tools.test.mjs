@@ -220,3 +220,34 @@ test("what it learns: real clients only, never a client's own name, and employee
   assert.match((await run("olvidar",{oido:"otra cosa"})).error,/No tengo aprendido/);
   assert.equal(known.length,1);
 });
+test("tells when something was entered, in Madrid time, and by whom", async () => {
+  const asked = [];
+  const list = [row("a",{clientId:"c1",date:"2026-12-19",product:"Limas",boxes:20,quantityUnit:"cajas"}),row("b",{clientId:"c1",date:"2026-12-19",product:"Limas",boxes:20,quantityUnit:"cajas"}),
+    row("c",{clientId:"c2",date:"2026-12-20",product:"Uva",boxes:1,quantityUnit:"pales",status:"Cancelado"}),row("d",{clientId:"c1",date:"2026-12-19",product:"Limas",boxes:5,quantityUnit:"cajas"})];
+  const tools = createTools({ level: "employee", orders: () => list, read: item => item.data, today: () => "2026-12-19", onDraft() {}, clients: () => [row("c1",{name:"Carrillo"}),row("c2",{name:"Fuentes"})],
+    created: async (from, to) => { asked.push([from,to]); return [{order:"b",by:"Santi",at:"2026-12-19T08:47:36+00:00"},{order:"a",by:"Santi",at:"2026-12-19T08:35:51+00:00"},{order:"c",by:null,at:"2026-12-19T06:10:00+00:00"},
+      {order:"d",by:"Ana",at:"2026-12-18T22:30:00+00:00"},{order:"borrado",by:"Ana",at:"2026-12-19T08:40:00+00:00"}]; } });
+  const run = args => tools.run("consultar_hora",JSON.stringify({producto:null,cliente:null,dia:null,hora:null,...args}));
+  const limes = await run({producto:"lima",cliente:"carrillo"});
+  assert.deepEqual(limes.apuntados.map(item => item.apuntado + " " + item.por),["2026-12-19 a las 09:47 Santi","2026-12-19 a las 09:35 Santi","2026-12-18 a las 23:30 Ana"]);
+  assert.deepEqual(asked[0],["2026-12-16T22:00:00Z","2026-12-19T23:00:00Z"]);
+  assert.deepEqual((await run({hora:"9:40"})).apuntados.map(item => item.apuntado),["2026-12-19 a las 09:35","2026-12-19 a las 09:47"]);
+  const early = await run({hora:"07:00"});
+  assert.deepEqual([early.total,early.apuntados[0].por,early.apuntados[0].estado],[1,"sin nombre","anulado"]);
+  assert.match((await run({hora:"15:00"})).aviso,/cerca de esa hora/);
+  assert.ok((await run({})).error); assert.ok((await run({hora:"luego"})).error);
+});
+test("the price outlook gives frequencies and stays silent without data", async () => {
+  const { priceOutlook } = await import("../sg10/market-outlook.js");
+  const quotes = [], add = (key, values, extra = {}) => values.forEach(([date,price]) => quotes.push({ key, label: key, market: "Mercabarna", unit: "€/kg", type: "publication", spanish: true, target: false, date, price, ...extra }));
+  for (let i = 0; i < 20; i++) add("m" + i,[["2026-11-27",1],["2026-12-04",1.2],["2026-12-11",i < 12 ? 1 : i < 16 ? 1.2 : 1.4]]);
+  add("limon",[["2026-11-20",1],["2026-12-11",1],["2026-12-18",1.2]],{target:true});
+  const r = priceOutlook(quotes,"2026-12-19");
+  assert.equal(r.next.likely,"down"); assert.equal(r.next.cases,20); assert.equal(Math.round(r.next.down * 10),6);
+  assert.equal(Math.round(r.week * 100),20); assert.equal(Math.round(r.month * 100),20);
+  assert.equal(priceOutlook(quotes.slice(0,15).concat(quotes.slice(-3)),"2026-12-19").next,null);
+  assert.equal(priceOutlook(quotes,"2027-01-20").items.length,0);
+  const tools = level => createTools({ level, orders: () => [], clients: () => [], read: x => x, today: () => "2026-12-19", onDraft() {}, outlook: async query => query });
+  assert.deepEqual(await tools("manager").run("prevision_precio",'{"producto":"limón","mercado":null}'),{product:"limón",market:""});
+  assert.match((await tools("employee").run("prevision_precio",'{"producto":"limón","mercado":null}')).error,/solo puede/);
+});

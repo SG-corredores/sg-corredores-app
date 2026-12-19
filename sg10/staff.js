@@ -1,12 +1,13 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.157";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.157";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.157";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.157";
-import { installOperations } from "./operations.js?v=10.0.0-rc.157";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.157";
-import { installMessages } from "./recados.js?v=10.0.0-rc.157";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.157";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.157";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.158";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.158";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.158";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.158";
+import { installOperations } from "./operations.js?v=10.0.0-rc.158";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.158";
+import { installMessages } from "./recados.js?v=10.0.0-rc.158";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.158";
+import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.158";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.158";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -233,6 +234,30 @@ async function sgMarketForVoice({product,market,date}){
   return {consulta:[product||"mayores subidas y bajadas",market].filter(Boolean).join(" en "),cotizaciones:total,ultimo_informe:briefs?.[0]?.report_date||"ninguno",
     precios:list.slice(0,product?20:12).map(({last,before,move})=>({producto:sgMarketQuoteLabel(last),mercado:last.market,fase:last.stage||"",precio:fmt(last.price)+(/^€/.test(last.unit)?last.unit.slice(1):" ("+last.unit.toLowerCase()+")"),fecha:last.date,...(move!==null?{variacion:(move>0?"sube ":move<0?"baja ":"")+Math.abs(move).toFixed(1).replace(".",",")+" % desde el "+before.date}:{})})),
     ...(total?{}:{aviso:"No hay precio publicado para eso. No lo inventes."})};
+}
+// "Will it go up or down?" for the voice assistant.
+let sgOutlookCache=null;
+async function sgOutlookForVoice({product,market}){
+  if(!sgCanUseMarket())throw Error("Esta cuenta no tiene acceso al radar.");
+  const day=today(),scope=workspace+day;
+  if(sgOutlookCache?.scope!==scope||Date.now()-sgOutlookCache.at>600000){
+    const start=new Date(day+"T12:00:00Z");start.setUTCDate(start.getUTCDate()-90);
+    const {data:briefs,error}=await api.from("sg10_market_briefs").select("report_date,report").eq("workspace_id",workspace).gte("report_date",start.toISOString().slice(0,10)).lte("report_date",day).order("report_date",{ascending:false}).limit(91);
+    if(error)throw Error("No he podido consultar el radar.");
+    sgOutlookCache={scope,at:Date.now(),briefs:briefs||[]};
+  }
+  const base={product:"",market:"",stage:"",date:day,explicit:false},wanted={...base,product,market:market?sgMarketQuestion("precio origen en "+market,day)?.market||sgMarketNorm(market):""},quotes=[];
+  for(const brief of sgOutlookCache.briefs){
+    const target=new Set(sgMarketQuoteRows([brief],wanted));
+    for(const row of sgMarketQuoteRows([brief],base))quotes.push({key:JSON.stringify([sgMarketIdentity(row),row.market,row.stage,row.origin,row.caliber||row.calibre,row.grade||row.quality,row.unit,row.kind]),label:sgMarketQuoteLabel(row),market:row.market,unit:row.unit,type:row.period_type,date:row.date,price:row.price,target:target.has(row),spanish:/^(espana|spain|es|esp)$/.test(sgMarketNorm(row.country))||/\(es\)|^merca|agroejido/.test(sgMarketNorm(row.market))});
+  }
+  const r=priceOutlook(quotes,day),move=v=>v===null?"sin dato anterior para comparar":Math.abs(v)<0.03?"casi igual":(v>0?"ha subido ":"ha bajado ")+Math.round(Math.abs(v)*100)+" %",ten=v=>Math.round(v*10);
+  if(!r.items.length)return {producto:product,aviso:"El radar no tiene precios recientes de ese producto. No inventes una previsión."};
+  return {producto:product,cotizaciones_comparadas:r.measured,ultima_semana:move(r.week),...(r.month!==null?{ultimo_mes:move(r.month)}:{}),...(r.measured>1?{suben:r.rising,bajan:r.falling}:{}),
+    proxima_semana:!r.next?"No hay datos suficientes para orientar.":({up:"lo más probable es que suba",down:"lo más probable es que baje",same:"lo más probable es que siga más o menos igual"})[r.next.likely]||"no hay una dirección clara",
+    ...(r.next?{de_cada_diez_veces_parecidas:{sube:ten(r.next.up),igual:ten(r.next.same),baja:ten(r.next.down)},casos_mirados:r.next.cases}:{}),
+    precios:r.items.slice(0,6).map(x=>({producto:x.label,mercado:x.market.replace(/^UE · National average \(ES\)$/,"media de España"),precio:fmt(x.price)+(/^€/.test(x.unit)?x.unit.slice(1):" ("+x.unit.toLowerCase()+")"),fecha:x.date,semana:move(x.week)})),
+    nota:"Orientación según precios publicados, no una garantía. No tiene en cuenta el tiempo ni las cosechas."};
 }
 async function sgMarketReadQuestion(q){
   if(!sgCanUseMarket())return "El radar de mercado es privado y esta cuenta no tiene acceso.";
@@ -989,7 +1014,7 @@ const aguReady = () => aguLevel || (role === "owner" && user && !user.is_anonymo
 function staffName(id) { return staffNames.get(id); }
 const live = installLive({
   connection:() => ({api,workspace,user,level:aguReady() || "employee"}),
-  data:{ market:sgMarketForVoice, update:row => save("orders",row.data,row.id,row.stamp),
+  data:{ market:sgMarketForVoice, outlook:sgOutlookForVoice, update:row => save("orders",row.data,row.id,row.stamp),
     purchases:row => records.purchases.filter(item => d(item).orderId === row.id && !["Anulado","Cancelado"].includes(d(item).status)),
     bought:row => records.purchases.some(item => d(item).orderId === row.id && !["Anulado","Cancelado"].includes(d(item).status)), orders:() => records.orders, clients:() => records.clients, read:d, today, pending:row => window.sg10QuantityToSource(row), fruit:value => window.sgFruitProduct(value), names:staffName },
   sync:() => sync(true),
@@ -997,7 +1022,28 @@ const live = installLive({
   openClassic:() => classicAgu?.(),
 });
 window.sg10AguLiveSettings = () => { if (["owner","manager"].includes(aguReady())) live.showSettings(); };
-window.openAgu = () => aguReady() && user && !document.body.classList.contains("sg-car") ? live.start() : classicAgu?.();
+// An app left open for hours keeps its old code, while Aguacatín's server side is always the latest.
+let newerRelease = null;
+const lookForRelease = () => { if (!document.hidden) readRelease().then(release => { newerRelease = release.version !== version ? release.version : null; }).catch(() => {}); };
+setTimeout(lookForRelease,15_000);
+setInterval(lookForRelease,5 * 60_000);
+document.addEventListener("visibilitychange",lookForRelease);
+function updateBeforeCall() {
+  // Never over unsaved work, and only once per version in case the published files lag behind.
+  if (!newerRelease || editing || document.querySelector("dialog[open], #dailyDialog:not([hidden])")) return false;
+  try {
+    if (sessionStorage.getItem("sg10-agu-update") === newerRelease) return false;
+    sessionStorage.setItem("sg10-agu-update",newerRelease);
+  } catch { return false; }
+  toast("Hay una versión nueva. Se actualiza sola: vuelve a tocar a Aguacatín en unos segundos.");
+  setTimeout(() => window.sg10ReloadWeb(),1500);
+  return true;
+}
+window.openAgu = () => {
+  if (!aguReady() || !user || document.body.classList.contains("sg-car")) return classicAgu?.();
+  if (!live.active() && updateBeforeCall()) return;
+  live.start();
+};
 
 const messages = installMessages({ say:text => inbox?.say(text), live, names:staffName, pushReady:() => inbox?.pushReady() ?? true, enablePush:() => inbox?.enablePush() });
 
