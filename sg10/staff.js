@@ -1034,6 +1034,7 @@ let staffNames = new Map();
 let aguLevel = null;
 const aguReady = () => aguLevel || (role === "owner" && user && !user.is_anonymous ? "owner" : null);
 function staffName(id) { return staffNames.get(id); }
+window.sgStaffName = staffName;
 const live = installLive({
   connection:() => ({api,workspace,user,level:aguReady() || "employee"}),
   data:{ market:sgMarketForVoice, outlook:sgOutlookForVoice, update:row => save("orders",row.data,row.id,row.stamp),
