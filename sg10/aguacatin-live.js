@@ -116,6 +116,11 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
         return rows.map(row => ({ order: row.order_id, by: row.actor_name, at: row.created_at }));
       },
       learn: item => ask(api.rpc("sg10_agu_learn",{space:workspace,items:[item]})),
+      formats: () => ask(api.from("sg10_manual_pallet_formats").select("product,unit,base,capacity").eq("workspace_id",workspace).limit(1000)),
+      async addFormat(item) {
+        const { error } = await api.from("sg10_manual_pallet_formats").insert({ workspace_id: workspace, ...item });
+        if (error && error.code !== "23505") throw Error(error.code === "42501" ? "No tienes permiso para apuntar formatos." : "No he podido apuntarlo ahora.");
+      },
       forget: said => ask(api.rpc("sg10_agu_forget",{space:workspace,said})),
       learned: () => ask(api.from("sg10_agu_memory").select("heard,means,kind").eq("workspace_id",workspace).order("updated_at",{ascending:false}).limit(60)),
       async update(row) {

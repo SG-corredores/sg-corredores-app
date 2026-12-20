@@ -282,3 +282,15 @@ test("a letter misheard in a product or stall is fixed only when one name is clo
   r = await order("Patatas"); assert.equal(r.corregido,undefined);
   r = await order("Aguacate"); assert.equal(drafts.at(-1).lines[0].product,"Aguacate");
 });
+test("pallet formats: asks for the goods of the day without one, and saves only whole numbers", async () => {
+  const saved = [], line = (product, quantityUnit, boxes, date = "2026-12-20") => ({ data: { clientId: "c1", date, product, boxes, quantityUnit, status: "Pendiente" } });
+  const rows = [line("Puerros","cajas",10),line("Puerros","cajas",5),line("Patatas","sacos",8),line("Limón","pales",2),line("Uva","cajas",3),line("Puerros","cajas",4),line("Kiwi","cajas",9,"2026-12-19")];
+  const make = level => createTools({ level, orders: () => rows, read: x => x.data, today: () => "2026-12-20", fruit: v => v, onDraft() {}, clients: () => [],
+    formats: async () => [{ product: "uva", unit: "cajas", base: "120x100", capacity: 100 }], addFormat: async item => { saved.push(item); } });
+  const r = await make("owner").run("palets_sin_formato",'{"fecha":null}');
+  assert.deepEqual(r.preguntar_primero.map(x => [x.producto,x.unidad,x.pedidas_hoy]),[["Puerros","cajas",19],["Patatas","sacos",8]]);
+  assert.equal((await make("manager").run("apuntar_formato",'{"producto":"Puerros","unidad":"cajas","por_palet":120}')).apuntado,true);
+  assert.deepEqual(saved,[{product:"Puerros",supplier:"",packaging:"",unit:"cajas",base:"120x100",capacity:120}]);
+  assert.ok((await make("owner").run("apuntar_formato",'{"producto":"Puerros","unidad":"cajas","por_palet":12.5}')).error);
+  assert.match((await make("employee").run("palets_sin_formato","{}")).error,/solo puede/);
+});

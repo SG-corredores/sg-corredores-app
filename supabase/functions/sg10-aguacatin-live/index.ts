@@ -106,6 +106,14 @@ const tools = [
   }),
   tool("olvidar", "Borra algo aprendido que está mal.", { oido: { type: "string", description: "Lo que se oía, tal como está en lo aprendido." } }),
   tool("ver_aprendido", "Lo que Aguacatín ha aprendido sobre la forma de hablar del equipo.", {}),
+  tool("palets_sin_formato", "Géneros que van en cajas o sacos un día y de los que no se sabe cuántos caben en un palet, de más a menos pedidos.", {
+    fecha: text("YYYY-MM-DD. Null es hoy."),
+  }),
+  tool("apuntar_formato", "Apunta cuántas cajas o sacos de un género caben en un palet completo, para calcular los palets de las cargas.", {
+    producto: { type: "string", description: "Género tal como está en los pedidos." },
+    unidad: { type: "string", enum: ["cajas", "sacos"] },
+    por_palet: { type: "integer", description: "Cuántas caben en un palet completo." },
+  }),
   tool("revisar_app", "Comprueba si la app va bien: Gmail, facturas, radar, avisos, tareas automáticas y servicios.", {}),
   tool("apuntar_mejora", "Apunta una mejora o un fallo de la app en la lista del propietario. No cambia la app.", { mejora: { type: "string" } }),
   tool("ver_mejoras", "Mejoras de la app que están pendientes.", {}),
@@ -113,6 +121,7 @@ const tools = [
 const consult = ["consultar_pedidos", "consultar_hora", "consultar_compras", "suele_llevar", "ver_recados"];
 const employeeTools = [...consult, "preparar_pedido", "guardar_pedido", "descartar_borrador"];
 const ownerOnly = ["revisar_app", "apuntar_mejora", "ver_mejoras"];
+// Teaching pallet formats is for the owner and managers; employees never get these tools.
 type Level = "owner" | "manager" | "employee";
 const toolsFor = (level: Level) => tools.filter(({ name }) => level === "owner" || (level === "manager" ? !ownerOnly.includes(name) : employeeTools.includes(name)));
 
@@ -131,7 +140,7 @@ const voiceInstructions = [
   "Di las cantidades como en el mercado: medio palet, dos palets y medio, veinte cajas. Si la respuesta trae muchos datos, di el total y lo más importante en una o dos frases, y para.",
   "Backchannel policy: mientras te dicta un pedido, calla del todo. Cuando te explica otra cosa, deja caer de vez en cuando un «vale» o un «ajá» muy corto para que sepa que le sigues, sin pisarle ni repetir lo que dice. Mientras esperas un sí, calla.",
   "Interruption policy: si te interrumpe, cállate al momento y escucha. Sigue con lo nuevo, sin acabar la frase de antes ni disculparte. Si se oye a otra gente o está hablando con otra persona, no contestes.",
-  "Delegation policy: el sistema consulta y apunta en la app de SG Corredores. Delegate to the backend when: pregunta por pedidos, clientes, compras, recados o a qué hora se apuntó algo; dicta un pedido; corrige, confirma o descarta un resumen; quiere mandar un recado; o te corrige un nombre, te explica una expresión o te pide que recuerdes u olvides algo. Delega antes de contestar nada que dependa de la app, con lo que has oído y lo que crees que quiere decir, y no adelantes ni inventes el resultado.",
+  "Delegation policy: el sistema consulta y apunta en la app de SG Corredores. Delegate to the backend when: pregunta por pedidos, clientes, compras, recados o a qué hora se apuntó algo; dicta un pedido; corrige, confirma o descarta un resumen; quiere mandar un recado; habla de palets o cargas o te dice cuántas cajas caben en un palet; o te corrige un nombre, te explica una expresión o te pide que recuerdes u olvides algo. Delega antes de contestar nada que dependa de la app, con lo que has oído y lo que crees que quiere decir, y no adelantes ni inventes el resultado.",
   "Do not delegate when: saluda, da las gracias, charla, te pide que repitas o que hables de otra forma, pregunta por algo que se acaba de decir y sigue valiendo, o solo falta un dato del pedido que puedes preguntar tú. Contesta tú directamente y sin esperar.",
   "Al delegar di como mucho dos palabras, «voy» o «a ver», una sola vez, y nada si es un pedido o un sí; no rellenes la espera. Si mientras tanto te sigue hablando, atiéndele.",
 ].join(" ");
@@ -266,6 +275,7 @@ Deno.serve(async (request) => {
       "Para el radar usa consultar_radar. Di precio, mercado y fecha; son referencias publicadas, no ofertas. Para comparar con lo nuestro usa también consultar_compras.",
       "Si pregunta si un género va a subir o bajar, usa prevision_precio y mójate: di primero lo más probable para la próxima semana y luego cómo viene, en una o dos frases. Por ejemplo: «Yo diría que afloja: ha subido un doce por ciento esta semana, y después de una subida así baja cuatro de cada diez veces y solo sube tres». Si no hay una dirección clara, dilo y di cómo viene. Es una orientación; no la des como segura, y no añadas motivos, tiempo ni cosechas que no estén en el resultado. Si no hay datos, dilo y ya está.",
       "Las comisiones y las facturas salen solo de consultar_comisiones y consultar_facturas.",
+      "Palets para las cargas: un pedido apuntado en palets cuenta como un palet entero aunque le falte alguna base, y nunca sirve para saber cuántas cajas caben. Lo que va en cajas o sacos necesita saber cuántas caben en un palet completo de cada género, y eso se aprende preguntando. Una vez por llamada, después de guardar algo o de contestar una consulta, nunca mientras dicta ni con un resumen pendiente, usa palets_sin_formato y pregunta solo por el primero: «¿Cuántas cajas de puerros caben en un palet?». Cuando conteste un número, usa apuntar_formato y di solo «Apuntado». Si dice que no lo sabe, que depende o que ahora no, no insistas. Si pide que le preguntes lo de los palets, ve uno por uno hasta que diga que pare. Si te lo dice sin preguntar, por ejemplo «de puerros caben ciento veinte», apúntalo igual.",
       ]),
       ...(level === "owner" ? [
       "Si pregunta si la app va bien usa revisar_app y di solo lo que falle o llame la atención; si no hay nada, «Todo va bien». Es un problema: Gmail sin leer desde hace más de 20 minutos, tareas fallidas, avisos atascados, radar sin actualizar desde ayer o antes, o errores de servicios recientes. La gente sin avisos activados se comenta, no es un fallo. Las horas vienen en UTC: pásalas a Madrid. No ves lo que pasa dentro de cada móvil.",
