@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.161"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=10.0.0-rc.161"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.162"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=10.0.0-rc.162"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -2113,7 +2113,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.161"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.162"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -2180,7 +2180,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.161"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.162"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}
@@ -2537,6 +2537,44 @@ body.sg-santi #dailyDialog .sg-entry-row input,body.sg-santi .sg-product-predict
  document.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Enter'){close();hideUnits();}},true);
  document.addEventListener('focusout',()=>requestAnimationFrame(()=>{if(active&&document.activeElement!==active&&!panel?.contains(document.activeElement))close();if(unitInput&&document.activeElement!==unitInput&&!document.activeElement?.closest?.('.sg-entry-unitbar,.sg-unit-current'))hideUnits();}));
  document.addEventListener('change',refreshUnits);window.visualViewport?.addEventListener('resize',()=>{if(active)position();});document.addEventListener('scroll',()=>{if(active)position();},true);
+})();
+</script>
+<script id="sg-numeric-keypad">
+// Some Android keyboards (Samsung's above all) open the letters keyboard in fields marked as numbers.
+// Every price, quantity or kilo field gets the app's own number keypad there. Other devices keep theirs.
+(()=>{
+ if(!/Android/i.test(navigator.userAgent)||!window.matchMedia('(pointer:coarse)').matches)return;
+ const wanted=el=>el instanceof HTMLInputElement&&el.getAttribute('inputmode')==='decimal'&&!el.disabled&&!el.readOnly&&el.inputMode!=='none'&&!el.dataset.sgPad;
+ const prepare=el=>{if(!wanted(el))return;el.dataset.sgPad='1';el.inputMode='none';};
+ const scan=root=>{if(root.nodeType!==1)return;if(root.matches?.('input'))prepare(root);root.querySelectorAll?.('input[inputmode="decimal"]').forEach(prepare);};
+ scan(document.body);
+ new MutationObserver(list=>{for(const m of list){if(m.type==='attributes')prepare(m.target);else m.addedNodes.forEach(scan);}}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['inputmode']});
+ const pad=document.createElement('div');pad.className='sg-price-keypad';pad.hidden=true;pad.setAttribute('role','group');pad.setAttribute('aria-label','Teclado numérico');
+ document.body.append(pad);
+ let field=null,replace=false;
+ const label=el=>el.getAttribute('aria-label')||el.placeholder||el.closest('label')?.textContent?.trim()||(el.id&&document.querySelector('label[for="'+el.id+'"]')?.textContent?.trim())||el.previousElementSibling?.textContent?.trim()||'Número';
+ const nextField=el=>{const all=[...document.querySelectorAll('input:not([type=hidden]):not([disabled]),select,textarea')].filter(x=>x.offsetParent&&(x.dataset.sgPad||!x.readOnly));const i=all.indexOf(el);const scope=el.closest('form,dialog,.card,tr,#dailyDialog')||document.body;return all.slice(i+1).find(x=>scope.contains(x))||null;};
+ const draw=()=>{const half=/½/.test(field.placeholder||'');pad.innerHTML='<div class="sg-price-keypad-head"><b></b><button type="button" data-key="hide" aria-label="Ocultar teclado">⌄</button></div><div class="sg-price-keypad-grid">'+['1','2','3','4','5','6','7','8','9',half?'½':',','0','⌫'].map(k=>'<button type="button" tabindex="-1" data-key="'+k+'"'+(k==='⌫'?' aria-label="Borrar último carácter"':'')+'>'+k+'</button>').join('')+(half?'<button type="button" tabindex="-1" data-key=",">,</button>':'<button type="button" tabindex="-1" data-key="clear">Borrar</button>')+'<button type="button" tabindex="-1" data-key="next" class="primary">'+(nextField(field)?'Siguiente →':'Listo')+'</button></div>';pad.querySelector('b').textContent=label(field).slice(0,40);};
+ const show=el=>{field=el;replace=!!el.value;draw();pad.hidden=false;document.body.classList.add('sg-price-keypad-open');document.body.style.setProperty('--sg-price-keypad-height',Math.ceil(pad.getBoundingClientRect().height)+'px');window.dispatchEvent(new Event('resize'));};
+ const hide=()=>{if(pad.hidden)return;pad.hidden=true;field=null;document.body.classList.remove('sg-price-keypad-open');document.body.style.removeProperty('--sg-price-keypad-height');window.dispatchEvent(new Event('resize'));};
+ const put=key=>{
+  const el=field;if(!el||!el.isConnected||el.disabled)return hide();
+  if(key==='hide'){hide();el.blur();return;}
+  if(key==='next'){const n=nextField(el);el.dispatchEvent(new Event('change',{bubbles:true}));if(n){n.focus();if(!n.dataset.sgPad)hide();}else{hide();el.blur();}return;}
+  let v=el.value;
+  if(key==='clear')v='';
+  else if(key==='⌫')v=replace?'':v.slice(0,-1);
+  else{if(replace)v='';if(key===','){if(/[,.]/.test(v))return;v=(v||'0')+',';}else if(key==='½'){if(v.includes('½')||/[,.]/.test(v))return;v+='½';}else{if(v.endsWith('½'))return;v+=key;}}
+  replace=false;
+  if(el.maxLength>0&&v.length>el.maxLength)return;
+  el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));
+ };
+ pad.addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault();});
+ pad.addEventListener('click',e=>{const k=e.target.closest('[data-key]')?.dataset.key;if(k)put(k);});
+ document.addEventListener('focusin',e=>{const el=e.target;if(el.dataset?.sgPad)show(el);else if(field&&el!==field)hide();},true);
+ document.addEventListener('click',e=>{const el=e.target;if(el.dataset?.sgPad&&pad.hidden)show(el);},true);
+ document.addEventListener('focusout',e=>{if(e.target===field)setTimeout(()=>{if(field===e.target&&document.activeElement!==e.target)hide();},0);},true);
+ document.addEventListener('keydown',e=>{if(!field||e.target!==field)return;if(e.key==='Escape'){e.preventDefault();put('hide');}else if(e.key==='Backspace'||e.key==='Delete'||/^[0-9.,]$/.test(e.key)){e.preventDefault();put(e.key==='Backspace'?'⌫':e.key==='Delete'?'clear':e.key==='.'?',':e.key);}},true);
 })();
 </script>
 </body></html>
