@@ -692,7 +692,7 @@ function sgHome(){
     const open=count===undefined&&route!=='pales'?'sgGo':'go';
     const art=route==='pales'?'<img class="sgtile-art" src="./sg10/palet-madera.jpg" alt="" width="48" height="40">':`<i aria-hidden="true">${icon}</i>`;
     const counter=count===undefined?'':`<strong aria-label="${count} ${label}">${count}</strong>`;
-    return `<button class="sgtile" onclick="${open}('${route}')"><span class="sgtile-top">${art}${counter}</span><b>${title}</b><small>${subtitle}</small></button>`;
+    return `<button class="sgtile" data-route="${route}" onclick="${open}('${route}')"><span class="sgtile-top">${art}${counter}</span><b>${title}</b><small>${subtitle}</small></button>`;
   });
   return `<div class="sgtiles">${cards.join('')}</div>`;
 }
@@ -2257,6 +2257,10 @@ body.sg-santi #sgImport :is(label,button,input,select,textarea){font-size:18px!i
  #app .sgtiles{grid-template-columns:repeat(4,minmax(0,1fr))}
  #app #content .sg10-more-menu{grid-template-columns:repeat(4,minmax(0,1fr))}
  #app #content .sg10-order-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+/* Lo que en un ordenador no hace falta. Con (pointer:fine) no afecta a móviles ni tabletas. */
+@media screen and (min-width:960px) and (hover:hover) and (pointer:fine){
+ #app [data-route="cargas"],.sg10-more-menu [data-route="cargas"]{display:none!important}
 }
 </style><style id="sg-fixed-app-shell">
 @media screen {
