@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.162",
+  "version": "10.0.0-rc.163",
   "news": [
+    "En «¿Quién pide hoy?», al buscar un producto solo sale lo que falta por comprar de cada cliente, con su total. El pedido completo sigue en Pedidos.",
     "Invitaciones de empleados en Android: el enlace de WhatsApp ofrece descargar la app SG y, con otro toque, la abre ya con su acceso, sin PIN. Hace falta la APK rc.66; con una anterior se abre en el navegador.",
     "Invitaciones en iPhone: si el enlace se abre dentro de WhatsApp u otra app, sale un botón «Abrir en Safari» que lo pasa a Safari con un toque, sin copiar ni pegar.",
     "En Android, las casillas de precio, cantidad y kilos abren siempre el teclado numérico de la app, aunque el teclado del móvil (sobre todo el de Samsung) se empeñe en sacar las letras. Tiene coma, borrar y «Siguiente» para pasar a la casilla de al lado.",
