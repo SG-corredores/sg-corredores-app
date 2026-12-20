@@ -1,8 +1,8 @@
 // What Aguacatín may do during a live call. Runs in the app with the user's own
 // session. Saving or sending needs a "sí" heard after the draft was shown, or a tap:
 // the check is here, not in the model.
-import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.159";
-import { usualMissing } from "./order-hints.js?v=10.0.0-rc.159";
+import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.160";
+import { usualMissing } from "./order-hints.js?v=10.0.0-rc.160";
 
 const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apunta(?:lo|la|los|las)(?=$| por favor$| ya$)|esta bien|todo bien|claro que si|(?:guarda|apunta|manda|envia)(?:melo|mela|melos|melas|selo)|(?:manda|envia)(?:lo|la)|hazlo|ponlo|(?:dale|tira|venga|eso)$)\b/;
 const DOUBT = /\b(?:no|espera|cambia|cambialo|quita|quitale|pero|mejor|menos|falta|anade|cancela|en vez|perdon|mas|tambien|ademas|otr[ao]s?|cajas?|pale(?:s|ts?)?|sacos?|kilos?)\b/;
@@ -19,15 +19,25 @@ const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio",
 const EMPLOYEE = [...CONSULT,"preparar_pedido","guardar_pedido","descartar_borrador","descartar_pedido"];
 const ALLOWED = { employee: EMPLOYEE, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
 
-export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, outlook, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, created, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
+export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, outlook, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, created, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, onScreen = () => true, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
   const companies = () => clients().map(row => ({ id: row.id, name: read(row).name || "" }));
-  function company(name) {
+  // A client misheard by a letter or two («Carrilo»). Only when a single client is that close.
+  const GENERIC = ["fruta","frutas","verdura","verduras","fruteria","huerta","hermanos","mercado"];
+  const longWords = value => normalized(value).split(" ").filter(word => word.length >= 5 && !GENERIC.includes(word));
+  function soundsLike(name) {
+    const spoken = longWords(name);
+    const close = companies().filter(item => longWords(item.name).some(word => spoken.some(said => distance(said,word) <= (Math.min(said.length,word.length) > 7 ? 2 : 1))));
+    return close.length === 1 ? close[0] : null;
+  }
+  function company(name, strict = false) {
     const id = matchCompany(String(name || ""),companies());
     if (id) return companies().find(item => item.id === id);
     const query = normalized(name);
     const close = query ? companies().filter(item => normalized(item.name).includes(query)) : [];
     if (close.length === 1) return close[0];
+    const alike = strict || close.length ? null : soundsLike(name);
+    if (alike) return alike;
     throw Error("No sé qué cliente es «" + name + "»." + (close.length ? " Puede ser: " + close.map(item => item.name).join(", ") + "." : " Pregunta el nombre."));
   }
   const day = value => { if (value == null || value === "") return today(); if (!isDay(value)) throw Error("Fecha no válida."); return value; };
@@ -232,7 +242,7 @@ export function createTools({ level = "employee", bought = () => false, purchase
       return { guardado: true, cliente: current.client, resultado: current.after };
     },
     async recordar({ oido, significa, tipo }) {
-      const heardAs = String(oido || "").trim(), means = tipo === "cliente" ? company(significa).name : String(significa || "").trim();
+      const heardAs = String(oido || "").trim(), means = tipo === "cliente" ? company(significa,true).name : String(significa || "").trim();
       if (normalized(heardAs).length < 3 || heardAs.length > 80 || !means || means.length > 160) throw Error("Eso no se puede aprender. Di en pocas palabras qué se oye y qué quiere decir.");
       if (normalized(heardAs) === normalized(means)) return { aprendido: true, nota: "Ya se llama así." };
       const other = companies().find(item => normalized(item.name) === normalized(heardAs));
@@ -317,7 +327,8 @@ export function createTools({ level = "employee", bought = () => false, purchase
       onDraft(draft);
       return { borrador: draft.id, cliente: who.name, fecha, lineas: lines.map(line => amountText(line.boxes,line.quantityUnit) + " de " + line.product
         + (line.price !== null ? " a " + String(line.price).replace(".",",") + " por " + line.priceUnit : "") + (line.supplier ? " en " + line.supplier : "")),
-        siguiente: "Todavía no está guardado. Repite el resumen y pregunta si está bien." };
+        siguiente: onScreen() ? "Todavía no está guardado. Ya lo está viendo en la pantalla: no lo leas ni preguntes nada. Responde solo «Míralo» y espera a que diga que sí, lo corrija o pulse Guardar."
+          : "Todavía no está guardado. Tiene la pantalla apagada: di el resumen una vez, en una frase, y acaba en «¿Lo guardo?»." };
     },
     async guardar_pedido({ borrador }) {
       const { current } = await confirmed(borrador,"pedido");

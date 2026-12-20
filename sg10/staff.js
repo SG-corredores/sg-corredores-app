@@ -1,13 +1,13 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.159";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.159";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.159";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.159";
-import { installOperations } from "./operations.js?v=10.0.0-rc.159";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.159";
-import { installMessages } from "./recados.js?v=10.0.0-rc.159";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.159";
-import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.159";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.159";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.160";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.160";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.160";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.160";
+import { installOperations } from "./operations.js?v=10.0.0-rc.160";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.160";
+import { installMessages } from "./recados.js?v=10.0.0-rc.160";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.160";
+import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.160";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.160";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -670,6 +670,7 @@ function openMore() {
     const button=document.createElement("button");
     button.type="button";
     button.className="secondary";
+    button.dataset.route=target;
     button.textContent=label;
     button.onclick=()=>{
       dialog.close();
@@ -1034,6 +1035,7 @@ let staffNames = new Map();
 let aguLevel = null;
 const aguReady = () => aguLevel || (role === "owner" && user && !user.is_anonymous ? "owner" : null);
 function staffName(id) { return staffNames.get(id); }
+window.sgStaffName = staffName;
 const live = installLive({
   connection:() => ({api,workspace,user,level:aguReady() || "employee"}),
   data:{ market:sgMarketForVoice, outlook:sgOutlookForVoice, update:row => save("orders",row.data,row.id,row.stamp),
@@ -1118,7 +1120,8 @@ function connectScope() {
   liveApi = null;
   history = [];
   orderDraft = null;
-  walkie.setScope(key);
+  // On a computer there is no walkie button, so it must not listen either. Same rule as in Index.html.
+  walkie.setScope(matchMedia("(min-width:960px) and (hover:hover) and (pointer:fine)").matches ? "" : key);
   messages.setScope();
   aguLevel = null;
   if (!key) return;

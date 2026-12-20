@@ -1,6 +1,6 @@
 // Live voice call with Aguacatín (GPT-Live over WebRTC).
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.159";
-import { esc } from "./common.js?v=10.0.0-rc.159";
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.160";
+import { esc } from "./common.js?v=10.0.0-rc.160";
 
 // The Android app keeps the call open with the screen off; a browser only gets a short grace period.
 const NATIVE_CALL = /SGNativeLiveCall\/1/.test(navigator.userAgent), AWAY = 30_000;
@@ -91,7 +91,9 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
     const stillHere = () => { clearTimeout(quiet); quiet = setTimeout(() => finish(preview ? "" : "He colgado porque llevábamos un rato en silencio."),preview ? 9000 : QUIET); };
 
     const ask = async query => { const { data: result, error } = await query; if (error) throw Error("No he podido consultarlo ahora."); return result; };
-    const tools = createTools({ ...data, level: access,
+    // After saving, the lists refresh in the background so the answer does not wait for them.
+    let fresh = Promise.resolve();
+    const tools = createTools({ ...data, level: access, onScreen: () => !document.hidden,
       market: query => data.market(query),
       commissions: (from,to) => ask(api.rpc("sg10_commission_report",{space:workspace,from_day:from,to_day:to})),
       async invoices(from,to) {
@@ -134,7 +136,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
         if (now.user?.id !== account || now.workspace !== workspace) throw Error("La sesión ha cambiado.");
         const { error } = await now.api.rpc("sg10_staff_order",{space:workspace,request,lines});
         if (error) throw Error(error.message);
-        await sync().catch(() => {});
+        fresh = Promise.resolve(sync()).catch(() => {});
       },
       async people() {
         const { data: list, error } = await api.rpc("sg10_message_people",{space:workspace});
@@ -157,7 +159,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
       onDraft(draft, done) {
         const box = at(".draft");
         box.hidden = !draft;
-        if (done) { state(done.kind === "recado" ? "✓ Recado enviado a " + done.person.name : done.kind === "cambio" ? "✓ Cambio guardado" : done.kind === "compra" ? "✓ Compra de " + done.client + " apuntada" : "✓ Pedido de " + done.client + " guardado"); if (done.kind !== "recado") saved(done); }
+        if (done) { state(done.kind === "recado" ? "✓ Recado enviado a " + done.person.name : done.kind === "cambio" ? "✓ Cambio guardado" : done.kind === "compra" ? "✓ Compra de " + done.client + " apuntada" : "✓ Pedido de " + done.client + " guardado"); if (done.kind !== "recado") void fresh.then(() => saved(done)); }
         if (!draft) { box.replaceChildren(); return; }
         const message = draft.kind === "recado", change = draft.kind === "cambio", buying = draft.kind === "compra";
         box.innerHTML = buying ? "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + "</h3><ul>" + draft.lines.map(line => "<li><b>" + esc(line.name) + "</b>: " + esc(line.text) + "</li>").join("") + "</ul>"
@@ -208,6 +210,8 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
         const now = turn(id);
         now.calls++;
         state("Mirando…");
+        // Anything that reads the lists waits for the last save to be in them.
+        if (!["preparar_pedido","guardar_pedido"].includes(event.item.name)) await fresh;
         const output = await tools.run(event.item.name,event.item.arguments);
         note("Sistema",(event.item.name + " " + (event.item.arguments || "")).slice(0,500) + (output?.error ? " → " + output.error : " → bien"));
         if (!active()) return;

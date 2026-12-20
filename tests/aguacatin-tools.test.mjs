@@ -251,3 +251,20 @@ test("the price outlook gives frequencies and stays silent without data", async 
   assert.deepEqual(await tools("manager").run("prevision_precio",'{"producto":"limón","mercado":null}'),{product:"limón",market:""});
   assert.match((await tools("employee").run("prevision_precio",'{"producto":"limón","mercado":null}')).error,/solo puede/);
 });
+test("an order goes to the screen and is not read aloud, unless the screen is off", async () => {
+  let visible = true;
+  const tools = createTools({ orders: () => [], read: item => item.data, today: () => "2026-12-19", fruit: value => value, onDraft() {}, onScreen: () => visible, clients: () => [row("c1",{name:"Carrillo"}),row("c2",{name:"Fuentes"})] });
+  const order = cliente => tools.run("preparar_pedido",JSON.stringify({cliente,fecha:"2026-12-20",lineas:[{producto:"Limas",cantidad:20,unidad:"cajas",precio:null,unidad_precio:null,puesto:null}]}));
+  assert.match((await order("Carrillo")).siguiente,/no lo leas.*solo «Míralo»/);
+  visible = false;
+  assert.match((await order("Carrillo")).siguiente,/di el resumen/);
+});
+test("a client misheard by a letter is understood only when nothing else is close", async () => {
+  const make = names => createTools({ level: "owner", orders: () => [], read: item => item.data, today: () => "2026-12-19", onDraft() {}, learn: async () => {}, clients: () => names.map((name,i) => row("c" + i,{name})) });
+  const who = (names, cliente) => make(names).run("suele_llevar",JSON.stringify({cliente,fecha:null}));
+  assert.equal((await who(["Carrillo","Fuentes"],"Carrilo")).cliente,"Carrillo");
+  assert.equal((await who(["Fuentes","Fuertes"],"Fuertes")).cliente,"Fuertes");
+  assert.match((await who(["Fuentes","Fuertes"],"Fuerntes")).error,/No sé qué cliente/);
+  assert.match((await who(["Carrillo","Fuentes"],"Mercadona")).error,/No sé qué cliente/);
+  assert.match((await make(["Carrillo"]).run("recordar",JSON.stringify({oido:"el de abajo",significa:"Carrilo",tipo:"cliente"}))).error,/No sé qué cliente/);
+});
