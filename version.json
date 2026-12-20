@@ -1,7 +1,7 @@
 {
   "version": "10.0.0-rc.160",
   "news": [
-    "En el ordenador ya no salen las Cargas, ni en Inicio ni en Más. En móviles y tabletas siguen igual.",
+    "En el ordenador ya no salen Cargas, Recepción, Palets, Modo coche ni el walkie-talkie, que allí tampoco suena. En móviles y tabletas todo sigue igual.",
     "Ajustes muestra el nombre del empleado en Cuenta, para ver enseguida de quién es cada móvil.",
     "Aguacatín va al grano con los pedidos: lo que se le dicta sale directamente en la pantalla, sin repetirlo en voz alta ni preguntar. Se guarda al decir «sí» o pulsar Guardar. Si la pantalla está apagada, lo lee una vez. Entiende nombres de cliente mal oídos por una letra cuando solo puede ser uno, y confirma el guardado sin esperar a que se recargue la lista.",
     "Aguacatín da los precios en origen: entiende «origen», «subastas», «Almería», «España» o «extranjero», dice el precio de cada subasta de menor a mayor y avisa de qué día es lo último que ha llegado. En Radar, Precios en origen, hay botones para abrir todas las pizarras de Almería, Granada, Murcia y Alicante.",

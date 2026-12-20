@@ -1120,7 +1120,8 @@ function connectScope() {
   liveApi = null;
   history = [];
   orderDraft = null;
-  walkie.setScope(key);
+  // On a computer there is no walkie button, so it must not listen either. Same rule as in Index.html.
+  walkie.setScope(matchMedia("(min-width:960px) and (hover:hover) and (pointer:fine)").matches ? "" : key);
   messages.setScope();
   aguLevel = null;
   if (!key) return;
