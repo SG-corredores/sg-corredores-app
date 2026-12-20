@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.159",
+  "version": "10.0.0-rc.160",
   "news": [
+    "Aguacatín va al grano con los pedidos: lo que se le dicta sale directamente en la pantalla, sin repetirlo en voz alta ni preguntar. Se guarda al decir «sí» o pulsar Guardar. Si la pantalla está apagada, lo lee una vez. Entiende nombres de cliente mal oídos por una letra cuando solo puede ser uno, y confirma el guardado sin esperar a que se recargue la lista.",
     "Aguacatín da los precios en origen: entiende «origen», «subastas», «Almería», «España» o «extranjero», dice el precio de cada subasta de menor a mayor y avisa de qué día es lo último que ha llegado. En Radar, Precios en origen, hay botones para abrir todas las pizarras de Almería, Granada, Murcia y Alicante.",
     "Aguacatín dice si un género va a subir o bajar la próxima semana: mira cómo viene en los mercados del radar y qué pasó otras veces después de un movimiento parecido. Es una orientación con su frecuencia de acierto, no una garantía.",
     "Aguacatín apunta lo que se le dice sin preguntar si ya estaba apuntado: «otras veinte cajas» son veinte más. Y se le puede preguntar a qué hora se metió un producto, quién lo apuntó o qué se metió sobre una hora.",
