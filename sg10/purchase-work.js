@@ -864,7 +864,7 @@
   }
   // Boxes or sacks per pallet, asked here in Cargas to whoever can teach it (owner and managers).
   // Lines ordered in pallets count as whole pallets and never teach this.
-  let palletFormats = null, palletFormatRows = [], palletFormatsScope = "", palletFormatsLoading = false;
+  let palletFormats = null, palletFormatRows = [], palletFormatsScope = "", palletFormatsLoading = false, palletTeacher = false;
   const formatKey = (product, unit) => String(product || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ") + "|" + unit;
   const palletName = x => [x.product,x.variety,x.caliber || x.calibre].map(v => String(v || "").trim()).filter(Boolean).join(" ");
   async function loadPalletFormats() {
@@ -872,8 +872,13 @@
     if (palletFormatsLoading || (palletFormats && palletFormatsScope === key)) return;
     palletFormatsLoading = true;
     try {
-      const { data, error } = await api.from("sg10_manual_pallet_formats").select("id,product,unit,base,capacity,packaging,supplier,created_at").eq("workspace_id",workspace).eq("base","120x100").order("product").limit(2000);
+      const [{ data, error }, allowed] = await Promise.all([
+        api.from("sg10_manual_pallet_formats").select("id,product,unit,base,capacity,packaging,supplier,created_at").eq("workspace_id",workspace).eq("base","120x100").order("product").limit(2000),
+        api.rpc("sg10_can_teach_pallets",{space:workspace}),
+      ]);
       if (error || scope() !== key) return;
+      // Before the database rule exists, owners and managers keep their access.
+      palletTeacher = allowed.error ? Boolean(window.sg10CanTeachPallets?.()) : allowed.data === true;
       palletFormatRows = data || []; palletFormats = new Set(palletFormatRows.map(row => formatKey(row.product,row.unit))); palletFormatsScope = key;
       if (["cargas","formatos"].includes(page) && !document.querySelector("dialog[open]")) render();
     } finally { palletFormatsLoading = false; }
@@ -894,8 +899,8 @@
     + '<input inputmode="decimal" aria-label="' + esc(item.unit === "sacos" ? "Sacos por palet" : "Cajas por palet") + '" placeholder="' + (item.unit === "sacos" ? "Sacos" : "Cajas") + '" data-format-amount>'
     + '<button type="button" data-format-save data-product="' + esc(item.product) + '" data-unit="' + esc(item.unit) + '">Guardar</button></div>';
   function formatQuestions(day) {
-    if (!window.sg10CanTeachPallets?.()) return "";
     if (!palletFormats || palletFormatsScope !== scope()) { void loadPalletFormats(); return ""; }
+    if (!palletTeacher) return "";
     const list = missingFormats(day, day);
     if (!list.length) return "";
     return '<details class="card sg-pallet-formats" open><summary><strong>Palets: ¿cuántas caben?</strong> · faltan ' + list.length + ' géneros de hoy</summary>'
@@ -906,7 +911,7 @@
   // Tab with every format: add, remove, and what is still missing from the last 30 days.
   function formatsPage() {
     if (!palletFormats || palletFormatsScope !== scope()) { void loadPalletFormats(); return '<section class="card"><h2>Formatos de palet</h2><p>Cargando…</p></section>'; }
-    const editor = window.sg10CanTeachPallets?.(), today = sgClientDate();
+    const editor = palletTeacher, today = sgClientDate();
     const from = new Date(Date.parse(today + "T12:00:00Z") - 30 * 864e5).toISOString().slice(0,10);
     const missing = editor ? missingFormats(from, today) : [];
     const known = [...new Set(records.orders.map(row => palletName(d(row))).filter(Boolean))].slice(0,800);
@@ -930,7 +935,7 @@
     if (!Number.isInteger(amount) || amount < 1 || amount > 10000) { if (status) status.textContent = "Pon cuántas caben, un número entero."; return false; }
     const key = scope();
     const { error } = await api.from("sg10_manual_pallet_formats").insert({ workspace_id: workspace, product, supplier: "", packaging: "", unit, base: "120x100", capacity: amount });
-    if (error && error.code !== "23505") throw Error(error.code === "42501" ? "Solo Hugo o un encargado pueden apuntarlo." : "No se ha podido guardar.");
+    if (error && error.code !== "23505") throw Error(error.code === "42501" ? "No tienes permiso para apuntar formatos." : "No se ha podido guardar.");
     if (scope() !== key) return false;
     palletFormatsScope = ""; await loadPalletFormats();
     // If the list could not be read again, still hide what was just saved.
@@ -961,7 +966,7 @@
       }
       const key = scope();
       const { data, error } = await api.from("sg10_manual_pallet_formats").delete().eq("workspace_id",workspace).eq("id",remove.dataset.formatDelete).select("id");
-      if (error || !data?.length) throw Error(error?.code === "42501" || !data?.length ? "Solo Hugo o un encargado pueden borrarlo." : "No se ha podido borrar.");
+      if (error || !data?.length) throw Error(error?.code === "42501" || !data?.length ? "No tienes permiso para borrar formatos." : "No se ha podido borrar.");
       if (scope() !== key) return;
       palletFormatsScope = ""; await loadPalletFormats(); toast("Formato borrado."); render();
     } catch (error) { if (status) status.textContent = error.message; button.disabled = false; }
