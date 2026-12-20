@@ -111,6 +111,12 @@ export function createTools({ level = "employee", bought = () => false, purchase
   }
   // A letter lost in the noise: what was heard is compared with the goods and stalls already used.
   // Only a single close name counts; the draft shows the change so it can be corrected before saving.
+  // Of the close names, the closest, if only one is that close.
+  const closest = (said, list, id = item => item[0]) => {
+    const scored = list.map(item => [distance(said,id(item)),item]), best = Math.min(...scored.map(item => item[0]));
+    const top = scored.filter(item => item[0] === best);
+    return top.length === 1 ? top[0][1] : null;
+  };
   const near = (a, b) => a.length >= 5 && b.length >= 5 && a !== b && distance(a,b) <= (Math.min(a.length,b.length) > 7 ? 2 : 1);
   function goods() {
     const names = new Map(), words = new Map();
@@ -126,14 +132,16 @@ export function createTools({ level = "employee", bought = () => false, purchase
     const { names, words } = goods(), id = normalized(said);
     if (!id || names.has(id)) return { name: said };
     const whole = [...names].filter(([other]) => near(id,other));
-    if (whole.length === 1) return { name: whole[0][1].name, from: said };
+    const one = whole.length ? closest(id,whole) : null;
+    if (one) return { name: one[1].name, from: said };
     let changed = false;
     const fixed = said.split(/\s+/).map(word => {
       const w = normalized(word);
       if (!w || words.has(w)) return word;
       const close = [...words].filter(([other]) => near(w,other));
-      if (close.length !== 1) return word;
-      changed = true; return close[0][1].word;
+      const one = close.length ? closest(w,close) : null;
+      if (!one) return word;
+      changed = true; return one[1].word;
     }).join(" ");
     return changed ? { name: fixed, from: said } : { name: said };
   }
@@ -142,8 +150,9 @@ export function createTools({ level = "employee", bought = () => false, purchase
     if (!name) return { name: "" };
     const known = stalls(), usual = known.get(key(name));
     if (usual) return { name: usual };
-    const close = [...known].filter(([other]) => distance(key(name),other) <= (key(name).length > 6 ? 2 : 1)).map(item => item[1]);
-    return close.length === 1 ? { name: close[0], from: name } : { name, close: close.slice(0,3) };
+    const close = [...known].filter(([other]) => distance(key(name),other) <= (key(name).length > 6 ? 2 : 1));
+    const one = close.length ? closest(key(name),close) : null;
+    return one ? { name: one[1], from: name } : { name, close: close.map(item => item[1]).slice(0,3) };
   }
   const fixNote = (from, to) => "Entendido «" + from + "» como «" + to + "». Si no es así, corrígelo antes de guardar.";
   function prepareBuy({ cliente, fecha, productos }) {
