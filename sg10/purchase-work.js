@@ -917,9 +917,9 @@
     const known = [...new Set(records.orders.map(row => palletName(d(row))).filter(Boolean))].slice(0,800);
     return '<section class="card sg-pallet-formats" id="sgFormats"><h2>Formatos de palet</h2>'
       + '<p class="muted">Cuántas cajas o sacos de cada género caben en un palet completo (base 120×100). Sirve para calcular los palets de las cargas. Lo pedido en palets cuenta siempre como un palet entero.</p>'
-      + (editor ? '<h3>Añadir</h3><div style="display:grid;grid-template-columns:1fr 7em 6.5em auto;gap:8px;align-items:end"><label>Género<input list="sgFormatProducts" data-new-product placeholder="Ej. Puerros"></label>'
-        + '<label>Unidad<select data-new-unit><option value="cajas">Cajas</option><option value="sacos">Sacos</option></select></label>'
-        + '<label>Por palet<input inputmode="decimal" data-new-amount placeholder="120"></label><button type="button" data-format-add>Añadir</button></div>'
+      + (editor ? '<h3>Añadir</h3><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end"><label style="flex:1 1 14em;min-width:0">Género<input list="sgFormatProducts" data-new-product placeholder="Ej. Puerros"></label>'
+        + '<label style="flex:0 1 7em">Unidad<select data-new-unit><option value="cajas">Cajas</option><option value="sacos">Sacos</option></select></label>'
+        + '<label style="flex:0 1 6.5em">Por palet<input inputmode="decimal" data-new-amount placeholder="120"></label><button type="button" data-format-add>Añadir</button></div>'
         + '<datalist id="sgFormatProducts">' + known.map(name => '<option value="' + esc(name) + '">').join("") + '</datalist>' : "")
       + '<p role="status" data-format-status></p>'
       + (missing.length ? '<h3>Faltan por apuntar · ' + missing.length + '</h3><p class="muted">Géneros pedidos en cajas o sacos en los últimos 30 días, de más a menos pedidos.</p>' + missing.slice(0,25).map(item => formatRow(item, item.lines + " pedidos · " + item.unit)).join("") : "")
