@@ -1,8 +1,8 @@
 // What Aguacatín may do during a live call. Runs in the app with the user's own
 // session. Saving or sending needs a "sí" heard after the draft was shown, or a tap:
 // the check is here, not in the model.
-import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.160";
-import { usualMissing } from "./order-hints.js?v=10.0.0-rc.160";
+import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.161";
+import { usualMissing } from "./order-hints.js?v=10.0.0-rc.161";
 
 const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apunta(?:lo|la|los|las)(?=$| por favor$| ya$)|esta bien|todo bien|claro que si|(?:guarda|apunta|manda|envia)(?:melo|mela|melos|melas|selo)|(?:manda|envia)(?:lo|la)|hazlo|ponlo|(?:dale|tira|venga|eso)$)\b/;
 const DOUBT = /\b(?:no|espera|cambia|cambialo|quita|quitale|pero|mejor|menos|falta|anade|cancela|en vez|perdon|mas|tambien|ademas|otr[ao]s?|cajas?|pale(?:s|ts?)?|sacos?|kilos?)\b/;
@@ -96,15 +96,65 @@ export function createTools({ level = "employee", bought = () => false, purchase
     for (const [name] of [...count].sort((a,b) => b[1] - a[1])) if (!usual.has(key(name))) usual.set(key(name),name);
     return usual;
   }
+  // Letters changed, missing, extra or swapped («patatsa») count as one each.
   function distance(a, b) {
-    let previous = Array.from({length: b.length + 1},(_,i) => i);
+    let before = [], previous = Array.from({length: b.length + 1},(_,i) => i);
     for (let i = 1; i <= a.length; i++) {
       const next = [i];
-      for (let j = 1; j <= b.length; j++) next[j] = Math.min(previous[j] + 1,next[j - 1] + 1,previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      previous = next;
+      for (let j = 1; j <= b.length; j++) {
+        next[j] = Math.min(previous[j] + 1,next[j - 1] + 1,previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j],before[j - 2] + 1);
+      }
+      before = previous; previous = next;
     }
     return previous[b.length];
   }
+  // A letter lost in the noise: what was heard is compared with the goods and stalls already used.
+  // Only a single close name counts; the draft shows the change so it can be corrected before saving.
+  // Of the close names, the closest, if only one is that close.
+  const closest = (said, list, id = item => item[0]) => {
+    const scored = list.map(item => [distance(said,id(item)),item]), best = Math.min(...scored.map(item => item[0]));
+    const top = scored.filter(item => item[0] === best);
+    return top.length === 1 ? top[0][1] : null;
+  };
+  const near = (a, b) => a.length >= 5 && b.length >= 5 && a !== b && distance(a,b) <= (Math.min(a.length,b.length) > 7 ? 2 : 1);
+  function goods() {
+    const names = new Map(), words = new Map();
+    for (const row of orders()) {
+      const name = String(read(row).product || "").trim(); if (!name) continue;
+      const id = normalized(name); names.set(id,{ name, times: (names.get(id)?.times || 0) + 1 });
+      for (const word of name.split(/\s+/)) { const w = normalized(word); if (w.length >= 5) words.set(w,{ word, times: (words.get(w)?.times || 0) + 1 }); }
+    }
+    for (const map of [names,words]) for (const [id,item] of map) if (item.times < 2) map.delete(id);
+    return { names, words };
+  }
+  function fixProduct(said) {
+    const { names, words } = goods(), id = normalized(said);
+    if (!id || names.has(id)) return { name: said };
+    const whole = [...names].filter(([other]) => near(id,other));
+    const one = whole.length ? closest(id,whole) : null;
+    if (one) return { name: one[1].name, from: said };
+    let changed = false;
+    const fixed = said.split(/\s+/).map(word => {
+      const w = normalized(word);
+      if (!w || words.has(w)) return word;
+      const close = [...words].filter(([other]) => near(w,other));
+      const one = close.length ? closest(w,close) : null;
+      if (!one) return word;
+      changed = true; return one[1].word;
+    }).join(" ");
+    return changed ? { name: fixed, from: said } : { name: said };
+  }
+  function fixStall(said) {
+    const name = String(said || "").trim().slice(0,160);
+    if (!name) return { name: "" };
+    const known = stalls(), usual = known.get(key(name));
+    if (usual) return { name: usual };
+    const close = [...known].filter(([other]) => distance(key(name),other) <= (key(name).length > 6 ? 2 : 1));
+    const one = close.length ? closest(key(name),close) : null;
+    return one ? { name: one[1], from: name } : { name, close: close.map(item => item[1]).slice(0,3) };
+  }
+  const fixNote = (from, to) => "Entendido «" + from + "» como «" + to + "». Si no es así, corrígelo antes de guardar.";
   function prepareBuy({ cliente, fecha, productos }) {
     const who = company(cliente), date = day(fecha);
     if (!Array.isArray(productos) || !productos.length || productos.length > 30) throw Error("Di entre 1 y 30 productos.");
@@ -112,11 +162,10 @@ export function createTools({ level = "employee", bought = () => false, purchase
     const stall = value => {
       const name = String(value || "").trim().slice(0,160);
       if (!name) return null;
-      const usual = known.get(key(name));
-      if (usual) return usual;
-      const near = [...known].filter(([other]) => distance(key(name),other) <= (key(name).length > 6 ? 2 : 1)).map(item => item[1]).slice(0,3);
-      notes.add("«" + name + "» no está entre los puestos conocidos" + (near.length ? "; se parece a " + near.join(" o ") + ". Pregunta cuál es." : ". Dilo tal cual en el resumen."));
-      return name;
+      const found = fixStall(name);
+      if (found.from) notes.add(fixNote(found.from,found.name));
+      else if (!known.get(key(name))) notes.add("«" + name + "» no está entre los puestos conocidos" + (found.close.length ? "; se parece a " + found.close.join(" o ") + ". Pregunta cuál es." : ". Dilo tal cual en el resumen."));
+      return found.name;
     };
     for (const { producto, puestos } of productos) {
       if (!Array.isArray(puestos) || !puestos.length || puestos.length > 12) throw Error("Falta el puesto de " + producto + ".");
@@ -312,20 +361,23 @@ export function createTools({ level = "employee", bought = () => false, purchase
       if (!isDay(fecha)) throw Error("Pregunta para qué día es.");
       if (fecha < today()) throw Error("Esa fecha ya ha pasado. Pregunta el día.");
       if (!Array.isArray(lineas) || !lineas.length || lineas.length > 30) throw Error("El pedido debe tener entre 1 y 30 productos.");
+      const notes = [];
       const lines = lineas.map(line => {
-        const product = fruit(String(line.producto || "").trim().slice(0,120)), amount = Number(line.cantidad), unit = line.unidad;
+        const heardProduct = fixProduct(String(line.producto || "").trim().slice(0,120)), heardStall = fixStall(line.puesto);
+        for (const item of [heardProduct,heardStall]) if (item.from) notes.push(fixNote(item.from,item.name));
+        const product = fruit(heardProduct.name), amount = Number(line.cantidad), unit = line.unidad;
         if (!product) throw Error("Falta el producto.");
         if (!["cajas","pales","sacos","kg"].includes(unit)) throw Error("Falta la unidad de " + product + ".");
         if (!(amount > 0) || amount > 100000 || (unit === "pales" && !Number.isInteger(amount * 2))) throw Error("Revisa la cantidad de " + product + ".");
         const price = line.precio ?? null;
         if (price !== null && (!(price >= 0) || Math.abs(price * 100 - Math.round(price * 100)) > 1e-6)) throw Error("Revisa el precio de " + product + ".");
         return { clientId: who.id, date: fecha, product, variety: "", quantityUnit: unit, boxes: amount, price, priceUnit: line.unidad_precio || "kg",
-          supplier: String(line.puesto || "").trim().slice(0,160), sourceMessage: "", status: "Pendiente" };
+          supplier: heardStall.name, sourceMessage: "", status: "Pendiente" };
       });
       heard = "";
-      draft = { kind: "pedido", id: crypto.randomUUID().slice(0,8), request: crypto.randomUUID(), client: who.name, date: fecha, lines, saving: null };
+      draft = { kind: "pedido", id: crypto.randomUUID().slice(0,8), request: crypto.randomUUID(), client: who.name, date: fecha, lines, notes, saving: null };
       onDraft(draft);
-      return { borrador: draft.id, cliente: who.name, fecha, lineas: lines.map(line => amountText(line.boxes,line.quantityUnit) + " de " + line.product
+      return { borrador: draft.id, cliente: who.name, fecha, ...(notes.length ? { corregido: notes } : {}), lineas: lines.map(line => amountText(line.boxes,line.quantityUnit) + " de " + line.product
         + (line.price !== null ? " a " + String(line.price).replace(".",",") + " por " + line.priceUnit : "") + (line.supplier ? " en " + line.supplier : "")),
         siguiente: onScreen() ? "Todavía no está guardado. Ya lo está viendo en la pantalla: no lo leas ni preguntes nada. Responde solo «Míralo» y espera a que diga que sí, lo corrija o pulse Guardar."
           : "Todavía no está guardado. Tiene la pantalla apagada: di el resumen una vez, en una frase, y acaba en «¿Lo guardo?»." };
