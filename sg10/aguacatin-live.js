@@ -1,6 +1,6 @@
 // Live voice call with Aguacatín (GPT-Live over WebRTC).
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.160";
-import { esc } from "./common.js?v=10.0.0-rc.160";
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.161";
+import { esc } from "./common.js?v=10.0.0-rc.161";
 
 // The Android app keeps the call open with the screen off; a browser only gets a short grace period.
 const NATIVE_CALL = /SGNativeLiveCall\/1/.test(navigator.userAgent), AWAY = 30_000;
@@ -166,7 +166,7 @@ export function installLive({ connection, data, sync, saved, openClassic }) {
           + draft.notes.map(note => "<p>⚠ " + esc(note.replace(/\. (?:Dilo tal cual en el resumen|Pregunta cuál es)\.$/,".")) + "</p>").join("") + '<div><button type="button" class="no">No apuntar</button><button type="button" class="yes">Apuntar</button></div>' : change ? "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + '</h3><ul><li>Antes: ' + esc(draft.before) + "</li><li><b>" + (draft.cancel ? "Se anula" : "Ahora: " + esc(draft.after)) + '</b></li></ul><div><button type="button" class="no">No cambiar</button><button type="button" class="yes">' + (draft.cancel ? "Anular" : "Cambiar") + "</button></div>" : message ? "<h3>Recado para " + esc(draft.person.name) + '</h3><p style="font-size:18px;margin:0 0 12px">' + esc(draft.text)
           + '</p><div><button type="button" class="no">No enviar</button><button type="button" class="yes">Enviar</button></div>' : "<h3>" + esc(draft.client) + " · " + esc(draft.date.split("-").reverse().join("/")) + "</h3><ul>" + draft.lines.map(line =>
           "<li>" + esc(amountText(line.boxes,line.quantityUnit) + " · " + line.product + (line.price !== null ? " · " + String(line.price).replace(".",",") + " €/" + line.priceUnit : "")
-            + (line.supplier ? " · " + line.supplier : "")) + "</li>").join("") + '</ul><div><button type="button" class="no">No guardar</button><button type="button" class="yes">Guardar</button></div>';
+            + (line.supplier ? " · " + line.supplier : "")) + "</li>").join("") + "</ul>" + (draft.notes || []).map(note => "<p>⚠ " + esc(note) + "</p>").join("") + '<div><button type="button" class="no">No guardar</button><button type="button" class="yes">Guardar</button></div>';
         box.querySelector(".no").onclick = () => { tools.discard(); tell("El usuario ha descartado el borrador en la pantalla. No se ha guardado ni enviado."); };
         box.querySelector(".yes").onclick = async event => {
           event.target.disabled = true;

@@ -188,7 +188,8 @@ test("mistakes are asked, never guessed", async () => {
   assert.match((await ask("limón",part("Gamero",2,null,null,"cajas"))).error,/apuntado como 3 palets/);
   assert.match((await ask("limón",part(null))).error,/Falta el puesto/);
   assert.match((await ask("kiwi",part("Gamero"))).error,/No encuentro/);
-  assert.match((await ask("limón",part("Gamera"))).avisos[0],/se parece a Gamero/);
+  assert.match((await ask("limón",part("Gamera"))).avisos[0],/«Gamera» como «Gamero»/);
+  assert.match((await ask("limón",part("Pyero"))).avisos[0],/«Pyero» como «Peyro»/);
   assert.match((await market({supplier:"Peyro"}).ask("limón",part("Gamero"))).avisos[0],/estaba en Peyro y pasa a Gamero/);
 });
 test("a price can be added later to what was bought", async () => {
@@ -267,4 +268,17 @@ test("a client misheard by a letter is understood only when nothing else is clos
   assert.match((await who(["Fuentes","Fuertes"],"Fuerntes")).error,/No sé qué cliente/);
   assert.match((await who(["Carrillo","Fuentes"],"Mercadona")).error,/No sé qué cliente/);
   assert.match((await make(["Carrillo"]).run("recordar",JSON.stringify({oido:"el de abajo",significa:"Carrilo",tipo:"cliente"}))).error,/No sé qué cliente/);
+});
+test("a letter misheard in a product or stall is fixed only when one name is close, and shown", async () => {
+  const drafts = [], line = (product, supplier = "") => ({ data: { clientId: "c1", date: "2026-12-01", product, supplier, boxes: 1, quantityUnit: "cajas", status: "Pendiente" } });
+  const history = [line("Patatas","Gamero"),line("Patatas","Gamero"),line("Tomate rama","Peyro"),line("Tomate rama","Peyro"),line("Pera","Salas"),line("Pera","Salas"),line("Piña","Salas"),line("Piña")];
+  const tools = createTools({ orders: () => history, read: x => x.data, today: () => "2026-12-19", fruit: v => v, onDraft: d => drafts.push(d), clients: () => [row("c1",{name:"Carrillo"})] });
+  const order = (producto, puesto = null) => tools.run("preparar_pedido",JSON.stringify({cliente:"Carrillo",fecha:"2026-12-20",lineas:[{producto,cantidad:2,unidad:"cajas",precio:null,unidad_precio:null,puesto}]}));
+  let r = await order("patatsa","Gamera");
+  assert.deepEqual([drafts.at(-1).lines[0].product,drafts.at(-1).lines[0].supplier],["Patatas","Gamero"]);
+  assert.equal(r.corregido.length,2); assert.match(drafts.at(-1).notes[0],/«patatsa» como «Patatas»/);
+  r = await order("tomate rana"); assert.equal(drafts.at(-1).lines[0].product,"Tomate rama");
+  r = await order("Pira"); assert.equal(drafts.at(-1).lines[0].product,"Pira"); assert.equal(r.corregido,undefined);
+  r = await order("Patatas"); assert.equal(r.corregido,undefined);
+  r = await order("Aguacate"); assert.equal(drafts.at(-1).lines[0].product,"Aguacate");
 });

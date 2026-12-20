@@ -1,13 +1,13 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.160";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.160";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.160";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.160";
-import { installOperations } from "./operations.js?v=10.0.0-rc.160";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.160";
-import { installMessages } from "./recados.js?v=10.0.0-rc.160";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.160";
-import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.160";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.160";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.161";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.161";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.161";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.161";
+import { installOperations } from "./operations.js?v=10.0.0-rc.161";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.161";
+import { installMessages } from "./recados.js?v=10.0.0-rc.161";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.161";
+import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.161";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.161";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
