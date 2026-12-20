@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.163",
+  "version": "10.0.0-rc.164",
   "news": [
+    "Cargas pregunta cuántas cajas o sacos de cada género caben en un palet: arriba salen los géneros del día que aún no lo tienen, con una casilla y Guardar. Aguacatín ya no lo pregunta en la llamada. Nueva pestaña Más → Formatos de palet: todos los géneros con cuántas caben por palet, para añadir, borrar y ver los que faltan.",
     "Aguacatín aprende cuántas cajas o sacos de cada género caben en un palet: una vez por llamada, a Hugo o a un encargado, pregunta por el género más pedido del día que aún no tenga formato. Con eso las Cargas calculan los palets de lo que va en cajas. Lo pedido en palets sigue contando como un palet entero.",
     "En «¿Quién pide hoy?», al buscar un producto solo sale lo que falta por comprar de cada cliente, con su total. El pedido completo sigue en Pedidos.",
     "Invitaciones de empleados en Android: el enlace de WhatsApp ofrece descargar la app SG y, con otro toque, la abre ya con su acceso, sin PIN. Hace falta la APK rc.66; con una anterior se abre en el navegador.",

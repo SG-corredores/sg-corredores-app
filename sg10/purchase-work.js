@@ -862,6 +862,110 @@
       }).join("");
     }).join("");
   }
+  // Boxes or sacks per pallet, asked here in Cargas to whoever can teach it (owner and managers).
+  // Lines ordered in pallets count as whole pallets and never teach this.
+  let palletFormats = null, palletFormatRows = [], palletFormatsScope = "", palletFormatsLoading = false;
+  const formatKey = (product, unit) => String(product || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ") + "|" + unit;
+  const palletName = x => [x.product,x.variety,x.caliber || x.calibre].map(v => String(v || "").trim()).filter(Boolean).join(" ");
+  async function loadPalletFormats() {
+    const key = scope();
+    if (palletFormatsLoading || (palletFormats && palletFormatsScope === key)) return;
+    palletFormatsLoading = true;
+    try {
+      const { data, error } = await api.from("sg10_manual_pallet_formats").select("id,product,unit,base,capacity,packaging,supplier,created_at").eq("workspace_id",workspace).eq("base","120x100").order("product").limit(2000);
+      if (error || scope() !== key) return;
+      palletFormatRows = data || []; palletFormats = new Set(palletFormatRows.map(row => formatKey(row.product,row.unit))); palletFormatsScope = key;
+      if (["cargas","formatos"].includes(page) && !document.querySelector("dialog[open]")) render();
+    } finally { palletFormatsLoading = false; }
+  }
+ function missingFormats(from, to) {
+    const wanted = new Map();
+    for (const row of records.orders) {
+      const x = d(row), unit = x.quantityUnit || "cajas";
+      if (!(x.date >= from && x.date <= to) || !["cajas","sacos"].includes(unit) || cancelled.has(x.status) || noLoad(row)) continue;
+      const product = palletName(x), id = formatKey(product,unit);
+      if (!product || palletFormats.has(id)) continue;
+      const item = wanted.get(id) || { product, unit, lines: 0, amount: 0 };
+      item.lines++; item.amount += Number(x.boxes) || 0; wanted.set(id,item);
+    }
+    return [...wanted.values()].sort((a,b) => b.lines - a.lines || b.amount - a.amount);
+  }
+  const formatRow = (item, note) => '<div class="item" style="display:grid;grid-template-columns:1fr 6.5em auto;gap:8px;align-items:center"><span><b>' + esc(item.product) + '</b><br><small>' + esc(note) + '</small></span>'
+    + '<input inputmode="decimal" aria-label="' + esc(item.unit === "sacos" ? "Sacos por palet" : "Cajas por palet") + '" placeholder="' + (item.unit === "sacos" ? "Sacos" : "Cajas") + '" data-format-amount>'
+    + '<button type="button" data-format-save data-product="' + esc(item.product) + '" data-unit="' + esc(item.unit) + '">Guardar</button></div>';
+  function formatQuestions(day) {
+    if (!window.sg10CanTeachPallets?.()) return "";
+    if (!palletFormats || palletFormatsScope !== scope()) { void loadPalletFormats(); return ""; }
+    const list = missingFormats(day, day);
+    if (!list.length) return "";
+    return '<details class="card sg-pallet-formats" open><summary><strong>Palets: ¿cuántas caben?</strong> · faltan ' + list.length + ' géneros de hoy</summary>'
+      + '<p class="muted">Cuántas cajas o sacos caben en un palet completo. Se apunta una vez y sirve para calcular los palets de las cargas.</p>'
+      + list.slice(0,5).map(item => formatRow(item, qty(item.amount) + " " + item.unit + " hoy")).join("")
+      + '<p class="muted"><a href="#" onclick="sgGo(\'formatos\');return false">Ver todos los formatos</a></p><p role="status" data-format-status></p></details>';
+  }
+  // Tab with every format: add, remove, and what is still missing from the last 30 days.
+  function formatsPage() {
+    if (!palletFormats || palletFormatsScope !== scope()) { void loadPalletFormats(); return '<section class="card"><h2>Formatos de palet</h2><p>Cargando…</p></section>'; }
+    const editor = window.sg10CanTeachPallets?.(), today = sgClientDate();
+    const from = new Date(Date.parse(today + "T12:00:00Z") - 30 * 864e5).toISOString().slice(0,10);
+    const missing = editor ? missingFormats(from, today) : [];
+    const known = [...new Set(records.orders.map(row => palletName(d(row))).filter(Boolean))].slice(0,800);
+    return '<section class="card sg-pallet-formats" id="sgFormats"><h2>Formatos de palet</h2>'
+      + '<p class="muted">Cuántas cajas o sacos de cada género caben en un palet completo (base 120×100). Sirve para calcular los palets de las cargas. Lo pedido en palets cuenta siempre como un palet entero.</p>'
+      + (editor ? '<h3>Añadir</h3><div style="display:grid;grid-template-columns:1fr 7em 6.5em auto;gap:8px;align-items:end"><label>Género<input list="sgFormatProducts" data-new-product placeholder="Ej. Puerros"></label>'
+        + '<label>Unidad<select data-new-unit><option value="cajas">Cajas</option><option value="sacos">Sacos</option></select></label>'
+        + '<label>Por palet<input inputmode="decimal" data-new-amount placeholder="120"></label><button type="button" data-format-add>Añadir</button></div>'
+        + '<datalist id="sgFormatProducts">' + known.map(name => '<option value="' + esc(name) + '">').join("") + '</datalist>' : "")
+      + '<p role="status" data-format-status></p>'
+      + (missing.length ? '<h3>Faltan por apuntar · ' + missing.length + '</h3><p class="muted">Géneros pedidos en cajas o sacos en los últimos 30 días, de más a menos pedidos.</p>' + missing.slice(0,25).map(item => formatRow(item, item.lines + " pedidos · " + item.unit)).join("") : "")
+      + '<h3>Apuntados · ' + palletFormatRows.length + '</h3>'
+      + (palletFormatRows.length ? '<table><thead><tr><th scope="col">Género</th><th scope="col">Por palet</th>' + (editor ? '<th scope="col"></th>' : "") + '</tr></thead><tbody>'
+        + palletFormatRows.map(row => '<tr><td>' + esc(row.product) + (row.packaging ? '<br><small>' + esc(row.packaging) + '</small>' : "") + (row.supplier ? '<br><small>' + esc(row.supplier) + '</small>' : "") + '</td><td>' + esc(row.capacity + " " + row.unit) + '</td>'
+          + (editor ? '<td><button type="button" class="secondary" data-format-delete="' + esc(row.id) + '" data-product="' + esc(row.product) + '">Borrar</button></td>' : "") + '</tr>').join("") + '</tbody></table>'
+        : '<p>Todavía no hay ninguno.</p>') + '</section>';
+  }
+  window.sg10PalletFormats = formatsPage;
+  async function saveFormat(product, unit, amount, status) {
+    if (!product) { if (status) status.textContent = "Pon el género."; return false; }
+    if (!Number.isInteger(amount) || amount < 1 || amount > 10000) { if (status) status.textContent = "Pon cuántas caben, un número entero."; return false; }
+    const key = scope();
+    const { error } = await api.from("sg10_manual_pallet_formats").insert({ workspace_id: workspace, product, supplier: "", packaging: "", unit, base: "120x100", capacity: amount });
+    if (error && error.code !== "23505") throw Error(error.code === "42501" ? "Solo Hugo o un encargado pueden apuntarlo." : "No se ha podido guardar.");
+    if (scope() !== key) return false;
+    palletFormatsScope = ""; await loadPalletFormats();
+    // If the list could not be read again, still hide what was just saved.
+    palletFormats?.add(formatKey(product,unit));
+    toast(product + ": " + amount + " " + unit + " por palet.");
+    render();
+    return true;
+  }
+  document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-format-save]");
+    if (!button || button.disabled) return;
+    const box = button.closest(".sg-pallet-formats"), status = box?.querySelector("[data-format-status]");
+    button.disabled = true;
+    try { if (!await saveFormat(button.dataset.product, button.dataset.unit, Number(String(button.previousElementSibling?.value || "").replace(",",".")), status)) button.disabled = false; }
+    catch (error) { if (status) status.textContent = error.message; button.disabled = false; }
+  });
+  document.addEventListener("click", async event => {
+    const add = event.target.closest("[data-format-add]"), remove = event.target.closest("[data-format-delete]");
+    if (!add && !remove) return;
+    const box = event.target.closest("#sgFormats"), status = box?.querySelector("[data-format-status]"), button = add || remove;
+    if (button.disabled) return;
+    if (remove && !await window.sgAsk("¿Borrar el formato de " + remove.dataset.product + "?","Borrar")) return;
+    button.disabled = true;
+    try {
+      if (add) {
+        if (!await saveFormat(box.querySelector("[data-new-product]").value.trim().slice(0,160), box.querySelector("[data-new-unit]").value, Number(String(box.querySelector("[data-new-amount]").value).replace(",",".")), status)) button.disabled = false;
+        return;
+      }
+      const key = scope();
+      const { data, error } = await api.from("sg10_manual_pallet_formats").delete().eq("workspace_id",workspace).eq("id",remove.dataset.formatDelete).select("id");
+      if (error || !data?.length) throw Error(error?.code === "42501" || !data?.length ? "Solo Hugo o un encargado pueden borrarlo." : "No se ha podido borrar.");
+      if (scope() !== key) return;
+      palletFormatsScope = ""; await loadPalletFormats(); toast("Formato borrado."); render();
+    } catch (error) { if (status) status.textContent = error.message; button.disabled = false; }
+  });
   function loads(day, purchases) {
     const orders = records.orders.filter(row => d(row).date === day && (!cancelled.has(d(row).status)||noLoad(row)));
     const purchasesByOrder = new Map();
@@ -902,6 +1006,7 @@
       + '<input type="date" aria-label="Fecha de carga" id="sg10LoadDate" value="' + esc(day) + '"></div>'
       + '<p><strong>'+esc(qty(boughtLoadPallets(rows)))+' palets comprados para carga</strong> · incluye pendientes de recepción</p>'
       + '<p class="muted">Kilos registrados en la fecha: <strong>' + esc(qty(kg)) + ' kg</strong></p>'
+      + formatQuestions(day)
       + '<details><summary>Más opciones</summary><div class="sg10-tools">'
       + '<button type="button" onclick="sg10PrintLoad()">Imprimir hoja A4</button>'
       + '<button type="button" onclick="sgGo(\'pales\')">Palets por cliente</button>'
