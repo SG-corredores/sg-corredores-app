@@ -1,8 +1,8 @@
 // What Aguacatín may do during a live call. Runs in the app with the user's own
 // session. Saving or sending needs a "sí" heard after the draft was shown, or a tap:
 // the check is here, not in the model.
-import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.162";
-import { usualMissing } from "./order-hints.js?v=10.0.0-rc.162";
+import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.163";
+import { usualMissing } from "./order-hints.js?v=10.0.0-rc.163";
 
 const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apunta(?:lo|la|los|las)(?=$| por favor$| ya$)|esta bien|todo bien|claro que si|(?:guarda|apunta|manda|envia)(?:melo|mela|melos|melas|selo)|(?:manda|envia)(?:lo|la)|hazlo|ponlo|(?:dale|tira|venga|eso)$)\b/;
 const DOUBT = /\b(?:no|espera|cambia|cambialo|quita|quitale|pero|mejor|menos|falta|anade|cancela|en vez|perdon|mas|tambien|ademas|otr[ao]s?|cajas?|pale(?:s|ts?)?|sacos?|kilos?)\b/;
@@ -14,12 +14,12 @@ export const amountText = (amount, unit) => (unit === "pales" ? formatPallets(am
 // What each person may ask for by voice. The server offers the same lists; this one is the gate in the app.
 const CONSULT = ["consultar_pedidos","consultar_hora","consultar_compras","suele_llevar","ver_recados"];
 const MANAGE = [...CONSULT,"preparar_pedido","guardar_pedido","preparar_cambio","guardar_cambio","preparar_compra","guardar_compra","preparar_recado","enviar_recado","descartar_borrador","descartar_pedido","recordar","olvidar","ver_aprendido",
-  "consultar_radar","prevision_precio","consultar_comisiones","consultar_facturas"];
+  "consultar_radar","prevision_precio","consultar_comisiones","consultar_facturas","palets_sin_formato","apuntar_formato"];
 // Employees dictate new orders; changing, cancelling, buying and messages stay on the screen.
 const EMPLOYEE = [...CONSULT,"preparar_pedido","guardar_pedido","descartar_borrador","descartar_pedido"];
 const ALLOWED = { employee: EMPLOYEE, manager: MANAGE, owner: [...MANAGE,"revisar_app","apuntar_mejora","ver_mejoras"] };
 
-export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, outlook, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, created, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, onDraft, onScreen = () => true, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
+export function createTools({ level = "employee", bought = () => false, purchases = () => [], buy, update, market, outlook, commissions, invoices, health, improvements, addImprovement, learn, forget, learned, created, orders, clients, read, today, pending, fruit, store, people, messages, sendMessage, formats = async () => [], addFormat, onDraft, onScreen = () => true, wait = ms => new Promise(done => setTimeout(done,ms)) }) {
   let draft = null, heard = "", heardUntil = 0;
   const companies = () => clients().map(row => ({ id: row.id, name: read(row).name || "" }));
   // A client misheard by a letter or two («Carrilo»). Only when a single client is that close.
@@ -220,7 +220,33 @@ export function createTools({ level = "employee", bought = () => false, purchase
     onDraft(draft);
     return { borrador: draft.id, cliente: who.name, fecha: date, compras: lines.map(item => item.name + ": " + item.text), ...(notes.size ? { avisos: [...notes] } : {}), siguiente: "Todavía no está apuntado. Dilo en una frase y pregunta si lo apuntas." };
   }
+  // Boxes or sacks that fill one pallet, learned by asking. Orders written in pallets never teach this:
+  // a pallet goes as one pallet even if a layer is missing.
+  const BASE = "120x100", palletKey = x => [x.product,x.variety,x.caliber || x.calibre].map(v => String(v || "").trim()).filter(Boolean).join(" ");
   const tools = {
+    async palets_sin_formato({ fecha }) {
+      const date = day(fecha), known = new Set((await formats()).filter(f => f.base === BASE).map(f => normalized(f.product) + "|" + f.unit));
+      const wanted = new Map();
+      for (const row of orders()) {
+        const x = read(row), unit = x.quantityUnit || "cajas";
+        if (x.date !== date || !["cajas","sacos"].includes(unit) || ["Cancelado","Anulado"].includes(x.status) || x.sgNoCarga) continue;
+        const name = palletKey(x), id = normalized(name) + "|" + unit;
+        if (!name || known.has(id)) continue;
+        const item = wanted.get(id) || { producto: name, unidad: unit, cantidad: 0, lineas: 0 };
+        item.cantidad += Number(x.boxes) || 0; item.lineas++; wanted.set(id,item);
+      }
+      const list = [...wanted.values()].sort((a,b) => b.lineas - a.lineas || b.cantidad - a.cantidad);
+      return list.length ? { fecha: date, sin_formato: list.length, preguntar_primero: list.slice(0,8).map(item => ({ producto: item.producto, unidad: item.unidad, pedidas_hoy: item.cantidad })) }
+        : { fecha: date, sin_formato: 0, nota: "Todo lo que va en cajas o sacos ese día tiene ya su formato." };
+    },
+    async apuntar_formato({ producto, unidad, por_palet }) {
+      const name = fixProduct(String(producto || "").trim().slice(0,160)).name, amount = Number(por_palet);
+      if (!name) throw Error("Falta el género.");
+      if (!["cajas","sacos"].includes(unidad)) throw Error("Di si son cajas o sacos.");
+      if (!Number.isInteger(amount) || amount < 1 || amount > 10000) throw Error("Pregunta cuántas caben en un palet completo, un número entero.");
+      await addFormat({ product: name, supplier: "", packaging: "", unit: unidad, base: BASE, capacity: amount });
+      return { apuntado: true, producto: name, por_palet: amount + " " + unidad };
+    },
     preparar_compra: prepareBuy,
     async guardar_compra({ borrador }) {
       const { current } = await confirmed(borrador,"compra");
