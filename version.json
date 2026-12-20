@@ -1,6 +1,7 @@
 {
   "version": "10.0.0-rc.162",
   "news": [
+    "Invitaciones en iPhone: si el enlace se abre dentro de WhatsApp u otra app, sale un botón «Abrir en Safari» que lo pasa a Safari con un toque, sin copiar ni pegar.",
     "En Android, las casillas de precio, cantidad y kilos abren siempre el teclado numérico de la app, aunque el teclado del móvil (sobre todo el de Samsung) se empeñe en sacar las letras. Tiene coma, borrar y «Siguiente» para pasar a la casilla de al lado.",
     "Aguacatín deduce el género, el puesto o el cliente cuando el ruido le hace oír mal una letra («patatsa», «Gamera»): lo compara con lo que ya usáis y, si solo puede ser uno, lo pone bien y lo avisa en la pantalla. El pedido se sigue guardando solo con tu sí o con Guardar.",
     "En el ordenador ya no salen Recepción, Palets, Modo coche ni el walkie-talkie, que allí tampoco suena. En móviles y tabletas todo sigue igual.",
