@@ -1,7 +1,7 @@
-// Correos: read-only Gmail inbox of the company for the owner (list, read, attachments).
+// Correos: the company Gmail (serranogagocopias) inside the app: list, read, attachments, write, reply and forward.
 (() => {
   const E = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const S = { folder: "inbox", q: "", items: [], next: null, loading: false, error: "", open: null, mail: null, images: false, seq: 0 };
+  const S = { folder: "inbox", q: "", items: [], next: null, loading: false, error: "", open: null, mail: null, images: false, seq: 0, compose: null };
   const cache = new Map();
   // Owner, or an account the database allows (sg10_can_read_mail). Asked once per account.
   let checked = "", granted = false;
@@ -49,13 +49,64 @@
     // Sandbox without scripts or same-origin: the email cannot run code or reach the app.
     return `<iframe class="sg-mail-body" title="Contenido del correo" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${E(doc)}"></iframe>`;
   }
+  function composeHtml() {
+    const c = S.compose;
+    const files = c.files.map((f, i) => `<span class="sg-mail-chip">📎 ${E(f.name)} <small>${E(size(f.size))}</small> <button type="button" class="secondary" data-unfile="${i}" aria-label="Quitar ${E(f.name)}">✕</button></span>`).join("");
+    return `<form class="sg-mail-compose" data-compose>
+      <div class="sg-mail-actions"><button type="button" class="secondary" data-cancel>← Cancelar</button></div>
+      <h2 class="sg-mail-title">${c.mode === "reply" ? "Responder" : c.mode === "forward" ? "Reenviar" : "Nuevo correo"}</h2>
+      <p class="muted">Se envía desde ${E("serranogagocopias@gmail.com")}.</p>
+      <label>Para<input name="to" type="text" inputmode="email" autocomplete="off" required placeholder="cliente@ejemplo.com, otro@ejemplo.com" value="${E(c.to)}"></label>
+      <label>CC<input name="cc" type="text" inputmode="email" autocomplete="off" value="${E(c.cc)}"></label>
+      <label>Asunto<input name="subject" type="text" maxlength="300" value="${E(c.subject)}"></label>
+      <label>Mensaje<textarea name="text" rows="9">${E(c.text)}</textarea></label>
+      ${c.forwarding ? `<p class="muted">Se reenvían también los ${c.forwarding} adjuntos del correo original.</p>` : ""}
+      <div class="sg-mail-files">${files}<label class="secondary sg-mail-attach">📎 Adjuntar archivo<input type="file" multiple hidden data-attach></label></div>
+      <p class="sg-mail-status" role="status">${E(c.status || "")}</p>
+      <div class="actions"><button type="submit" class="primary" ${c.sending ? "disabled" : ""}>${c.sending ? "Enviando…" : "✉️ Enviar"}</button></div></form>`;
+  }
+  const plain = m => m.html ? (() => { const d = new DOMParser().parseFromString(m.html, "text/html"); d.querySelectorAll("style,script,head").forEach(x => x.remove()); return (d.body?.innerText || d.body?.textContent || "").replace(/\n{3,}/g, "\n\n").trim(); })() : String(m.text || "");
+  const addr = v => String(v || "").match(/<([^>]+)>/)?.[1] || String(v || "").trim();
+  function startCompose(mode) {
+    const m = mode === "new" ? null : S.mail;
+    const quote = m ? "\n\n----- " + (mode === "forward" ? "Mensaje reenviado" : "El " + when(m.date, true) + ", " + who(m.from) + " escribió") + " -----\n"
+      + (mode === "forward" ? "De: " + m.from + "\nFecha: " + when(m.date, true) + "\nAsunto: " + (m.subject || "") + "\nPara: " + m.to + "\n\n" : "")
+      + plain(m).split("\n").map(l => mode === "reply" ? "> " + l : l).join("\n") : "";
+    const subject = m ? (mode === "reply" ? (/^re:/i.test(m.subject) ? m.subject : "Re: " + m.subject) : (/^(fwd?|rv):/i.test(m.subject) ? m.subject : "Rv: " + m.subject)) : "";
+    S.compose = { mode, of: m?.id || null, to: mode === "reply" ? addr(m.replyTo || m.from) : "", cc: "", subject, text: quote, files: [], forwarding: mode === "forward" ? m.attachments.length : 0 };
+    paint();
+    setTimeout(() => root()?.querySelector(mode === "reply" ? "textarea" : "input[name=to]")?.focus(), 0);
+  }
+  function keep(form) { for (const k of ["to", "cc", "subject", "text"]) S.compose[k] = form.elements[k].value; }
+  async function attach(input) {
+    const form = input.closest("form"); keep(form);
+    for (const f of input.files) {
+      if (S.compose.files.reduce((n, x) => n + x.size, 0) + f.size > 18e6) { S.compose.status = "Los adjuntos no pueden pasar de 18 MB."; break; }
+      const data = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(f); });
+      S.compose.files.push({ name: f.name, type: f.type || "application/octet-stream", size: f.size, data });
+    }
+    paint();
+  }
+  async function sendMail(form) {
+    keep(form);
+    const c = S.compose;
+    if (!c.to.trim()) { c.status = "Pon al menos un destinatario."; return paint(); }
+    c.sending = true; c.status = ""; paint();
+    try {
+      await call({ action: "send", to: c.to, cc: c.cc, subject: c.subject, text: c.text, mode: c.mode, of: c.of, files: c.files.map(({ name, type, data }) => ({ name, type, data })) });
+      S.compose = null; (window.toast || (() => {}))("Correo enviado");
+      if (S.folder === "sent") { cache.clear(); load(); } else paint();
+    } catch (e) { c.sending = false; c.status = "⚠ " + e.message; paint(); }
+  }
   function readerHtml() {
+    if (S.compose) return composeHtml();
     if (!S.open) return '<div class="sg-mail-placeholder"><span aria-hidden="true">✉️</span><p>Elige un correo para leerlo.</p></div>';
     const m = S.mail;
     if (!m) return '<p class="muted">Abriendo correo…</p>';
     if (m.error) return `<p class="sgnotice">⚠ ${E(m.error)}</p>`;
     const remote = m.html && /<img[^>]+src=["']?https?:/i.test(m.html);
-    return `<button type="button" class="secondary sg-mail-back" data-back>← Volver a la lista</button>
+    return `<div class="sg-mail-actions"><button type="button" class="secondary sg-mail-back" data-back>← Volver a la lista</button>
+      <button type="button" class="primary" data-reply>↩ Responder</button><button type="button" class="secondary" data-forward>↪ Reenviar</button></div>
       <h2 class="sg-mail-title">${E(m.subject || "(sin asunto)")}</h2>
       <p class="sg-mail-meta"><b>${E(who(m.from))}</b> <span class="muted">${E(m.from.match(/<([^>]+)>/)?.[1] || "")}</span><br>
       <span class="muted">Para: ${E(m.to)}${m.cc ? " · CC: " + E(m.cc) : ""}</span><br><span class="muted">${E(when(m.date, true))}</span></p>
@@ -65,7 +116,7 @@
   }
   function paint() {
     const el = root(); if (!el) return;
-    el.classList.toggle("reading", !!S.open);
+    el.classList.toggle("reading", !!S.open || !!S.compose);
     el.querySelector(".sg-mail-list").innerHTML = listHtml();
     el.querySelector(".sg-mail-reader").innerHTML = readerHtml();
     el.querySelectorAll("[data-folder]").forEach(b => b.classList.toggle("active", b.dataset.folder === S.folder));
@@ -110,15 +161,25 @@
     el.dataset.wired = "1";
     el.addEventListener("click", e => {
       const t = e.target.closest("button"); if (!t) return;
-      if (t.dataset.mail) open(t.dataset.mail);
+      if (t.dataset.mail) { S.compose = null; open(t.dataset.mail); }
       else if (t.dataset.folder) { S.folder = t.dataset.folder; S.open = null; S.mail = null; load(); }
       else if (t.hasAttribute("data-more")) load(true);
       else if (t.hasAttribute("data-back")) { S.open = null; S.mail = null; paint(); }
+      else if (t.hasAttribute("data-new")) startCompose("new");
+      else if (t.hasAttribute("data-reply")) startCompose("reply");
+      else if (t.hasAttribute("data-forward")) startCompose("forward");
+      else if (t.hasAttribute("data-cancel")) { S.compose = null; paint(); }
+      else if (t.dataset.unfile) { keep(t.closest("form")); S.compose.files.splice(Number(t.dataset.unfile), 1); paint(); }
       else if (t.hasAttribute("data-refresh")) { cache.clear(); load(); }
       else if (t.hasAttribute("data-images")) { S.images = true; paint(); }
       else if (t.dataset.file) file(t.dataset.file, t);
     });
-    el.querySelector("form").addEventListener("submit", e => { e.preventDefault(); S.q = e.target.elements.q.value.trim(); S.open = null; S.mail = null; load(); });
+    el.addEventListener("submit", e => {
+      e.preventDefault();
+      if (e.target.matches("[data-compose]")) return sendMail(e.target);
+      S.q = e.target.elements.q.value.trim(); S.open = null; S.mail = null; S.compose = null; load();
+    });
+    el.addEventListener("change", e => { if (e.target.matches("[data-attach]")) attach(e.target); });
     if (!S.items.length) load(); else paint();
   }
   window.sg10Correos = () => {
@@ -128,9 +189,9 @@
       <div class="sg-mail-bar"><h2>✉️ Correos</h2>
         <div class="sg-mail-folders" role="tablist">${[["inbox", "Recibidos"], ["sent", "Enviados"], ["all", "Todos"]].map(([k, l]) => `<button type="button" class="secondary${S.folder === k ? " active" : ""}" data-folder="${k}">${l}</button>`).join("")}</div>
         <form class="sg-mail-search" role="search"><input name="q" type="search" placeholder="Buscar: cliente, factura, asunto…" value="${E(S.q)}" aria-label="Buscar correos"><button type="submit" class="secondary">Buscar</button></form>
-        <button type="button" class="secondary" data-refresh title="Actualizar">🔄</button></div>
+        <button type="button" class="secondary" data-refresh title="Actualizar">🔄</button><button type="button" class="primary" data-new>✏️ Redactar</button></div>
       <div class="sg-mail-panes"><div class="sg-mail-list" aria-label="Lista de correos"></div><div class="sg-mail-reader"></div></div>
-      <p class="muted sg-mail-note">Solo lectura: desde aquí no se envía ni se borra nada.</p></section>`;
+      <p class="muted sg-mail-note">Desde aquí se lee, se responde y se envía. No se borra nada.</p></section>`;
   };
   const style = document.createElement("style");
   style.id = "sg-mail-style";
@@ -152,13 +213,23 @@
 .sg-mail-body{width:100%;height:70dvh;border:1px solid #eadfca;border-radius:10px;background:#fff}
 .sg-mail-placeholder{display:grid;place-items:center;text-align:center;color:#738278;min-height:300px}.sg-mail-placeholder span{font-size:54px}
 .sg-mail-note{font-size:.85em;margin-top:8px}
+.sg-mail-actions{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.sg-mail-compose label{display:block;margin-top:8px}.sg-mail-compose input[type=text],.sg-mail-compose textarea{width:100%;box-sizing:border-box}
+.sg-mail-attach input{display:none!important}
+.sg-mail-compose textarea{min-height:170px;font:inherit;line-height:1.45}
+.sg-mail-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #eadfca;border-radius:10px;padding:4px 6px 4px 10px;background:#fff}
+.sg-mail-chip button{min-height:0!important;padding:2px 8px!important}
+.sg-mail-attach{display:inline-flex!important;align-items:center;cursor:pointer;padding:8px 12px;border-radius:10px;margin:0!important}
+.sg-mail-status{min-height:1.2em;color:#9e2525}
 .sg-mail:not(.reading) .sg-mail-reader{display:none}.sg-mail.reading .sg-mail-list{display:none}
 @media screen and (min-width:960px) and (hover:hover) and (pointer:fine){
  .sg-mail-panes{display:grid;grid-template-columns:minmax(320px,38%) minmax(0,1fr);gap:16px;align-items:start}
  .sg-mail .sg-mail-list{display:flex!important}
  .sg-mail .sg-mail-reader{display:block!important}
  .sg-mail-list{max-height:calc(100dvh - 210px);overflow-y:auto}
+ .sg-mail .sg-mail-reader:has(.sg-mail-compose){max-height:calc(100dvh - 210px);overflow-y:auto}
  .sg-mail-back{display:none!important}
+ .sg-mail-compose [data-cancel]{display:inline-flex!important}
  .sg-mail-body{height:calc(100dvh - 380px);min-height:360px}
 }`;
   document.head.append(style);
