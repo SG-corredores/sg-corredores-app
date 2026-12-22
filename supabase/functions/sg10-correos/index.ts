@@ -43,7 +43,7 @@ function recipients(v: unknown) {
 class UserError extends Error {}
 
 // deno-lint-ignore no-explicit-any
-async function send(input: any, gmail: Gmail, sender: string) {
+async function send(input: any, gmail: Gmail, sender: string, admin: any) {
   const to = recipients(input.to), cc = recipients(input.cc);
   if (!to.length) throw new UserError("Pon al menos un destinatario.");
   if (to.length + cc.length > 20) throw new UserError("Como mucho 20 destinatarios por correo.");
@@ -54,6 +54,21 @@ async function send(input: any, gmail: Gmail, sender: string) {
     if (typeof f?.data !== "string" || !/^[A-Za-z0-9+/=]*$/.test(f.data)) throw new UserError("Adjunto no válido.");
     files.push({ name: clean(f.name, 150).replace(/"/g, "") || "archivo",
       type: /^[\w.+-]+\/[\w.+-]+$/.test(f.type) ? f.type : "application/octet-stream", data: f.data });
+  }
+  // Invoices from the client's folder: their original PDFs are attached from storage.
+  const invoices: { id: string; client: string }[] = [];
+  const client = typeof input.client === "string" ? input.client.slice(0, 100) : "";
+  for (const id of Array.isArray(input.invoices) ? input.invoices.slice(0, 10) : []) {
+    if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id) || !client) throw new UserError("Factura no válida.");
+    const row = await admin.from("sg_invoices").select("invoice_number,invoice_data,sg10_pdf_hash").eq("workspace_id", WORKSPACE).eq("id", id).maybeSingle();
+    if (row.error || !/^[0-9a-f]{64}$/.test(row.data?.sg10_pdf_hash ?? "")) throw new UserError("Una factura no tiene el PDF original.");
+    const file = await admin.storage.from("sg10-facturas-originales").download(WORKSPACE + "/" + row.data.sg10_pdf_hash + ".pdf");
+    if (file.error) throw new UserError("No se ha podido leer el PDF de una factura.");
+    const number = String(row.data.invoice_data?.numero || row.data.invoice_number || "").replace(/[^\w.-]+/g, "-").slice(0, 40);
+    const supplier = String(row.data.invoice_data?.proveedor || "").replace(/[^\p{L}\p{N} .-]+/gu, "").trim().slice(0, 40);
+    files.push({ name: ["Factura", supplier, number].filter(Boolean).join(" ") + ".pdf", type: "application/pdf",
+      data: b64(new Uint8Array(await file.data.arrayBuffer())) });
+    invoices.push({ id, client });
   }
   let threadId: string | undefined, refs = "";
   if (typeof input.of === "string" && id.test(input.of) && ["reply", "forward"].includes(input.mode)) {
@@ -81,7 +96,8 @@ async function send(input: any, gmail: Gmail, sender: string) {
     : head.join("\r\n") + "\r\n" + textPart;
   const raw = b64(new TextEncoder().encode(mime)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const sent = await gmail("/messages/send", { raw, ...(threadId ? { threadId } : {}) });
-  console.log(JSON.stringify({ sent: sent.id, by: sender, recipients: to.length + cc.length, files: files.length }));
+  console.log(JSON.stringify({ sent: sent.id, by: sender, recipients: to.length + cc.length, files: files.length, invoices: invoices.length }));
+  for (const i of invoices) await admin.rpc("sg10_mark_invoice_emailed", { space: WORKSPACE, invoice: i.id, client: i.client, address: to.concat(cc).join(", "), actor: sender });
   return { ok: true, id: sent.id };
 }
 
@@ -135,7 +151,7 @@ Deno.serve(async request => {
     const profile = await gmail("/profile");
     if (String(profile.emailAddress).toLowerCase() !== MAILBOX) return reply({ error: "Gmail está conectado a otra cuenta. Conéctalo con " + MAILBOX + "." }, 403);
 
-    if (action === "send") return reply(await send(input, gmail, user.id));
+    if (action === "send") return reply(await send(input, gmail, user.id, admin));
     if (action === "list") {
       if (!(folder in folders) || typeof q !== "string" || q.length > 200 || (page !== null && (typeof page !== "string" || !/^[\w-]{1,64}$/.test(page))))
         return reply({ error: "Solicitud incorrecta." }, 400);

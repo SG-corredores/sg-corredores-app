@@ -1,6 +1,7 @@
 {
   "version": "10.0.0-rc.171",
   "news": [
+    "Nuevo apartado «📁 Facturas de clientes»: eliges cliente y fechas y salen sus facturas de Gmail con el PDF al lado. Con un toque se ponen visibles en su Zona Clientes (allí las descarga en PDF) o se le envían por correo desde serranogagocopias. El correo del cliente se guarda en su ficha.",
     "Comisiones: nuevo botón «✍️ Rellenar a mano». A la izquierda se ve la factura del cliente y a la derecha se apuntan las líneas como en el Excel (bultos, tara, kg, mercancía, asentador, precio, importe, importe + IVA y comisión). La comisión sale sola con la tarifa del cliente o se escribe a mano, y se suma a su liquidación. Solo salen las facturas con géneros comprados para ese cliente.",
     "Correos: ya se pueden escribir correos nuevos (✏️ Redactar), responder y reenviar desde la app, con archivos adjuntos. Salen desde serranogagocopias@gmail.com. Al reenviar se incluyen los adjuntos del original. Para activarlo hay que volver a conectar Gmail en Ajustes una vez.",
     "En el ordenador, las tarjetas de Inicio llenan toda la pantalla, con iconos y letras más grandes.",

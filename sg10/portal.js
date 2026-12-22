@@ -148,6 +148,29 @@ async function refresh() {
     '<div class="row"><b>' + esc(row.number) + '</b> · ' + esc(row.supplier) + ' <small>' + esc(row.date)
     + ' · ' + esc(row.total == null ? "Importe pendiente" : row.total + " €") + '</small></div>').join("") || "<p>Sin facturas autorizadas en este periodo.</p>";
   void loadCommissions(period,number);
+  void loadInvoiceFiles(period,number,data.invoices);
+}
+// Invoices shared from the app's folder, each with its PDF to download.
+async function loadInvoiceFiles(period,revision,authorized) {
+  const list = element("invoice-list");
+  try {
+    const {data,error} = await api.rpc("sg10_portal_invoice_files",{space:period.space,company:period.company,from_day:period.from_date,to_day:period.to_date});
+    if (revision !== refreshVersion || error || !data?.length) return;
+    list.innerHTML = data.map(row => '<div class="row"><b>' + esc(row.kind === "abono" ? "Abono " : "Factura ") + esc(row.number || "") + '</b> · ' + esc(row.supplier || "")
+      + ' <small>' + esc(shortDate(row.date || "")) + (row.total == null ? "" : ' · ' + esc(euro.format(row.total))) + '</small>'
+      + (row.file ? ' <button type="button" class="secondary" data-invoice-file="' + esc(row.id) + '">Descargar PDF</button>' : "") + '</div>').join("")
+      + (authorized.length ? '<h3>Otras facturas autorizadas</h3>' + authorized.map(row => '<div class="row"><b>' + esc(row.number) + '</b> · ' + esc(row.supplier) + ' <small>' + esc(row.date) + '</small></div>').join("") : "");
+    for (const button of list.querySelectorAll("[data-invoice-file]")) button.onclick = async () => {
+      const tab = window.open("", "_blank");
+      button.disabled = true;
+      try {
+        const {data:link,error:fail} = await api.functions.invoke("sg10-factura-cliente",{body:{space:period.space,company:period.company,invoice:button.dataset.invoiceFile}});
+        if (fail || !link?.url) throw fail ?? Error();
+        if (tab) tab.location.href = link.url; else location.href = link.url;
+      } catch { tab?.close(); status("No se ha podido abrir la factura."); }
+      finally { button.disabled = false; }
+    };
+  } catch {}
 }
 const euro = new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"});
 const kg = new Intl.NumberFormat("es-ES",{maximumFractionDigits:3});
