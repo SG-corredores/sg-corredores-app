@@ -73,6 +73,15 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
     }
     return rates.get(key);
   }
+  const position = () => invoices.findIndex(i => i.id === invoice?.id);
+  // Next invoice still without lines by hand, else simply the next one.
+  const go = step => {
+    const at = position();
+    if (step > 0) invoice = invoices.slice(at + 1).find(i => !manual.some(m => m.invoice_id === i.id)) || invoices[at + 1] || invoice;
+    else invoice = invoices[Math.max(0, at - 1)] || invoice;
+    draw();
+    box.querySelector("[data-desk-add] [name=boxes]")?.focus();
+  };
   const mine = () => manual.filter(m => m.client === client && (invoice ? m.invoice_id === invoice.id : !m.invoice_id));
   function draw() {
     const lines = mine();
@@ -80,8 +89,11 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
     const allClient = manual.filter(m => m.client === client).reduce((n, m) => n + Number(m.commission ?? 0), 0);
     box.innerHTML = `<div class="sg-com-bar"><button type="button" class="secondary" data-close>← Volver a liquidaciones</button>
       <label>Cliente <select data-desk-client>${clients.map(g => `<option value="${esc(g.id)}"${g.id === client ? " selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
-      <label>Factura <select data-desk-invoice>${invoices.map(i => `<option value="${esc(i.id)}"${i.id === invoice?.id ? " selected" : ""}>${esc(spanishDate(i.day) + " · " + i.supplier + " · n.º " + i.number)}</option>`).join("")}
+      <label>Factura <select data-desk-invoice>${invoices.map(i => `<option value="${esc(i.id)}"${i.id === invoice?.id ? " selected" : ""}>${esc((manual.some(m => m.invoice_id === i.id) ? "✓ " : "") + spanishDate(i.day) + " · " + i.supplier + " · n.º " + i.number)}</option>`).join("")}
         <option value=""${invoice ? "" : " selected"}>Sin factura (ajuste suelto)</option></select></label>
+      <span class="sg-com-nav"><button type="button" class="secondary" data-desk-prev ${position() > 0 ? "" : "disabled"} aria-label="Factura anterior">← Anterior</button>
+      <b>${invoice ? (position() + 1) + " de " + invoices.length : ""}</b>
+      <button type="button" class="secondary" data-desk-next ${invoice && position() < invoices.length - 1 ? "" : "disabled"} aria-label="Factura siguiente">Siguiente →</button></span>
       <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Sin facturas de este cliente en estas fechas: cambia las fechas en Comisiones (Semanal o Mensual)."}</span></div>
       <div class="sg-com-halves">
         <div class="sg-com-pdf">${invoice ? `<p class="muted" data-pdf-note>Abriendo factura…</p>` : `<p class="muted">Ajuste sin factura: escribe las líneas a la derecha.</p>`}</div>
@@ -101,6 +113,7 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
             <label>Comisión<input name="commission" inputmode="decimal" data-auto></label>
             <p class="sg-com-preview muted span2" data-preview>La comisión sale sola con la tarifa del cliente; si la escribes, manda la tuya.</p>
             <button type="submit" class="primary">+ Añadir línea</button>
+            ${invoice ? `<button type="button" class="secondary sg-com-done" data-desk-done>${position() < invoices.length - 1 ? "✓ Factura terminada · pasar a la siguiente →" : "✓ Factura terminada · era la última"}</button>` : ""}
           </form>
           <datalist id="sgComProducts">${[...new Set(invoice?.lines?.map(l => l.product).filter(Boolean) ?? [])].map(p => `<option value="${esc(p)}">`).join("")}</datalist>
           <p data-desk-status role="status" class="sg-com-status"></p>
@@ -126,6 +139,10 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
     box.querySelector("[data-close]").onclick = close;
     box.querySelector("[data-desk-client]").onchange = async e => { client = e.target.value; invoice = null; await loadInvoices().catch(err => { status.textContent = err.message; }); draw(); };
     box.querySelector("[data-desk-invoice]").onchange = e => { invoice = invoices.find(i => i.id === e.target.value) || null; draw(); };
+    box.querySelector("[data-desk-prev]").onclick = () => go(-1);
+    box.querySelector("[data-desk-next]").onclick = () => go(1);
+    const done = box.querySelector("[data-desk-done]");
+    if (done) done.onclick = () => { if (position() < invoices.length - 1) go(1); else box.querySelector("[data-desk-status]").textContent = "Era la última factura de este cliente. Elige otro cliente arriba."; };
     const form = box.querySelector("[data-desk-add]"), preview = box.querySelector("[data-preview]");
     let seq = 0;
     const typed = new Set();
@@ -187,6 +204,8 @@ export const deskCss = `
 .sg-com-row input{width:100%;box-sizing:border-box}
 .sg-com-row .sg-com-preview{margin:0;align-self:center}.sg-com-row button{grid-column:1/-1}
 .sg-com-status{color:#9e2525;min-height:1.2em}
+.sg-com-nav{display:flex;gap:8px;align-items:center}
+.sg-com-row .sg-com-done{grid-column:1/-1}
 .sg-com-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:15px}
 .sg-com-table th,.sg-com-table td{border-bottom:1px solid #eadfca;padding:6px 5px;text-align:left}
 .sg-com-table td:nth-child(n+3),.sg-com-table th:nth-child(n+3){text-align:right}
