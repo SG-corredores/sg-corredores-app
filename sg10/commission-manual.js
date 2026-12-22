@@ -31,7 +31,10 @@ export function mergeManual(data, manual) {
 }
 
 export async function manualDesk({ panel, api, workspace, range, data, manual, clientId, onSaved }) {
-  const clients = data.clients.filter(g => g.lines?.length || manual.some(m => m.client === g.id));
+  // Every client, not only those with activity in the period.
+  const all = await api.from("sg_clients").select("id,data").eq("workspace_id", workspace);
+  const clients = (all.error ? data.clients : all.data.map(r => ({ id: r.id, name: r.data?.name || "Cliente" })))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), "es"));
   const box = document.createElement("section");
   box.className = "sg-com-desk";
   // Full window: the invoice on the left half and the form on the right half.
@@ -44,12 +47,15 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
   let invoice = null, invoices = [], rates = new Map();
 
   async function loadInvoices() {
+    // The client's invoices in the period, as the commissions see them, plus any with lines in the report.
     const group = data.clients.find(g => g.id === client);
-    const ids = [...new Set((group?.lines ?? []).map(l => l.invoice_id).filter(id => /^[0-9a-f-]{36}$/.test(id ?? "")))];
+    const ids = new Set((group?.lines ?? []).map(l => l.invoice_id).filter(id => /^[0-9a-f-]{36}$/.test(id ?? "")));
+    const folder = await api.rpc("sg10_client_invoice_folder", { space: workspace, client, from_day: range.start, to_day: range.end });
+    if (!folder.error) for (const r of folder.data ?? []) ids.add(r.id);
     invoices = [];
-    if (ids.length) {
+    if (ids.size) {
       const { data: rows, error } = await api.from("sg_invoices").select("id,invoice_number,invoice_data,sg10_pdf_hash")
-        .eq("workspace_id", workspace).in("id", ids.slice(0, 200));
+        .eq("workspace_id", workspace).in("id", [...ids].slice(0, 200));
       if (error) throw error;
       invoices = rows.map(r => ({ id: r.id, number: r.invoice_data?.numero || r.invoice_number || "sin número",
         supplier: r.invoice_data?.proveedor || "", day: String(r.invoice_data?.fecha || "").slice(0, 10), total: r.invoice_data?.total,
@@ -76,7 +82,7 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
       <label>Cliente <select data-desk-client>${clients.map(g => `<option value="${esc(g.id)}"${g.id === client ? " selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
       <label>Factura <select data-desk-invoice>${invoices.map(i => `<option value="${esc(i.id)}"${i.id === invoice?.id ? " selected" : ""}>${esc(spanishDate(i.day) + " · " + i.supplier + " · n.º " + i.number)}</option>`).join("")}
         <option value=""${invoice ? "" : " selected"}>Sin factura (ajuste suelto)</option></select></label>
-      <span class="muted">${invoices.length} facturas con géneros de este cliente</span></div>
+      <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Sin facturas de este cliente en estas fechas: cambia las fechas en Comisiones (Semanal o Mensual)."}</span></div>
       <div class="sg-com-halves">
         <div class="sg-com-pdf">${invoice ? `<p class="muted" data-pdf-note>Abriendo factura…</p>` : `<p class="muted">Ajuste sin factura: escribe las líneas a la derecha.</p>`}</div>
         <div class="sg-com-form">

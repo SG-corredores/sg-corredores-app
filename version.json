@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.174",
+  "version": "10.0.0-rc.175",
   "news": [
+    "Comisiones a mano: salen todos los clientes, y de cada uno todas sus facturas de las fechas elegidas, aunque la app aún no haya calculado nada de ellas.",
     "Comisiones a mano y Facturas de clientes: la factura se ve más grande, a todo el ancho y sin la columna de miniaturas.",
     "Arreglado: Correos y Facturas de clientes no salían en las cuentas con permiso.",
     "Si Gmail se desconecta alguna vez, al propietario le llega al momento un aviso al móvil «Gmail desconectado» para volver a conectarlo en Ajustes.",
