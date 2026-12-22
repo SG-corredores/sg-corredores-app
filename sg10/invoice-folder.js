@@ -70,7 +70,7 @@
     const { data, error } = await api.storage.from("sg10-facturas-originales").createSignedUrl(workspace + "/" + row.hash + ".pdf", 900);
     if (S.open !== id || !root()) return;
     holder.innerHTML = error || !data?.signedUrl ? '<p class="muted">No se ha podido abrir el PDF.</p>'
-      : `<iframe title="Factura" src="${E(data.signedUrl)}#view=FitH"></iframe><a href="${E(data.signedUrl)}" target="_blank" rel="noopener noreferrer">Abrir en otra ventana</a>`;
+      : `<iframe title="Factura" src="${E(data.signedUrl)}#navpanes=0&view=FitH&zoom=page-width"></iframe><a href="${E(data.signedUrl)}" target="_blank" rel="noopener noreferrer">Abrir en otra ventana</a>`;
   }
   async function share(visible) {
     S.status = visible ? "Poniendo visibles…" : "Ocultando…"; paint();
