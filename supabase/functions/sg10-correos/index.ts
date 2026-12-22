@@ -139,10 +139,18 @@ Deno.serve(async request => {
     if (!oauth.ok) return reply({ error: "Gmail necesita que vuelvas a conectarlo en Ajustes." }, 502);
     const { access_token } = await oauth.json();
     const gmail: Gmail = async (path, body) => {
-      const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me" + path, {
-        method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
-        headers: { Authorization: "Bearer " + access_token, ...(body ? { "Content-Type": "application/json" } : {}) },
-        signal: AbortSignal.timeout(30_000) });
+      let r: Response;
+      // Google limits simultaneous requests per mailbox (429): wait a little and try again.
+      for (let attempt = 0; ; attempt++) {
+        r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me" + path, {
+          method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
+          headers: { Authorization: "Bearer " + access_token, ...(body ? { "Content-Type": "application/json" } : {}) },
+          signal: AbortSignal.timeout(30_000) });
+        if (r.status !== 429 || attempt >= 3 || body) break;
+        await r.body?.cancel();
+        await new Promise(done => setTimeout(done, 600 * 2 ** attempt + Math.random() * 300));
+      }
+      if (r.status === 429) throw new UserError("Gmail va saturado ahora mismo. Espera unos segundos y pulsa 🔄.");
       if (r.status === 403 && body) throw new UserError("Para enviar, conecta otra vez Gmail en Ajustes y acepta el permiso de enviar correos.");
       if (r.status === 403) throw new UserError("Gmail no permite leer este buzón con la autorización actual.");
       if (!r.ok) throw new UserError("Gmail no responde (" + r.status + ").");
@@ -160,12 +168,15 @@ Deno.serve(async request => {
       if (q.trim()) params.set("q", q.trim());
       if (page) params.set("pageToken", page);
       const list = await gmail("/messages?" + params);
-      const items = await Promise.all((list.messages ?? []).map(async (m: { id: string }) => {
+      // A few at a time, so Gmail does not refuse them for being too many at once.
+      const ids: { id: string }[] = list.messages ?? [];
+      const items = [];
+      for (let i = 0; i < ids.length; i += 5) items.push(...await Promise.all(ids.slice(i, i + 5).map(async m => {
         const x = await gmail("/messages/" + m.id + "?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Date");
         return { id: x.id, from: header(x.payload, "from"), to: header(x.payload, "to"), subject: header(x.payload, "subject"),
           date: Number(x.internalDate) || null, snippet: x.snippet ?? "", unread: (x.labelIds ?? []).includes("UNREAD"),
           attachments: /multipart\/mixed/i.test(x.payload?.mimeType ?? "") };
-      }));
+      })));
       return reply({ items, next: list.nextPageToken ?? null });
     }
     if (typeof message !== "string" || !id.test(message)) return reply({ error: "Solicitud incorrecta." }, 400);
