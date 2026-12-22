@@ -30,7 +30,45 @@ export function mergeManual(data, manual) {
   return data;
 }
 
-export async function manualDesk({ panel, api, workspace, range, data, manual, clientId, onSaved }) {
+// Photos of a paper invoice → one PDF (a JPEG page each), so it is kept and shown like the Gmail invoices.
+async function photosToPdf(files) {
+  const pages = [];
+  for (const file of files) {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+    if (!bitmap) throw Error("No se puede leer la foto " + file.name + ".");
+    const scale = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    const g = canvas.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.82));
+    pages.push({ w: canvas.width, h: canvas.height, jpeg: new Uint8Array(await blob.arrayBuffer()) });
+  }
+  const enc = new TextEncoder(), parts = [], offsets = [];
+  let length = 0;
+  const add = chunk => { const b = typeof chunk === "string" ? enc.encode(chunk) : chunk; parts.push(b); length += b.length; };
+  const object = (n, body) => { offsets[n] = length; add(n + " 0 obj\n"); for (const piece of body) add(piece); add("\nendobj\n"); };
+  add("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  const kids = pages.map((_, i) => (3 + i * 3) + " 0 R").join(" ");
+  object(1, ["<< /Type /Catalog /Pages 2 0 R >>"]);
+  object(2, ["<< /Type /Pages /Kids [" + kids + "] /Count " + pages.length + " >>"]);
+  pages.forEach((p, i) => {
+    const page = 3 + i * 3, image = page + 1, content = page + 2;
+    const pw = 595, ph = Math.round(595 * p.h / p.w);
+    const draw = "q " + pw + " 0 0 " + ph + " 0 0 cm /Im0 Do Q";
+    object(page, ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pw + " " + ph + "] /Resources << /XObject << /Im0 " + image + " 0 R >> >> /Contents " + content + " 0 R >>"]);
+    object(image, ["<< /Type /XObject /Subtype /Image /Width " + p.w + " /Height " + p.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + p.jpeg.length + " >>\nstream\n", p.jpeg, "\nendstream"]);
+    object(content, ["<< /Length " + draw.length + " >>\nstream\n" + draw + "\nendstream"]);
+  });
+  const xref = length, count = 3 + pages.length * 3;
+  add("xref\n0 " + count + "\n0000000000 65535 f \n" + offsets.slice(1).map(o => String(o).padStart(10, "0") + " 00000 n \n").join(""));
+  add("trailer\n<< /Size " + count + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+  return new Blob(parts, { type: "application/pdf" });
+}
+const toBase64 = blob => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(blob); });
+
+export async function manualDesk({ panel, api, workspace, range: shown, data, manual, clientId, onSaved }) {
+  // Own dates: they start as the ones in Comisiones (today for the daily commissions) and can be changed here.
+  const range = { start: shown.start, end: shown.end };
   // Every client, not only those with activity in the period.
   const all = await api.from("sg_clients").select("id,data").eq("workspace_id", workspace);
   const clients = (all.error ? data.clients : all.data.map(r => ({ id: r.id, name: r.data?.name || "Cliente" })))
@@ -94,7 +132,9 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
       <span class="sg-com-nav"><button type="button" class="secondary" data-desk-prev ${position() > 0 ? "" : "disabled"} aria-label="Factura anterior">← Anterior</button>
       <b>${invoice ? (position() + 1) + " de " + invoices.length : ""}</b>
       <button type="button" class="secondary" data-desk-next ${invoice && position() < invoices.length - 1 ? "" : "disabled"} aria-label="Factura siguiente">Siguiente →</button></span>
-      <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Sin facturas de este cliente en estas fechas: cambia las fechas en Comisiones (Semanal o Mensual)."}</span></div>
+      <label class="secondary sg-com-scan">📷 Escanear factura<input type="file" accept="image/*,application/pdf" multiple hidden data-desk-scan></label>
+      <label>Desde<input type="date" data-desk-from value="${esc(range.start)}"></label><label>Hasta<input type="date" data-desk-to value="${esc(range.end)}"></label>
+      <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Este cliente aún no tiene facturas en estas fechas. Las de hoy van entrando según llegan a Gmail (se miran cada 3 minutos)."}</span></div>
       <div class="sg-com-halves">
         <div class="sg-com-pdf">${invoice ? `<p class="muted" data-pdf-note>Abriendo factura…</p>` : `<p class="muted">Ajuste sin factura: escribe las líneas a la derecha.</p>`}</div>
         <div class="sg-com-form">
@@ -139,6 +179,33 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
     box.querySelector("[data-close]").onclick = close;
     box.querySelector("[data-desk-client]").onchange = async e => { client = e.target.value; invoice = null; await loadInvoices().catch(err => { status.textContent = err.message; }); draw(); };
     box.querySelector("[data-desk-invoice]").onchange = e => { invoice = invoices.find(i => i.id === e.target.value) || null; draw(); };
+    for (const input of box.querySelectorAll("[data-desk-from],[data-desk-to]")) input.onchange = async () => {
+      const from = box.querySelector("[data-desk-from]").value, to = box.querySelector("[data-desk-to]").value;
+      if (!from || !to || from > to) return;
+      range.start = from; range.end = to; invoice = null;
+      try { await refresh(); await loadInvoices(); } catch (err) { status.textContent = err.message; }
+      draw();
+    };
+    box.querySelector("[data-desk-scan]").onchange = async e => {
+      const files = [...e.target.files]; e.target.value = "";
+      if (!files.length) return;
+      status.style.color = "#103d2b"; status.textContent = "Leyendo la factura escaneada… (unos segundos)";
+      try {
+        const pdf = files.length === 1 && files[0].type === "application/pdf" ? files[0] : await photosToPdf(files.filter(f => f.type.startsWith("image/")));
+        if (pdf.size > 10e6) throw Error("La factura pesa demasiado. Haz la foto con menos resolución.");
+        const { data: made, error } = await api.functions.invoke("sg10-escanear-factura", { body: { pdf: await toBase64(pdf), client } });
+        let message = made?.error;
+        if (error) { try { message = (await error.context?.json())?.error; } catch (_) {} message ||= "No se ha podido guardar la factura."; }
+        if (message) throw Error(message);
+        if (made.date && (made.date < range.start || made.date > range.end)) { if (made.date < range.start) range.start = made.date; else range.end = made.date; }
+        await refresh(); await loadInvoices();
+        invoice = invoices.find(i => i.id === made.id) || invoice;
+        draw();
+        const note = box.querySelector("[data-desk-status]");
+        note.style.color = "#103d2b";
+        note.textContent = made.repeated ? "Esta factura ya estaba guardada." : made.read ? "Factura guardada y leída: " + (made.supplier || "") + " n.º " + (made.number || "—") + ", " + made.lines + " líneas leídas. Revisa y apunta las comisiones." : "Factura guardada. No se ha podido leer sola: apunta las líneas a mano.";
+      } catch (err) { status.style.color = ""; status.textContent = "⚠ " + err.message; }
+    };
     box.querySelector("[data-desk-prev]").onclick = () => go(-1);
     box.querySelector("[data-desk-next]").onclick = () => go(1);
     const done = box.querySelector("[data-desk-done]");
@@ -186,14 +253,14 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
     manual.splice(0, manual.length, ...rows);
   }
   if (!clients.length) { box.innerHTML = '<p>No hay clientes con facturas en este periodo.</p><button type="button" class="secondary" data-close>← Volver</button>'; box.querySelector("[data-close]").onclick = close; return; }
-  try { await loadInvoices(); } catch (e) { box.textContent = "No se han podido leer las facturas: " + e.message; return; }
+  try { await refresh(); await loadInvoices(); } catch (e) { box.textContent = "No se han podido leer las facturas: " + e.message; return; }
   draw();
 }
 
 export const deskCss = `
 .sg-com-desk{position:fixed;inset:0;z-index:9000;background:#f7f3ea;overflow:auto;padding:12px 16px;box-sizing:border-box}
 .sg-com-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}
-.sg-com-bar label{display:flex;flex-direction:column;gap:2px;min-width:220px}
+.sg-com-bar label{display:flex;flex-direction:column;gap:2px;min-width:220px}.sg-com-bar label:has([type=date]){min-width:150px}
 .sg-com-halves{display:grid;grid-template-columns:1fr;gap:14px}
 .sg-com-pdf iframe{width:100%;height:70dvh;border:1px solid #b99552;border-radius:12px;background:#fff}
 .sg-com-pdf a{display:inline-block;margin-top:4px}
@@ -205,6 +272,8 @@ export const deskCss = `
 .sg-com-row .sg-com-preview{margin:0;align-self:center}.sg-com-row button{grid-column:1/-1}
 .sg-com-status{color:#9e2525;min-height:1.2em}
 .sg-com-nav{display:flex;gap:8px;align-items:center}
+.sg-com-scan{display:inline-flex!important;flex-direction:row!important;align-items:center;cursor:pointer;padding:10px 14px;border-radius:10px;min-width:0!important;font-weight:600}
+.sg-com-scan input{display:none!important}
 .sg-com-row .sg-com-done{grid-column:1/-1}
 .sg-com-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:15px}
 .sg-com-table th,.sg-com-table td{border-bottom:1px solid #eadfca;padding:6px 5px;text-align:left}
