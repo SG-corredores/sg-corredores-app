@@ -113,7 +113,7 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
     const { data: signed, error } = await api.storage.from("sg10-facturas-originales").createSignedUrl(workspace + "/" + current.hash + ".pdf", 900);
     if (current !== invoice || !box.isConnected) return;
     if (error || !signed?.signedUrl) { holder.innerHTML = '<p class="muted">No se ha podido abrir el PDF.</p>'; return; }
-    holder.innerHTML = `<iframe title="Factura" src="${esc(signed.signedUrl)}#view=FitH"></iframe><a href="${esc(signed.signedUrl)}" target="_blank" rel="noopener noreferrer">Abrir en otra ventana</a>`;
+    holder.innerHTML = `<iframe title="Factura" src="${esc(signed.signedUrl)}#navpanes=0&view=FitH&zoom=page-width"></iframe><a href="${esc(signed.signedUrl)}" target="_blank" rel="noopener noreferrer">Abrir en otra ventana</a>`;
   }
   function wire() {
     const status = box.querySelector("[data-desk-status]");
@@ -187,7 +187,7 @@ export const deskCss = `
 .sg-com-table button{min-height:0!important;padding:3px 9px!important}
 @media screen and (min-width:960px){
  .sg-com-desk{overflow:hidden;display:flex;flex-direction:column}
- .sg-com-halves{grid-template-columns:minmax(0,1fr) minmax(0,1fr);flex:1;min-height:0}
+ .sg-com-halves{grid-template-columns:minmax(0,1.35fr) minmax(420px,1fr);flex:1;min-height:0}
  .sg-com-pdf{display:flex;flex-direction:column;min-height:0}
  .sg-com-pdf iframe{flex:1;height:auto;min-height:0}
  .sg-com-form{overflow:auto;min-height:0}
