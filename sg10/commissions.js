@@ -1,5 +1,5 @@
-import { esc } from "./common.js?v=10.0.0-rc.177";
-import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.177";
+import { esc } from "./common.js?v=10.0.0-rc.178";
+import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.178";
 
 const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 const price = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
@@ -11,7 +11,8 @@ const unit = { kg: "kg", caja: "caja", bulto: "bulto", pale: "palet" };
 
 const printCss = `
 .sg-liquidation{padding:14px;color:#172720;background:#fff;font:14px system-ui,Arial,sans-serif}
-.sg-liquidation header{display:flex;gap:12px;align-items:center;background:#fff;color:#123b27;padding:0;margin:0 0 14px}
+.sg-liquidation header{display:flex;gap:12px;align-items:center;background:#fff!important;color:#123b27!important;padding:0!important;margin:0 0 14px!important;box-shadow:none!important;border:0!important;border-radius:0!important;position:static!important;min-height:0!important}
+.sg-liquidation header b{color:#123b27!important}
 .sg-liquidation header img{width:50px;height:50px;object-fit:contain}
 .sg-liquidation header h2{margin:2px 0;color:#123b27;font-size:20px}
 .sg-liquidation table{width:100%;border-collapse:collapse;font-size:13px}
@@ -227,10 +228,12 @@ export function installCommissions({ connection, today, selected, changeSelectio
         + (editor.data === true ? '<button type="button" class="secondary" data-manual-desk>✍️ Rellenar a mano</button>' : "") + '</div>'
         + (!clientId && unidentified ? '<article class="card">' + unidentified + '</article>' : "")
         + (groups.length ? groups.map(group => '<article class="card"><div style="overflow:auto">' + sheet(group,range,logo)
-          + '</div><button type="button" data-print-one>Imprimir cliente / PDF</button></article>').join("") : '<p>Sin actividad conciliable en el periodo.</p>');
+          + '</div><button type="button" data-print-one>Imprimir cliente / PDF</button> <button type="button" class="secondary" data-mail-one="' + esc(group.id) + '">✉️ Enviar al cliente por correo</button></article>').join("") : '<p>Sin actividad conciliable en el periodo.</p>');
       const onPrint = sections => { try { printSheets(sections); } catch (error) { status.textContent = error.message; } };
       for (const button of output.querySelectorAll("[data-print-one]")) button.onclick = () =>
         onPrint([button.closest("article").querySelector(".sg-liquidation")]);
+      for (const button of output.querySelectorAll("[data-mail-one]")) button.onclick = () => void mailSheet(button, groups.find(g => g.id === button.dataset.mailOne), range)
+        .catch(error => { button.disabled = false; status.textContent = "No se ha enviado: " + error.message; });
       const desk = output.querySelector("[data-manual-desk]");
       if (desk) desk.onclick = () => void manualDesk({ panel, api, workspace, range, data, manual: manualLines, clientId, onSaved: redraw })
         .catch(error => { status.textContent = error.message; });
@@ -245,6 +248,36 @@ export function installCommissions({ connection, today, selected, changeSelectio
     } catch (error) {
       if (panel.isConnected) status.textContent = "No se pudieron cargar las liquidaciones. " + error.message;
     }
+  }
+  // The client's liquidation as a PDF, sent from serranogagocopias with the client's saved address.
+  async function mailSheet(button, group, range) {
+    const { api, workspace } = connection();
+    const row = await api.from("sg_clients").select("data").eq("workspace_id", workspace).eq("id", group.id).maybeSingle();
+    const saved = row.data?.data?.email || "";
+    const to = (prompt("Correo de " + group.name + " para enviarle la liquidación:", saved) || "").trim();
+    if (!to) return;
+    button.disabled = true; button.textContent = "Preparando PDF…";
+    const holder = document.createElement("div");
+    holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff";
+    holder.innerHTML = "<style>" + printCss + "</style>" + sheet(group, range, logo);
+    document.body.append(holder);
+    try {
+      if (!window.html2pdf) await new Promise((ok, ko) => { const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"; s.onload = ok; s.onerror = () => ko(Error("No se ha podido preparar el PDF.")); document.head.append(s); });
+      const blob = await window.html2pdf().set({ margin: 8, filename: "liquidacion.pdf", image: { type: "jpeg", quality: 0.92 },
+        html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(holder.firstElementChild.nextElementSibling).outputPdf("blob");
+      const data = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(blob); });
+      const dates = spanishDate(range.start) + (range.start === range.end ? "" : " – " + spanishDate(range.end));
+      button.textContent = "Enviando…";
+      const { data: sent, error } = await api.functions.invoke("sg10-correos", { body: { action: "send", to, subject: "Liquidación de comisiones " + dates + " · " + group.name,
+        text: "Buenos días,\n\nOs enviamos la liquidación de comisiones del " + dates + ".\n\nUn saludo,\nSG Corredores",
+        files: [{ name: "Liquidacion " + group.name.replace(/[^\p{L}\p{N} .-]+/gu, "") + " " + range.start + ".pdf", type: "application/pdf", data }] } });
+      let message = sent?.error;
+      if (error) { try { message = (await error.context?.json())?.error; } catch (_) {} message ||= "No se ha podido enviar."; }
+      if (message) throw Error(message);
+      if (to !== saved && row.data) await api.from("sg_clients").update({ data: { ...row.data.data, email: to } }).eq("workspace_id", workspace).eq("id", group.id);
+      button.textContent = "✓ Enviada a " + to;
+    } finally { holder.remove(); if (button.textContent.startsWith("Prep") || button.textContent.startsWith("Env")) { button.disabled = false; button.textContent = "✉️ Enviar al cliente por correo"; } }
   }
   return { view, load };
 }

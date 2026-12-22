@@ -81,65 +81,81 @@ export async function manualDesk({ panel, api, workspace, range: shown, data, ma
   const close = () => { box.remove(); document.removeEventListener("keydown", esc_); onSaved(); };
   const esc_ = e => { if (e.key === "Escape" && !e.target.closest?.("input,textarea,select")) close(); };
   document.addEventListener("keydown", esc_);
-  let client = clients.some(g => g.id === clientId) ? clientId : clients[0]?.id || "";
-  let invoice = null, invoices = [], rates = new Map();
+  // "*" is the tray: every invoice of the dates, of all clients, the ones still to fill first.
+  const TRAY = "*";
+  let client = clientId && clients.some(g => g.id === clientId) ? clientId : TRAY;
+  let invoice = null, invoices = [], tray = [], rates = new Map();
+  const who = () => client === TRAY ? invoice?.client || "" : client;
+  const filled = i => manual.some(m => m.invoice_id === i.id);
 
   async function loadInvoices() {
-    // The client's invoices in the period, as the commissions see them, plus any with lines in the report.
-    const group = data.clients.find(g => g.id === client);
-    const ids = new Set((group?.lines ?? []).map(l => l.invoice_id).filter(id => /^[0-9a-f-]{36}$/.test(id ?? "")));
-    const folder = await api.rpc("sg10_client_invoice_folder", { space: workspace, client, from_day: range.start, to_day: range.end });
-    if (!folder.error) for (const r of folder.data ?? []) ids.add(r.id);
-    invoices = [];
-    if (ids.size) {
-      const { data: rows, error } = await api.from("sg_invoices").select("id,invoice_number,invoice_data,sg10_pdf_hash")
-        .eq("workspace_id", workspace).in("id", [...ids].slice(0, 200));
-      if (error) throw error;
-      invoices = rows.map(r => ({ id: r.id, number: r.invoice_data?.numero || r.invoice_number || "sin número",
-        supplier: r.invoice_data?.proveedor || "", day: String(r.invoice_data?.fecha || "").slice(0, 10), total: r.invoice_data?.total,
-        hash: r.sg10_pdf_hash, lines: (r.invoice_data?.lineas ?? []).map(l => ({ product: [l.producto, l.variedad].filter(Boolean).join(" "), kg: l.kilos_netos })) }))
-        .sort((a, b) => a.day.localeCompare(b.day) || a.supplier.localeCompare(b.supplier));
-    }
-    if (!invoices.some(i => i.id === invoice?.id)) invoice = invoices[0] || null;
+    const { data: rows, error } = await api.rpc("sg10_invoice_tray", { space: workspace, from_day: range.start, to_day: range.end });
+    if (error) throw error;
+    tray = rows.map(r => ({ id: r.id, number: r.number || "sin número", supplier: r.supplier || "", day: r.date || "", total: r.total,
+      hash: r.hash, client: r.client, clientName: r.client_name || "", documentClient: r.document_client || "", kind: r.kind,
+      warnings: r.warnings || [], lineCount: r.lines, lines: null }));
+    invoices = client === TRAY
+      ? [...tray].sort((a, b) => filled(a) - filled(b) || a.clientName.localeCompare(b.clientName, "es") || a.day.localeCompare(b.day))
+      : tray.filter(i => i.client === client).sort((a, b) => a.day.localeCompare(b.day) || a.supplier.localeCompare(b.supplier));
+    const same = invoices.find(i => i.id === invoice?.id);
+    invoice = same || invoices.find(i => !filled(i)) || invoices[0] || null;
+    await loadLines();
+  }
+  // The lines the AI read from the invoice, loaded when the invoice is shown.
+  async function loadLines() {
+    if (!invoice || invoice.lines) return;
+    const { data: row } = await api.from("sg_invoices").select("invoice_data").eq("workspace_id", workspace).eq("id", invoice.id).maybeSingle();
+    const n = v => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+    invoice.lines = (Array.isArray(row?.invoice_data?.lineas) ? row.invoice_data.lineas : []).map(l => ({
+      product: [l.producto, l.variedad].filter(Boolean).join(" ").trim(), kg: n(l.kilos_netos), boxes: n(l.bultos), tare: n(l.tara),
+      price: String(l.unidad_precio || "kg").toLowerCase() === "kg" ? n(l.precio) : null, net: n(l.importe), gross: n(l.importe_con_iva) ?? n(l.importe) }));
   }
   async function rate(product) {
-    const key = client + "|" + product.trim().toLowerCase();
-    if (!product.trim()) return null;
+    const key = who() + "|" + product.trim().toLowerCase();
+    if (!product.trim() || !who()) return null;
     if (!rates.has(key)) {
-      const { data: value, error } = await api.rpc("sg10_commission_rate_for", { space: workspace, client, product });
+      const { data: value, error } = await api.rpc("sg10_commission_rate_for", { space: workspace, client: who(), product });
       rates.set(key, error ? null : value);
     }
     return rates.get(key);
   }
   const position = () => invoices.findIndex(i => i.id === invoice?.id);
   // Next invoice still without lines by hand, else simply the next one.
-  const go = step => {
+  const go = async step => {
     const at = position();
-    if (step > 0) invoice = invoices.slice(at + 1).find(i => !manual.some(m => m.invoice_id === i.id)) || invoices[at + 1] || invoice;
+    if (step > 0) invoice = invoices.slice(at + 1).find(i => !filled(i)) || invoices.find(i => !filled(i) && i !== invoice) || invoices[at + 1] || invoice;
     else invoice = invoices[Math.max(0, at - 1)] || invoice;
+    await loadLines();
     draw();
     box.querySelector("[data-desk-add] [name=boxes]")?.focus();
   };
-  const mine = () => manual.filter(m => m.client === client && (invoice ? m.invoice_id === invoice.id : !m.invoice_id));
+  const mine = () => manual.filter(m => invoice ? m.invoice_id === invoice.id : m.client === client && !m.invoice_id);
   function draw() {
     const lines = mine();
     const total = lines.reduce((n, m) => n + Number(m.commission ?? 0), 0);
-    const allClient = manual.filter(m => m.client === client).reduce((n, m) => n + Number(m.commission ?? 0), 0);
+    const allClient = manual.filter(m => m.client === who()).reduce((n, m) => n + Number(m.commission ?? 0), 0);
+    const left = tray.filter(i => !filled(i)).length;
+    const own = invoice ? manual.filter(m => m.invoice_id === invoice.id) : [];
     box.innerHTML = `<div class="sg-com-bar"><button type="button" class="secondary" data-close>← Volver a liquidaciones</button>
-      <label>Cliente <select data-desk-client>${clients.map(g => `<option value="${esc(g.id)}"${g.id === client ? " selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
-      <label>Factura <select data-desk-invoice>${invoices.map(i => `<option value="${esc(i.id)}"${i.id === invoice?.id ? " selected" : ""}>${esc((manual.some(m => m.invoice_id === i.id) ? "✓ " : "") + spanishDate(i.day) + " · " + i.supplier + " · n.º " + i.number)}</option>`).join("")}
-        <option value=""${invoice ? "" : " selected"}>Sin factura (ajuste suelto)</option></select></label>
+      <label>Cliente <select data-desk-client><option value="${TRAY}"${client === TRAY ? " selected" : ""}>📥 Bandeja: todas (${left} por rellenar)</option>${clients.map(g => `<option value="${esc(g.id)}"${g.id === client ? " selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
+      <label>Factura <select data-desk-invoice>${invoices.map(i => `<option value="${esc(i.id)}"${i.id === invoice?.id ? " selected" : ""}>${esc((filled(i) ? "✓ " : i.warnings.length ? "⚠ " : "") + (client === TRAY ? (i.clientName || "SIN CLIENTE") + " · " : "") + spanishDate(i.day) + " · " + i.supplier + " · n.º " + i.number)}</option>`).join("")}
+        ${client === TRAY ? "" : `<option value=""${invoice ? "" : " selected"}>Sin factura (ajuste suelto)</option>`}</select></label>
       <span class="sg-com-nav"><button type="button" class="secondary" data-desk-prev ${position() > 0 ? "" : "disabled"} aria-label="Factura anterior">← Anterior</button>
       <b>${invoice ? (position() + 1) + " de " + invoices.length : ""}</b>
       <button type="button" class="secondary" data-desk-next ${invoice && position() < invoices.length - 1 ? "" : "disabled"} aria-label="Factura siguiente">Siguiente →</button></span>
       <label class="secondary sg-com-scan">📷 Escanear factura<input type="file" accept="image/*,application/pdf" multiple hidden data-desk-scan></label>
       <label>Desde<input type="date" data-desk-from value="${esc(range.start)}"></label><label>Hasta<input type="date" data-desk-to value="${esc(range.end)}"></label>
-      <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Este cliente aún no tiene facturas en estas fechas. Las de hoy van entrando según llegan a Gmail (se miran cada 3 minutos)."}</span></div>
+      <span class="muted">${invoices.length ? (client === TRAY ? "Faltan " + left + " de " + invoices.length : invoices.length + " facturas de este cliente") : (client === TRAY ? "No hay facturas en estas fechas." : "Este cliente aún no tiene facturas en estas fechas.") + " Las de hoy van entrando según llegan a Gmail (se miran cada minuto)."}</span></div>
       <div class="sg-com-halves">
         <div class="sg-com-pdf">${invoice ? `<p class="muted" data-pdf-note>Abriendo factura…</p>` : `<p class="muted">Ajuste sin factura: escribe las líneas a la derecha.</p>`}</div>
         <div class="sg-com-form">
-          <h3>${invoice ? esc(invoice.supplier + " · n.º " + invoice.number) : "Ajuste suelto"}</h3>
+          <h3>${invoice ? esc((invoice.clientName ? invoice.clientName + " · " : "") + invoice.supplier + " · n.º " + invoice.number) : "Ajuste suelto"}</h3>
+          ${invoice?.warnings?.length ? `<ul class="sg-com-warn">${invoice.warnings.map(w => `<li>⚠ ${esc(w)}</li>`).join("")}</ul>` : ""}
+          ${invoice && !invoice.client ? `<div class="sg-com-assign"><b>¿De qué cliente es?</b>${invoice.documentClient ? ` <span class="muted">En la factura pone: ${esc(invoice.documentClient)}</span>` : ""}
+            <select data-desk-assign><option value="">Elige cliente</option>${clients.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select>
+            <button type="button" class="primary" data-desk-assign-go>Asignar</button></div>` : ""}
           ${invoice?.lines?.length ? `<details><summary>Líneas leídas de la factura (${invoice.lines.length})</summary><ul>${invoice.lines.map(l => `<li>${esc(l.product || "—")}${l.kg != null ? " · " + esc(kilos.format(l.kg)) + " kg" : ""}</li>`).join("")}</ul></details>` : ""}
+          ${invoice?.client && invoice?.lines?.some(l => l.kg > 0 && l.product) && !own.length ? `<button type="button" class="primary sg-com-uselines" data-desk-uselines>⤵ Usar ${(n => n === 1 ? "la línea" : "las " + n + " líneas")(invoice.lines.filter(l => l.kg > 0 && l.product).length)} de la factura (revisa y corrige después)</button>` : ""}
           <form data-desk-add class="sg-com-row" autocomplete="off">
             <label>Bultos<input name="boxes" inputmode="decimal"></label>
             <label>Tara<input name="tare" inputmode="decimal"></label>
@@ -178,7 +194,31 @@ export async function manualDesk({ panel, api, workspace, range: shown, data, ma
     const status = box.querySelector("[data-desk-status]");
     box.querySelector("[data-close]").onclick = close;
     box.querySelector("[data-desk-client]").onchange = async e => { client = e.target.value; invoice = null; await loadInvoices().catch(err => { status.textContent = err.message; }); draw(); };
-    box.querySelector("[data-desk-invoice]").onchange = e => { invoice = invoices.find(i => i.id === e.target.value) || null; draw(); };
+    box.querySelector("[data-desk-invoice]").onchange = async e => { invoice = invoices.find(i => i.id === e.target.value) || null; await loadLines(); draw(); };
+    const assign = box.querySelector("[data-desk-assign-go]");
+    if (assign) assign.onclick = async () => {
+      const chosen = box.querySelector("[data-desk-assign]").value;
+      if (!chosen) { status.textContent = "Elige el cliente."; return; }
+      assign.disabled = true;
+      const { error } = await api.rpc("sg10_assign_invoice_client", { space: workspace, invoice: invoice.id, client: chosen });
+      if (error) { assign.disabled = false; status.textContent = "No se ha asignado: " + error.message; return; }
+      await loadInvoices(); draw();
+      const note = box.querySelector("[data-desk-status]"); note.style.color = "#103d2b"; note.textContent = "Cliente asignado. La app lo recordará para las próximas facturas parecidas.";
+    };
+    const use = box.querySelector("[data-desk-uselines]");
+    if (use) use.onclick = async () => {
+      use.disabled = true; use.textContent = "Copiando líneas…";
+      let made = 0, failed = 0;
+      for (const l of invoice.lines.filter(l => l.kg > 0 && l.product)) {
+        const { error } = await api.rpc("sg10_add_manual_commission", { space: workspace, invoice: invoice.id, client: who(), day: invoice.day || range.start,
+          product: l.product.slice(0, 120), stall: invoice.supplier.slice(0, 120), kg: l.kg, boxes: l.boxes, tare: l.tare, price: l.price,
+          net: l.net, gross: l.gross, commission: null });
+        if (error) failed++; else made++;
+      }
+      await refresh(); draw();
+      const note = box.querySelector("[data-desk-status]"); note.style.color = failed ? "" : "#103d2b";
+      note.textContent = made + " líneas copiadas" + (failed ? ", " + failed + " no se han podido copiar" : "") + ". Revisa kilos y comisión; borra con ✕ lo que no vaya.";
+    };
     for (const input of box.querySelectorAll("[data-desk-from],[data-desk-to]")) input.onchange = async () => {
       const from = box.querySelector("[data-desk-from]").value, to = box.querySelector("[data-desk-to]").value;
       if (!from || !to || from > to) return;
@@ -193,13 +233,15 @@ export async function manualDesk({ panel, api, workspace, range: shown, data, ma
       try {
         const pdf = files.length === 1 && files[0].type === "application/pdf" ? files[0] : await photosToPdf(files.filter(f => f.type.startsWith("image/")));
         if (pdf.size > 10e6) throw Error("La factura pesa demasiado. Haz la foto con menos resolución.");
-        const { data: made, error } = await api.functions.invoke("sg10-escanear-factura", { body: { pdf: await toBase64(pdf), client } });
+        if (!who()) throw Error("Elige arriba el cliente de la factura antes de escanearla.");
+        const { data: made, error } = await api.functions.invoke("sg10-escanear-factura", { body: { pdf: await toBase64(pdf), client: who() } });
         let message = made?.error;
         if (error) { try { message = (await error.context?.json())?.error; } catch (_) {} message ||= "No se ha podido guardar la factura."; }
         if (message) throw Error(message);
         if (made.date && (made.date < range.start || made.date > range.end)) { if (made.date < range.start) range.start = made.date; else range.end = made.date; }
         await refresh(); await loadInvoices();
         invoice = invoices.find(i => i.id === made.id) || invoice;
+        await loadLines();
         draw();
         const note = box.querySelector("[data-desk-status]");
         note.style.color = "#103d2b";
@@ -209,7 +251,7 @@ export async function manualDesk({ panel, api, workspace, range: shown, data, ma
     box.querySelector("[data-desk-prev]").onclick = () => go(-1);
     box.querySelector("[data-desk-next]").onclick = () => go(1);
     const done = box.querySelector("[data-desk-done]");
-    if (done) done.onclick = () => { if (position() < invoices.length - 1) go(1); else box.querySelector("[data-desk-status]").textContent = "Era la última factura de este cliente. Elige otro cliente arriba."; };
+    if (done) done.onclick = () => { if (invoices.some(i => i !== invoice && !filled(i)) || position() < invoices.length - 1) go(1); else box.querySelector("[data-desk-status]").textContent = client === TRAY ? "¡Bandeja vacía! Todas las facturas de estas fechas están rellenadas." : "Era la última factura de este cliente. Elige otro cliente arriba."; };
     const form = box.querySelector("[data-desk-add]"), preview = box.querySelector("[data-preview]");
     let seq = 0;
     const typed = new Set();
@@ -231,7 +273,8 @@ export async function manualDesk({ panel, api, workspace, range: shown, data, ma
       if (!(kg > 0)) { status.textContent = "Los kilos tienen que ser un número mayor que 0."; return; }
       const button = form.querySelector("[type=submit]"); button.disabled = true;
       const opt = name => { const v = num(form.elements[name].value); return Number.isFinite(v) ? v : null; };
-      const { error } = await api.rpc("sg10_add_manual_commission", { space: workspace, invoice: invoice?.id ?? null, client,
+      if (!who()) { status.textContent = "Primero asigna el cliente de esta factura."; return; }
+      const { error } = await api.rpc("sg10_add_manual_commission", { space: workspace, invoice: invoice?.id ?? null, client: who(),
         day: form.elements.day.value, product: form.elements.product.value.trim(), stall: form.elements.stall.value.trim(), kg,
         boxes: opt("boxes"), tare: opt("tare"), price: opt("price"), net: opt("net"), gross: opt("gross"),
         commission: typed.has("commission") ? opt("commission") : null });
@@ -272,6 +315,10 @@ export const deskCss = `
 .sg-com-row .sg-com-preview{margin:0;align-self:center}.sg-com-row button{grid-column:1/-1}
 .sg-com-status{color:#9e2525;min-height:1.2em}
 .sg-com-nav{display:flex;gap:8px;align-items:center}
+.sg-com-warn{margin:4px 0 8px;padding:8px 12px 8px 26px;background:#fff4d8;border:1px solid #e0b84f;border-radius:10px;color:#5a3d00}
+.sg-com-assign{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px;padding:10px 12px;background:#fce7e7;border-radius:10px}
+.sg-com-assign select{min-width:200px}
+.sg-com-uselines{width:100%;margin:6px 0 10px}
 .sg-com-scan{display:inline-flex!important;flex-direction:row!important;align-items:center;cursor:pointer;padding:10px 14px;border-radius:10px;min-width:0!important;font-weight:600}
 .sg-com-scan input{display:none!important}
 .sg-com-row .sg-com-done{grid-column:1/-1}
