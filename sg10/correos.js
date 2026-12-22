@@ -3,8 +3,20 @@
   const E = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const S = { folder: "inbox", q: "", items: [], next: null, loading: false, error: "", open: null, mail: null, images: false, seq: 0 };
   const cache = new Map();
-  const allowed = () => typeof role !== "undefined" && role === "owner" && typeof user !== "undefined" && user && !user.is_anonymous;
+  // Owner, or an account the database allows (sg10_can_read_mail). Asked once per account.
+  let checked = "", granted = false;
+  const allowed = () => typeof user !== "undefined" && !!user && checked === user.id + ":" + workspace && granted;
   window.sg10CanSeeMail = allowed;
+  setInterval(async () => {
+    if (typeof api === "undefined" || !api || typeof user === "undefined" || !user || typeof workspace === "undefined" || !workspace) return;
+    const key = user.id + ":" + workspace;
+    if (checked === key || checked === "…" + key) return;
+    checked = "…" + key;
+    const { data, error } = await api.rpc("sg10_can_read_mail", { space: workspace }).catch(e => ({ error: e }));
+    if (error) { checked = ""; return; }
+    granted = data === true; checked = key;
+    if (granted && typeof page !== "undefined" && page === "inicio" && typeof render === "function") render();
+  }, 1500);
   async function call(body) {
     const { data, error } = await api.functions.invoke("sg10-correos", { body });
     if (error) { let d; try { d = await error.context?.json(); } catch (_) {} throw Error(d?.error || "No se han podido leer los correos."); }
@@ -110,7 +122,7 @@
     if (!S.items.length) load(); else paint();
   }
   window.sg10Correos = () => {
-    if (!allowed()) return '<div class="card"><h2>Correos</h2><p>Solo el propietario puede ver los correos de la empresa.</p></div>';
+    if (!allowed()) return '<div class="card"><h2>Correos</h2><p>Esta cuenta no tiene permiso para ver los correos de la empresa.</p></div>';
     setTimeout(wire, 0);
     return `<section id="sgMail" class="sg-mail">
       <div class="sg-mail-bar"><h2>✉️ Correos</h2>

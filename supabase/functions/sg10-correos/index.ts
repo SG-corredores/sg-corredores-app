@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 
-// Read-only view of the company Gmail for the workspace owner: list, read one email, open an attachment.
+// Read-only view of the company Gmail for the owner and allowed accounts: list, read one email, open an attachment.
 // Nothing is sent, deleted or marked as read.
 const cors = {
   "Access-Control-Allow-Origin": "https://sg-corredores.github.io",
@@ -30,13 +30,16 @@ Deno.serve(async request => {
     if (!jwt) return reply({ error: "Inicia sesión." }, 401);
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
     const { data: { user }, error: authError } = await admin.auth.getUser(jwt);
-    if (authError || !user || user.is_anonymous) return reply({ error: "Inicia sesión con tu cuenta." }, 401);
+    if (authError || !user) return reply({ error: "Inicia sesión con tu cuenta." }, 401);
     const raw = await request.text();
     if (raw.length > 2000) return reply({ error: "Solicitud incorrecta." }, 413);
     const { action = "list", folder = "inbox", q = "", page = null, message = null, attachment = null } = JSON.parse(raw || "{}");
-    const member = await admin.from("sg_members").select("role").eq("workspace_id", WORKSPACE).eq("user_id", user.id).maybeSingle();
-    if (member.error) throw member.error;
-    if (member.data?.role !== "owner") return reply({ error: "Solo el propietario puede ver los correos." }, 403);
+    // The database decides with the caller's own session: the owner, or an account allowed to read the mail.
+    const caller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!, {
+      global: { headers: { Authorization: "Bearer " + jwt } }, auth: { persistSession: false } });
+    const allowed = await caller.rpc("sg10_can_read_mail", { space: WORKSPACE });
+    if (allowed.error) throw allowed.error;
+    if (allowed.data !== true) return reply({ error: "Esta cuenta no tiene permiso para ver los correos." }, 403);
 
     // The Gmail authorisation belongs to an owner; use the caller's, else the only owner's.
     let token = await admin.rpc("sg_gmail_read_token", { p_user_id: user.id });
