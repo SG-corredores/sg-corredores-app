@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.172",
+  "version": "10.0.0-rc.173",
   "news": [
+    "Arreglado: Correos y Facturas de clientes no salían en las cuentas con permiso.",
     "Si Gmail se desconecta alguna vez, al propietario le llega al momento un aviso al móvil «Gmail desconectado» para volver a conectarlo en Ajustes.",
     "Nuevo apartado «📁 Facturas de clientes»: eliges cliente y fechas y salen sus facturas de Gmail con el PDF al lado. Con un toque se ponen visibles en su Zona Clientes (allí las descarga en PDF) o se le envían por correo desde serranogagocopias. El correo del cliente se guarda en su ficha.",
     "Comisiones: nuevo botón «✍️ Rellenar a mano». A la izquierda se ve la factura del cliente y a la derecha se apuntan las líneas como en el Excel (bultos, tara, kg, mercancía, asentador, precio, importe, importe + IVA y comisión). La comisión sale sola con la tarifa del cliente o se escribe a mano, y se suma a su liquidación. Solo salen las facturas con géneros comprados para ese cliente.",
