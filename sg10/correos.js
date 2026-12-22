@@ -12,7 +12,8 @@
     const key = user.id + ":" + workspace;
     if (checked === key || checked === "…" + key) return;
     checked = "…" + key;
-    const { data, error } = await api.rpc("sg10_can_read_mail", { space: workspace }).catch(e => ({ error: e }));
+    let data = null, error = null;
+    try { ({ data, error } = await api.rpc("sg10_can_read_mail", { space: workspace })); } catch (e) { error = e; }
     if (error) { checked = ""; return; }
     granted = data === true; checked = key;
     if (granted && typeof page !== "undefined" && page === "inicio" && typeof render === "function") render();

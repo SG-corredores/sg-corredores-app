@@ -1,8 +1,8 @@
 // What Aguacatín may do during a live call. Runs in the app with the user's own
 // session. Saving or sending needs a "sí" heard after the draft was shown, or a tap:
 // the check is here, not in the model.
-import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.172";
-import { usualMissing } from "./order-hints.js?v=10.0.0-rc.172";
+import { matchCompany, normalized, formatPallets, orderUnitLabel } from "./common.js?v=10.0.0-rc.173";
+import { usualMissing } from "./order-hints.js?v=10.0.0-rc.173";
 
 const YES = /^(?:(?:pues|bueno|venga|claro|muy bien)\s+)*(?:si|vale|correcto|perfecto|exacto|eso es|de acuerdo|ok|okey|adelante|confirmo|confirmado|guarda(?:lo|la|los|las)?|apunta(?:lo|la|los|las)(?=$| por favor$| ya$)|esta bien|todo bien|claro que si|(?:guarda|apunta|manda|envia)(?:melo|mela|melos|melas|selo)|(?:manda|envia)(?:lo|la)|hazlo|ponlo|(?:dale|tira|venga|eso)$)\b/;
 const DOUBT = /\b(?:no|espera|cambia|cambialo|quita|quitale|pero|mejor|menos|falta|anade|cancela|en vez|perdon|mas|tambien|ademas|otr[ao]s?|cajas?|pale(?:s|ts?)?|sacos?|kilos?)\b/;
