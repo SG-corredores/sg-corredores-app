@@ -1,6 +1,11 @@
 {
-  "version": "10.0.0-rc.177",
+  "version": "10.0.0-rc.178",
   "news": [
+    "Comisiones a mano: abre en la 📥 Bandeja con todas las facturas del día de todos los clientes, primero las que faltan, y cuenta cuántas quedan.",
+    "Botón «⤵ Usar las líneas de la factura»: copia de golpe bultos, kg, mercancía, precio e importes que leyó la IA; solo hay que revisar.",
+    "Avisos en cada factura: sin cliente, sin líneas leídas, líneas que no suman la base o posible factura repetida.",
+    "Facturas sin cliente: se asignan con un toque desde la bandeja y la app lo recuerda.",
+    "Comisiones: botón «✉️ Enviar al cliente por correo» que manda su liquidación en PDF desde serranogagocopias.",
     "Comisiones a mano: botón «📷 Escanear factura». Se hace foto a la factura en papel (o se elige una foto o PDF) y queda guardada como las de Gmail: la IA lee asentador, número, fecha y líneas, y sale a la izquierda para rellenar las comisiones. También aparece en Facturas de clientes.",
     "Comisiones a mano: tiene sus propias fechas (Desde / Hasta). Empieza en el día de Comisiones (hoy, para las comisiones diarias) y se pueden ampliar sin salir.",
     "Ordenador con Firefox: el menú de la izquierda ya no junta el nombre del apartado con su descripción.",
