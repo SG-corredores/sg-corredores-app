@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.168"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=10.0.0-rc.168"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.169"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=10.0.0-rc.169"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -709,6 +709,7 @@ function sgHome(){
     ['🚚','Cargas','Kilos y cajas cargados','cargas'],
     ['🧾','Facturas','Borradores y seguimiento','facturas'],
     ['💶','Comisiones','Liquidación por cliente','comisiones'],
+    ...(window.sg10CanSeeMail?.()?[['✉️','Correos','Bandeja de Gmail de la empresa','correos']]:[]),
   ];
   const cards=tiles.map(([icon,title,subtitle,route,count,label])=>{
     const open=count===undefined&&route!=='pales'?'sgGo':'go';
@@ -720,7 +721,7 @@ function sgHome(){
 }
 const sgRenderOriginal=render;
 function sgGo(p){page=p;editing=null;sgRender()}
-function sgRender(){if(['consultar','recepcion','pales','cargas','facturas','formatos'].includes(page)){$('content').innerHTML=sgExtra(page);document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));return}sgRenderOriginal()}
+function sgRender(){if(['consultar','recepcion','pales','cargas','facturas','formatos','correos'].includes(page)){$('content').innerHTML=sgExtra(page);document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));return}sgRenderOriginal()}
 render=sgRender;home=sgHome;
 let sgProductQuery='';
 function sgProductMatches(query,x){
@@ -2153,7 +2154,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.168"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.169"></script><script src="./sg10/correos.js?v=10.0.0-rc.169"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -2220,7 +2221,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.168"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.169"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}
@@ -2615,6 +2616,67 @@ body.sg-santi #dailyDialog .sg-entry-row input,body.sg-santi .sg-product-predict
  document.addEventListener('click',e=>{const el=e.target;if(el.dataset?.sgPad&&pad.hidden)show(el);},true);
  document.addEventListener('focusout',e=>{if(e.target===field)setTimeout(()=>{if(field===e.target&&document.activeElement!==e.target)hide();},0);},true);
  document.addEventListener('keydown',e=>{if(!field||e.target!==field)return;if(e.key==='Escape'){e.preventDefault();put('hide');}else if(e.key==='Backspace'||e.key==='Delete'||/^[0-9.,]$/.test(e.key)){e.preventDefault();put(e.key==='Backspace'?'⌫':e.key==='Delete'?'clear':e.key==='.'?',':e.key);}},true);
+})();
+</script>
+<style id="sg-desktop">
+/* Ordenador (ratón y pantalla ancha): menú a la izquierda con todos los apartados, contenido a lo ancho.
+   (pointer:fine) deja igual móviles y tabletas. */
+@media screen and (min-width:960px) and (hover:hover) and (pointer:fine){
+ #app[style*="block"]{display:grid!important;grid-template-columns:232px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+ #app>header{grid-column:1/-1;grid-row:1;border-radius:0!important;padding:10px 24px!important}
+ #app>#sgBackBar{grid-column:2;grid-row:2}
+ #app>#content{grid-column:2;grid-row:3;align-self:stretch!important;margin:0!important;height:auto!important;min-height:0!important;overflow-y:auto!important;max-width:none!important;padding:18px clamp(18px,2vw,32px) 32px!important}
+ #app>#nav{grid-column:1;grid-row:2/4;order:0!important;position:static!important;display:flex!important;flex-direction:column!important;align-items:stretch;gap:2px!important;
+   overflow-y:auto!important;overflow-x:hidden!important;padding:14px 10px 20px!important;justify-content:flex-start!important;contain:size;min-height:0;border-top:0!important;border-right:2px solid #c9a66b;box-shadow:none!important;grid-template-columns:none!important}
+ #app>#nav button{flex:0 0 auto!important;width:100%!important;max-width:none!important;min-width:0!important;text-align:left!important;font-size:15px!important;padding:10px 14px!important;border-radius:10px!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
+ #app>#nav button:hover{background:#1d4d36!important}
+ #app>#nav button[data-route="more"]{display:none!important}
+ #app>#nav .sg-desk-title{color:#c9a66b;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:14px 14px 4px}
+ #app .sgtiles{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:18px!important}
+ #app .sgtiles .sgtile{min-height:clamp(150px,calc((100dvh - 400px)/2),250px)!important;padding:24px 26px!important;border-radius:18px!important;
+   display:flex;flex-direction:column;justify-content:space-between;transition:transform .12s,box-shadow .12s}
+ #app .sgtiles .sgtile:is([data-route="recepcion"],[data-route="pales"]){display:none!important}
+ #app .sgtiles .sgtile:hover{transform:translateY(-2px);box-shadow:0 8px 20px #62471826!important}
+ #app .sgtiles .sgtile-top{margin-bottom:auto!important;gap:12px!important}
+ #app .sgtiles .sgtile-top i{font-size:clamp(38px,3.4vw,54px)!important}
+ #app .sgtiles .sgtile-art{width:clamp(56px,4.6vw,76px)!important;height:clamp(48px,4vw,64px)!important}
+ #app .sgtiles .sgtile-top strong{font-size:clamp(1.8rem,2.4vw,2.6rem)!important}
+ #app .sgtiles .sgtile b{font-size:clamp(20px,1.6vw,27px)!important;margin-top:14px}
+ #app .sgtiles .sgtile small{font-size:clamp(13px,.95vw,16px)!important;margin-top:6px!important}
+ #app #content .card{padding:14px 18px}
+ #dailySheet td .dailyCell,#purchaseSheet td .dailyCell{min-height:34px!important;padding:4px 7px!important;font-size:15px!important}
+ #dailySheet table,#purchaseSheet table,#sgReception table{font-size:15px!important}
+ html body #aguFloat:not(.aguExpanded):not([data-sg-agu-custom]){right:24px!important;bottom:24px!important;top:auto!important;left:auto!important}
+}
+</style>
+<script id="sg-desktop-menu">
+// On a computer the side menu also lists every section of Inicio, taken from its own buttons,
+// so each person sees exactly what their access allows.
+(()=>{
+ const wide=matchMedia('(min-width:960px) and (hover:hover) and (pointer:fine)');
+ const nav=document.getElementById('nav'),content=document.getElementById('content');
+ if(!nav||!content)return;
+ let shortcuts=null;
+ const draw=()=>{
+  nav.querySelectorAll('.sg-desk').forEach(x=>x.remove());
+  if(!wide.matches||!shortcuts?.length)return;
+  const title=document.createElement('div');title.className='sg-desk sg-desk-title';title.textContent='Apartados';
+  const known=new Set([...nav.querySelectorAll('button[data-route]')].map(b=>b.dataset.route));
+  const items=shortcuts.filter(x=>!known.has(x.route)).map(x=>{const b=document.createElement('button');b.type='button';b.className='sg-desk';b.dataset.route=x.route;b.textContent=x.label;b.setAttribute('onclick',x.onclick);return b});
+  nav.append(title,...items);
+  const more=document.createElement('button');more.type='button';more.className='sg-desk';more.textContent='Más opciones…';more.onclick=()=>nav.querySelector('button[data-route="more"]')?.click();
+  nav.append(more);
+ };
+ const read=()=>{
+  const tiles=[...content.querySelectorAll('.sgtile[onclick]')];
+  if(!tiles.length)return;
+  const next=tiles.filter(t=>t.offsetParent).map(t=>({route:t.dataset.route||'',onclick:t.getAttribute('onclick'),label:(t.innerText||t.textContent).split('\n').map(x=>x.trim()).map(x=>x.replace(/^[^\p{L}¿¡]+/u,'')).find(x=>/\p{L}/u.test(x))?.slice(0,40)||''})).filter(x=>x.label);
+  if(JSON.stringify(next)!==JSON.stringify(shortcuts)){shortcuts=next;draw();}
+ };
+ new MutationObserver(()=>{read();if(wide.matches&&!nav.querySelector('.sg-desk')&&shortcuts)draw();
+  nav.querySelectorAll('.sg-desk[data-route]').forEach(b=>b.classList.toggle('active',typeof page!=='undefined'&&b.dataset.route===page));}).observe(content,{childList:true,subtree:false});
+ new MutationObserver(()=>{if(wide.matches&&!nav.querySelector('.sg-desk')&&shortcuts)draw();}).observe(nav,{childList:true});
+ wide.addEventListener?.('change',draw);
 })();
 </script>
 </body></html>
