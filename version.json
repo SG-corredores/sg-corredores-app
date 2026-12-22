@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.166",
+  "version": "10.0.0-rc.167",
   "news": [
+    "A partir de las 14:00 los pedidos salen ya para el siguiente día de reparto (de martes a sábado), tanto en la app como en el portal de clientes. Antes de guardar se ve el día y se puede cambiar.",
     "Al importar un pedido con foto, el nombre del cliente escrito arriba ya no se copia en la casilla Puesto de cada artículo. El puesto solo se rellena si está apuntado de verdad.",
     "Antes de guardar un pedido o una compra con un precio muy alto (más de 100 € el kilo o 500 € la caja), la app pregunta si es correcto, por si se ha olvidado la coma. La pestaña Formatos de palet ya no se sale por el lado en móviles pequeños.",
     "Cargas pregunta cuántas cajas o sacos de cada género caben en un palet: arriba salen los géneros del día que aún no lo tienen, con una casilla y Guardar. Aguacatín ya no lo pregunta en la llamada. Nueva pestaña Más → Formatos de palet: todos los géneros con cuántas caben por palet, para añadir, borrar y ver los que faltan. Pueden apuntarlos Hugo, los encargados y las personas autorizadas, como Jonny.",

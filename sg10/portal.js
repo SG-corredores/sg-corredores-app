@@ -1,7 +1,7 @@
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.166";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.167";
 import { installAguacatin } from "./portal-aguacatin.js?v=foco";
 import { installCarousel } from "./portal-carousel.js";
-import { customerInviteMessage, openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.166";
+import { customerInviteMessage, openInvitation, directInviteToken, redeemDirectInvite, publicConfig, esc, madridDate, deliveryDate, longDate, validNumber, isOrderRequest, orderUnits, orderUnitLabel, invoke, attachInbox, detachPush, version } from "./common.js?v=10.0.0-rc.167";
 
 const element = (id) => document.getElementById(id);
 const status = (message) => { element("status").textContent = message; };
@@ -58,6 +58,16 @@ const priorDate = (days) => {
   return date.toISOString().slice(0,10);
 };
 
+let orderDateChosen = false;
+function suggestOrderDate() {
+  const field = element("order-date"), today = madridDate();
+  field.min = today;
+  field.max = priorDate(30);
+  if (orderDateChosen && field.value >= today) return;
+  const next = deliveryDate();
+  if (field.value !== next) { field.value = next; request = null; }
+}
+
 function addLine(draft = {}) {
   const fieldset = document.createElement("fieldset");
   fieldset.innerHTML = '<legend>Artículo ' + ++lineCounter + '</legend><div class="line-grid">'
@@ -74,12 +84,11 @@ function addLine(draft = {}) {
 }
 
 if (!previewMode) {
-  element("order-date").min = madridDate();
-  element("order-date").max = priorDate(30);
-  element("order-date").value = madridDate();
+  suggestOrderDate();
+  document.addEventListener("visibilitychange",() => { if (!document.hidden) suggestOrderDate(); });
   element("add-line").onclick = () => addLine();
   element("order-form").oninput = () => { request = null; };
-  element("order-date").oninput = () => { request = null; };
+  element("order-date").oninput = () => { orderDateChosen = true; request = null; };
   addLine();
 }
 element("from-date").value = priorDate(-14);
@@ -311,6 +320,7 @@ async function prepareOrder(text, file=null) {
     const date = element("order-date");
     if (typeof result.fecha === "string" && result.fecha >= date.min && result.fecha <= date.max && /^20\d{2}-\d{2}-\d{2}$/.test(result.fecha)) {
       date.value = result.fecha;
+      orderDateChosen = true;
       request = null;
     }
     result.articulos.forEach(addLine);
@@ -356,6 +366,7 @@ if (!previewMode) element("order-form").onsubmit = async (event) => {
   }
   const duplicate = new Set(lines.map(row => JSON.stringify([row.product.toLowerCase(),row.variety.toLowerCase(),row.unit,row.quantity])));
   if (duplicate.size !== lines.length) return orderStatus("Hay líneas repetidas. Revísalas y confirma una vez corregidas.");
+  if (!confirm("¿Confirmar el pedido para el " + longDate(date.value) + "?\nSi no es ese día, pulsa Cancelar y cambia la fecha de entrega.")) return orderStatus("Cambia la fecha de entrega y vuelve a confirmar.");
   const submit = event.submitter;
   submit.disabled = true;
   const key = request ??= crypto.randomUUID();
@@ -363,7 +374,9 @@ if (!previewMode) element("order-form").onsubmit = async (event) => {
     const { error } = await api.rpc("sg10_portal_order",{space:scope.workspace,company:scope.company,request:key,day:date.value,lines});
     if (error) throw error;
     if (selected()?.company !== scope.company || selected()?.workspace !== scope.workspace) return;
-    orderStatus("Pedido confirmado en SG Corredores.");
+    orderStatus("Pedido confirmado en SG Corredores para el " + longDate(date.value) + ".");
+    orderDateChosen = false;
+    suggestOrderDate();
     element("source").value = "";
     element("lines").replaceChildren();
     lineCounter = 0;

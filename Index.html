@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.166"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=10.0.0-rc.166"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123b27"><title>SG Corredores</title><link rel="stylesheet" href="./sg10/ui.css?v=10.0.0-rc.167"><link rel="icon" type="image/svg+xml" href="./sg10/logo-premium.svg"><link rel="apple-touch-icon" href="./icon-192.png"><script defer src="./sg10/invite-install.js?v=10.0.0-rc.167"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f1;color:#24382b;font:16px system-ui,Arial}header{background:#123b27;color:white;padding:17px}header h1{margin:0;font-size:25px}header small{color:#c5e9d1}nav{display:flex;overflow-x:auto;gap:7px;background:#dbeadd;padding:10px}button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer}nav button{white-space:nowrap;background:white}.primary,nav .active{background:#167a43;color:white}.secondary{background:#e4eee6;color:#20583a}.danger{background:#ffe3e3;color:#a22}main{max-width:900px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:13px;padding:17px;margin-bottom:13px;box-shadow:0 2px 8px #0001}h2{font-size:21px;color:#155e36;margin:0 0 12px}h3{margin:4px 0 9px}label{display:block;font-size:14px;font-weight:700;margin:10px 0 5px}input,select,textarea{display:block;width:100%;font:16px system-ui;padding:11px;border:1px solid #c9d5cc;border-radius:8px;background:white}textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:580px){.grid{grid-template-columns:1fr}}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.item{padding:12px 0;border-bottom:1px solid #e6ece7}.item:last-child{border:0}.muted{font-size:13px;color:#66796d}.big{font-size:27px;font-weight:800;color:#167a43}.pill{display:inline-block;background:#e7f2e9;border-radius:15px;padding:4px 8px;font-size:12px}#login,#sgStaffActivation{max-width:470px;margin:25px auto;padding:12px}#app{display:none}#toast{position:fixed;bottom:14px;left:12px;right:12px;padding:14px;background:#153c28;color:white;border-radius:11px;display:none;z-index:20}#avo{position:fixed;right:15px;bottom:15px;background:#add46b;border:3px solid #285e34;border-radius:50%;height:72px;width:72px;font-size:38px;z-index:10}#avo.dance{animation:dance .3s alternate 6}@keyframes dance{to{transform:rotate(19deg) translateY(-12px)}from{transform:rotate(-19deg)}}.hidden{display:none}
@@ -531,20 +531,26 @@ function sgUnitTotals(rows){
   return Object.entries(units).filter(([,n])=>n>0).map(([quantityUnit,n])=>qty(n)+' '+sgUnitLabel({quantityUnit},n)).join(' · ')||'0';
 }
 function orders(){let r=editing?.t==='orders'?get('orders',editing.id):null,x=d(r);return `<div class="card"><h2>${r?'Editar':'Nuevo'} pedido</h2>${records.clients.length?`<div class="grid"><div><label for="oDate">Fecha de entrega</label><input id="oDate" type="date" required value="${esc(x.date||sgClientDate())}"></div><div><label>Cliente</label><select id="oClient" onchange="sgUnitAuto($('oBoxes'),$('oUnit'))">${options(x.clientId||sgSelectedClient())}</select></div><div><label>Pedido</label><div style="display:grid;grid-template-columns:minmax(48px,.7fr) minmax(80px,2fr) minmax(80px,1fr);gap:6px;align-items:center"><input id="oBoxes" placeholder="Cant." inputmode="decimal" style="min-width:0;width:100%" oninput="sgUnitAuto(this,$('oUnit'))" value="${esc(x.boxes??'')}"><input placeholder="Producto" style="min-width:0;width:100%" id="oProduct" value="${esc(x.product||'')}"><select style="min-width:0;width:100%" id="oUnit" onchange="this.dataset.manual='1'">${sgUnitOptions(x.quantityUnit||(r?'cajas':''))}</select></div><input type="hidden" id="oVariety" value="${esc(x.variety||'')}"></div><div><label>Precio (opcional)</label><input id="oPrice" inputmode="decimal" value="${esc(x.priceCents!=null?(x.priceCents/100).toFixed(2):x.price??'')}"></div><div><label>Unidad del precio</label><select id="oPriceUnit"><option value="kg" ${x.priceUnit==='kg'?'selected':''}>€/kg</option><option value="caja" ${x.priceUnit==='caja'?'selected':''}>€/caja</option></select></div><div><label>Estado</label><select id="oStatus">${['Pendiente','En compra','Parcial','Completado','Cancelado'].map(s=>`<option ${x.status===s?'selected':''}>${s}</option>`).join('')}</select></div></div><label>Observaciones</label><textarea id="oNotes">${esc(x.notes||'')}</textarea><div class="actions"><button class="primary" onclick="saveOrder()">Guardar pedido</button><button class="secondary" onclick="go('hoja')">Volver a pedidos</button></div>`:'<p>Primero registra un cliente.</p>'}</div>`}
+function sgNextDelivery(now=new Date()){
+ const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
+ const day=new Date(p.year+'-'+p.month+'-'+p.day+'T12:00:00Z');
+ if(Number(p.hour)>=14)day.setUTCDate(day.getUTCDate()+1);
+ while(day.getUTCDay()<2)day.setUTCDate(day.getUTCDate()+1);
+ return day.toISOString().slice(0,10);
+}
 function sgConfirmDeliveryDate(current){
  const now=new Date(), fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});
  const parts=fmt.formatToParts(now), get=k=>parts.find(p=>p.type===k).value;
  const today=get('year')+'-'+get('month')+'-'+get('day');
  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Madrid',hour:'2-digit',hourCycle:'h23'}).format(now));
- if(hour<16)return current||today;
- const tomorrow=new Date(today+'T12:00:00Z');tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
- const next=tomorrow.toISOString().slice(0,10);
- const choice=prompt('¿Para qué fecha es el pedido?\n1 — Hoy ('+today+')\n2 — Mañana ('+next+')\n3 — Otra fecha\nEscribe 1, 2 o 3.','');
- if(choice===null)return null;
- if(choice.trim()==='1')return today;
- if(choice.trim()==='2')return next;
- if(choice.trim()!=='3'){toast('Selecciona una opción válida.');return null;}
- const date=prompt('Fecha de entrega (AAAA-MM-DD)',current||next);
+ if(hour<14&&current&&current<today&&confirm('La fecha del pedido ('+current+') ya ha pasado.\nAceptar: guardarlo para hoy ('+today+').\nCancelar: dejar la fecha '+current+'.'))return today;
+ if(hour<14)return current||today;
+ // Desde las 14:00 todo pedido es para el siguiente día de reparto (martes a sábado).
+ const next=sgNextDelivery(now);
+ if(current&&current>=next)return current;
+ const label=new Intl.DateTimeFormat('es-ES',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'}).format(new Date(next+'T12:00:00Z'));
+ if(confirm('El pedido se guarda para el '+label+'.\nAceptar: guardarlo para ese día.\nCancelar: poner otra fecha.'))return next;
+ const date=prompt('Fecha de entrega (AAAA-MM-DD)',next);
  if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
  const parsed=new Date(date+'T12:00:00Z');
  if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date){toast('Fecha no válida.');return null;}
@@ -911,7 +917,7 @@ function add(product='',boxes='',price='',unit=''){const row=document.createElem
 let draftClient='',draftDate='',draftScope='';
 function rememberDraftScope(){draftClient=el('siClient').value;draftDate=el('siDate').value;draftScope=workspace+'|'+user?.id;}
 for(const id of ['siClient','siDate'])el(id).addEventListener('change',()=>{if(rows.children.length&&(el('siClient').value!==draftClient||el('siDate').value!==draftDate)){if(!confirm('Hay líneas sin guardar. ¿Descartarlas para cambiar cliente o fecha?')){el('siClient').value=draftClient;el('siDate').value=draftDate;return}rows.replaceChildren();interpreted=[];importRequest=null;}rememberDraftScope();},true);
-window.sgImportOpen=function(){if(!user||!workspace){toast('Inicia sesión primero.');return}if(draftScope&&draftScope!==workspace+'|'+user.id){rows.replaceChildren();interpreted=[];importRequest=null;el('siText').value='';el('siFile').value='';clearImportPreview();el('siStatus').textContent='';}const keep=rows.children.length>0;el('siClient').innerHTML='<option value="">Seleccionar cliente</option>'+options(keep?draftClient:sgSelectedClient());el('siDate').value=keep?draftDate:sgClientDate();rememberDraftScope();modal.style.display='block'};
+window.sgImportOpen=function(){if(!user||!workspace){toast('Inicia sesión primero.');return}if(draftScope&&draftScope!==workspace+'|'+user.id){rows.replaceChildren();interpreted=[];importRequest=null;el('siText').value='';el('siFile').value='';clearImportPreview();el('siStatus').textContent='';}const keep=rows.children.length>0;el('siClient').innerHTML='<option value="">Seleccionar cliente</option>'+options(keep?draftClient:sgSelectedClient());const importDay=sgClientDate(),nextDay=sgNextDelivery();el('siDate').value=keep?draftDate:importDay<=today()&&nextDay>importDay?nextDay:importDay;rememberDraftScope();modal.style.display='block'};
 el('siClose').onclick=()=>{modal.style.display='none'};el('siAdd').onclick=()=>{if(!el('siClient').value){el('siStatus').textContent='Selecciona primero el cliente.';return}if(rows.children.length>=300){el('siStatus').textContent='Máximo 300 artículos pendientes.';return;}rememberDraftScope();add();};
 function showImportPhotos(files){
   clearImportPreview();
@@ -2145,7 +2151,7 @@ async function run(msg){if(busy)return;busy=true;try{
  }catch(e){pending=null;say(e.message||'No he podido completar la operación');}finally{busy=false;}}
 window.aguSend=async()=>{const el=$('aguFloatInput'),msg=el.value.trim();if(!msg||busy)return;el.value='';await run(msg);};window.askAgu=async()=>{const msg=$('aguQuestion')?.value.trim();if(msg)await run(msg);};
 })();
-</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.166"></script><style id="sg-responsive-assistant">
+</script><script src="./sg10/purchase-work.js?v=10.0.0-rc.167"></script><style id="sg-responsive-assistant">
 html,body{max-width:100%;overflow-x:clip}#app,#content,#nav{min-width:0;max-width:100%}#nav{overflow-x:auto}
 #aguFloat:not(.aguExpanded){width:83px;max-width:83px;align-items:center;transform:none}
 #aguFloat:not(.aguExpanded) #aguAvatar{width:83px;height:114px;flex:none;transition:none}
@@ -2212,7 +2218,7 @@ settings=function(){return old()+((role==='owner'&&user&&!user.is_anonymous)?`<d
 let busy=false;
 window.sgInviteEmployee=async function(e){e.preventDefault();if(busy||role!=='owner'||!user||user.is_anonymous)return;const form=e.currentTarget,button=form.querySelector('button'),field=document.getElementById('sgInviteEmail'),status=document.getElementById('sgInviteStatus');if(!field.checkValidity())return;const email=field.value.trim(),space=workspace,uid=user.id;if(!confirm('¿Enviar invitación a '+email+'?'))return;busy=true;button.disabled=true;status.textContent='Enviando invitación…';try{const {data,error}=await api.auth.getSession();if(error||!data.session)throw Error('Inicia sesión de nuevo');const r=await api.functions.invoke('sg-invitar-empleado',{body:{email,workspace_id:space},headers:{Authorization:'Bearer '+data.session.access_token}});if(r.error){let msg=r.error.message;try{const j=await r.error.context.json();msg=j.error||msg}catch{}throw Error(msg)}if(!r.data?.ok)throw Error(r.data?.error||'No se confirmó la invitación');if(user?.id===uid&&workspace===space){status.textContent='Invitación enviada. El empleado debe abrir el enlace de su correo.';field.value='';toast('Invitación enviada')}}catch(err){if(user?.id===uid&&workspace===space){status.textContent=err.message;toast(err.message)}}finally{busy=false;button.disabled=false}};
 })();
-</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.166"></script><style id="sg-order-layout-42">
+</script><script type="module" src="./sg10/staff.js?v=10.0.0-rc.167"></script><style id="sg-order-layout-42">
 #dailyDialog.sg-inline-order{position:static;inset:auto;background:none;padding:0;overflow:visible;margin:8px 0;z-index:auto}
 #dailyDialog.sg-inline-order[hidden]{display:none!important}
 #dailyDialog.sg-inline-order{scroll-margin-top:8px}

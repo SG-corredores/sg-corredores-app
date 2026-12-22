@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.166";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.167";
 
-export const version = "10.0.0-rc.166";
+export const version = "10.0.0-rc.167";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -19,6 +19,19 @@ export const esc = (value) => String(value ?? "").replace(/[&<>"']/g, character 
 export const madridDate = () => new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit",
 }).format(new Date());
+// Desde las 14:00 (hora de Madrid) el pedido es para el siguiente día de reparto, de martes a sábado.
+export const deliveryDate = (now = new Date()) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+  }).formatToParts(now).map(part => [part.type,part.value]));
+  const day = new Date(parts.year + "-" + parts.month + "-" + parts.day + "T12:00:00Z");
+  if (Number(parts.hour) >= 14) day.setUTCDate(day.getUTCDate() + 1);
+  while (day.getUTCDay() < 2) day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0,10);
+};
+export const longDate = (day) => new Intl.DateTimeFormat("es-ES", {
+  timeZone: "UTC", weekday: "long", day: "numeric", month: "long",
+}).format(new Date(day + "T12:00:00Z"));
 export const normalized = (value) => String(value ?? "").normalize("NFD").replace(/\p{M}/gu, "")
   .toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 export const validNumber = (value) => /^\d+(?:[.,]\d{1,3})?$/.test(value.trim()) ? Number(value.trim().replace(",", ".")) : NaN;
