@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.167",
+  "version": "10.0.0-rc.168",
   "news": [
+    "Más rápida a primera hora: los cambios ya llegan al momento, así que cada móvil consulta mucho menos (revisión completa cada minuto en vez de cada 12 segundos, avisos cada 30 segundos en vez de 5, palets solo en sus pantallas). Si la conexión en vivo se cae, vuelve a consultar como antes. Más de 999 avisos sin leer se muestran como 999+.",
     "A partir de las 14:00 los pedidos salen ya para el siguiente día de reparto (de martes a sábado), tanto en la app como en el portal de clientes. Antes de guardar se ve el día y se puede cambiar.",
     "Al importar un pedido con foto, el nombre del cliente escrito arriba ya no se copia en la casilla Puesto de cada artículo. El puesto solo se rellena si está apuntado de verdad.",
     "Antes de guardar un pedido o una compra con un precio muy alto (más de 100 € el kilo o 500 € la caja), la app pregunta si es correcto, por si se ha olvidado la coma. La pestaña Formatos de palet ya no se sale por el lado en móviles pequeños.",
