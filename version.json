@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.176",
+  "version": "10.0.0-rc.177",
   "news": [
+    "Comisiones a mano: tiene sus propias fechas (Desde / Hasta) y empieza mostrando las facturas de la última semana de cada cliente.",
     "Ordenador con Firefox: el menú de la izquierda ya no junta el nombre del apartado con su descripción.",
     "Comisiones a mano: botones ← Anterior y Siguiente → para ir de factura en factura, y «✓ Factura terminada» que salta a la siguiente que falte por rellenar. Las ya rellenadas llevan ✓ en la lista.",
     "Comisiones a mano: salen todos los clientes, y de cada uno todas sus facturas de las fechas elegidas, aunque la app aún no haya calculado nada de ellas.",

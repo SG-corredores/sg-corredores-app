@@ -30,7 +30,11 @@ export function mergeManual(data, manual) {
   return data;
 }
 
-export async function manualDesk({ panel, api, workspace, range, data, manual, clientId, onSaved }) {
+export async function manualDesk({ panel, api, workspace, range: shown, data, manual, clientId, onSaved }) {
+  // Own dates: by default the last 7 days, so a client's invoices of the week are there even when Comisiones shows one day.
+  const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const week = new Date(shown.end + "T12:00:00"); week.setDate(week.getDate() - 6);
+  const range = { start: shown.start === shown.end ? isoDay(week) : shown.start, end: shown.end };
   // Every client, not only those with activity in the period.
   const all = await api.from("sg_clients").select("id,data").eq("workspace_id", workspace);
   const clients = (all.error ? data.clients : all.data.map(r => ({ id: r.id, name: r.data?.name || "Cliente" })))
@@ -94,7 +98,8 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
       <span class="sg-com-nav"><button type="button" class="secondary" data-desk-prev ${position() > 0 ? "" : "disabled"} aria-label="Factura anterior">← Anterior</button>
       <b>${invoice ? (position() + 1) + " de " + invoices.length : ""}</b>
       <button type="button" class="secondary" data-desk-next ${invoice && position() < invoices.length - 1 ? "" : "disabled"} aria-label="Factura siguiente">Siguiente →</button></span>
-      <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Sin facturas de este cliente en estas fechas: cambia las fechas en Comisiones (Semanal o Mensual)."}</span></div>
+      <label>Desde<input type="date" data-desk-from value="${esc(range.start)}"></label><label>Hasta<input type="date" data-desk-to value="${esc(range.end)}"></label>
+      <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Sin facturas de este cliente en estas fechas: amplía Desde."}</span></div>
       <div class="sg-com-halves">
         <div class="sg-com-pdf">${invoice ? `<p class="muted" data-pdf-note>Abriendo factura…</p>` : `<p class="muted">Ajuste sin factura: escribe las líneas a la derecha.</p>`}</div>
         <div class="sg-com-form">
@@ -139,6 +144,13 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
     box.querySelector("[data-close]").onclick = close;
     box.querySelector("[data-desk-client]").onchange = async e => { client = e.target.value; invoice = null; await loadInvoices().catch(err => { status.textContent = err.message; }); draw(); };
     box.querySelector("[data-desk-invoice]").onchange = e => { invoice = invoices.find(i => i.id === e.target.value) || null; draw(); };
+    for (const input of box.querySelectorAll("[data-desk-from],[data-desk-to]")) input.onchange = async () => {
+      const from = box.querySelector("[data-desk-from]").value, to = box.querySelector("[data-desk-to]").value;
+      if (!from || !to || from > to) return;
+      range.start = from; range.end = to; invoice = null;
+      try { await refresh(); await loadInvoices(); } catch (err) { status.textContent = err.message; }
+      draw();
+    };
     box.querySelector("[data-desk-prev]").onclick = () => go(-1);
     box.querySelector("[data-desk-next]").onclick = () => go(1);
     const done = box.querySelector("[data-desk-done]");
@@ -186,14 +198,14 @@ export async function manualDesk({ panel, api, workspace, range, data, manual, c
     manual.splice(0, manual.length, ...rows);
   }
   if (!clients.length) { box.innerHTML = '<p>No hay clientes con facturas en este periodo.</p><button type="button" class="secondary" data-close>← Volver</button>'; box.querySelector("[data-close]").onclick = close; return; }
-  try { await loadInvoices(); } catch (e) { box.textContent = "No se han podido leer las facturas: " + e.message; return; }
+  try { await refresh(); await loadInvoices(); } catch (e) { box.textContent = "No se han podido leer las facturas: " + e.message; return; }
   draw();
 }
 
 export const deskCss = `
 .sg-com-desk{position:fixed;inset:0;z-index:9000;background:#f7f3ea;overflow:auto;padding:12px 16px;box-sizing:border-box}
 .sg-com-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}
-.sg-com-bar label{display:flex;flex-direction:column;gap:2px;min-width:220px}
+.sg-com-bar label{display:flex;flex-direction:column;gap:2px;min-width:220px}.sg-com-bar label:has([type=date]){min-width:150px}
 .sg-com-halves{display:grid;grid-template-columns:1fr;gap:14px}
 .sg-com-pdf iframe{width:100%;height:70dvh;border:1px solid #b99552;border-radius:12px;background:#fff}
 .sg-com-pdf a{display:inline-block;margin-top:4px}
