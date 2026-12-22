@@ -1,13 +1,13 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.170";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.170";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.170";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.170";
-import { installOperations } from "./operations.js?v=10.0.0-rc.170";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.170";
-import { installMessages } from "./recados.js?v=10.0.0-rc.170";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.170";
-import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.170";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.170";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.171";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.171";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.171";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.171";
+import { installOperations } from "./operations.js?v=10.0.0-rc.171";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.171";
+import { installMessages } from "./recados.js?v=10.0.0-rc.171";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.171";
+import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.171";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.171";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -662,11 +662,12 @@ function openMore() {
   const dialog = operations.dialog("Más");
   const menu = document.createElement("div");
   menu.className = "sg10-more-menu";
-  const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Formatos de palet","formatos"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Correos","correos"],["Listas de compra","micompra"],
+  const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Formatos de palet","formatos"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Correos","correos"],["Facturas de clientes","carpeta"],["Listas de compra","micompra"],
     ["Buscar producto","consultar"],["Herramientas comerciales","commercial"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Modo coche","car"],["Ajustes","ajustes"]];
   for (const [label,target] of sections) {
     if (target==="portal" && (role !== "owner" || user?.is_anonymous)) continue;
     if (target==="correos" && !window.sg10CanSeeMail?.()) continue;
+    if (target==="carpeta" && !window.sg10CanUseInvoiceFolder?.()) continue;
     if (target==="commercial" && !sgCanUseMarket()) continue;
     const button=document.createElement("button");
     button.type="button";
@@ -1436,6 +1437,7 @@ window.sgExtra = function (target) {
   if (target === "cargas") return window.sg10Reception(true);
   if (target === "formatos") return window.sg10PalletFormats?.() || "";
   if (target === "correos") return window.sg10Correos?.() || "";
+  if (target === "carpeta") return window.sg10InvoiceFolder?.() || "";
   return originalExtra(target);
 };
 

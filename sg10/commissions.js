@@ -1,4 +1,5 @@
-import { esc } from "./common.js?v=10.0.0-rc.170";
+import { esc } from "./common.js?v=10.0.0-rc.171";
+import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.171";
 
 const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 const price = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
@@ -78,7 +79,7 @@ function sheet(group, range, logo) {
   for (const [supplier, lines] of suppliers) {
     for (const line of lines) {
       const product = [line.item, line.variety].filter(Boolean).join(" ");
-      const description = [product, line.kind === "abono" ? "Abono" : "", line.commission == null ? "Pendiente" : "",
+      const description = [product, line.manual ? "A mano" : "", line.kind === "abono" ? "Abono" : "", line.commission == null ? "Pendiente" : "",
         line.kg == null && line.invoice_kg != null ? amount(line.invoice_kg) + " kg facturados" : "",
         line.invoice_number ? "N.º " + line.invoice_number : "", range.start !== range.end ? spanishDate(line.day) : ""].filter(Boolean).join(" · ");
       const cost = line.price == null ? "—" : price.format(line.price) + " €" + (unit[line.unit] ? "/" + unit[line.unit] : "");
@@ -145,7 +146,7 @@ export function installCommissions({ connection, today, selected, changeSelectio
     }
     const startDay = start || today();
     const endDay = end || startDay;
-    return '<section class="card" id="sgDailyCommissions"><style>' + printCss + '</style><h2>Comisiones</h2>'
+    return '<section class="card" id="sgDailyCommissions"><style>' + printCss + deskCss + '</style><h2>Comisiones</h2>'
       + '<div class="sg10-tools">' + [["day","Diario"],["week","Semanal"],["month","Mensual"],["year","Anual"]]
         .map(([key,label]) => '<button type="button" data-period="' + key + '">' + label + '</button>').join("")
       + '<button type="button" data-refresh>Actualizar liquidaciones</button>'
@@ -191,9 +192,16 @@ export function installCommissions({ connection, today, selected, changeSelectio
     };
     try {
       const range = { start: first.value, end: last.value };
-      const { data, error } = await api.rpc("sg10_commission_report", { space: workspace, from_day: range.start, to_day: range.end });
+      const [report, hand, editor] = await Promise.all([
+        api.rpc("sg10_commission_report", { space: workspace, from_day: range.start, to_day: range.end }),
+        api.rpc("sg10_manual_commissions", { space: workspace, from_day: range.start, to_day: range.end }),
+        api.rpc("sg10_can_edit_commissions", { space: workspace }),
+      ]);
+      const { data, error } = report;
       if (error) throw error;
       if (!panel.isConnected) return;
+      const manualLines = Array.isArray(hand.data) ? hand.data : [];
+      mergeManual(data, manualLines);
       const clients = data.clients;
       const wantedClient = selected();
       const clientId = clients.some(group => group.id === wantedClient) ? wantedClient : "";
@@ -215,13 +223,17 @@ export function installCommissions({ connection, today, selected, changeSelectio
       const unidentified = unassignedSheet(data,range);
       output.innerHTML = '<div class="grid">' + totals.map(([label,value]) => '<div class="item"><b>' + label
         + '</b><div class="big">' + esc(value) + '</div></div>').join("") + '</div>'
-        + (clients.length ? '<div class="actions"><button type="button" class="primary" data-print-all>Imprimir todos los clientes / PDF</button></div>' : "")
+        + '<div class="actions">' + (clients.length ? '<button type="button" class="primary" data-print-all>Imprimir todos los clientes / PDF</button>' : "")
+        + (editor.data === true ? '<button type="button" class="secondary" data-manual-desk>✍️ Rellenar a mano</button>' : "") + '</div>'
         + (!clientId && unidentified ? '<article class="card">' + unidentified + '</article>' : "")
         + (groups.length ? groups.map(group => '<article class="card"><div style="overflow:auto">' + sheet(group,range,logo)
           + '</div><button type="button" data-print-one>Imprimir cliente / PDF</button></article>').join("") : '<p>Sin actividad conciliable en el periodo.</p>');
       const onPrint = sections => { try { printSheets(sections); } catch (error) { status.textContent = error.message; } };
       for (const button of output.querySelectorAll("[data-print-one]")) button.onclick = () =>
         onPrint([button.closest("article").querySelector(".sg-liquidation")]);
+      const desk = output.querySelector("[data-manual-desk]");
+      if (desk) desk.onclick = () => void manualDesk({ panel, api, workspace, range, data, manual: manualLines, clientId, onSaved: redraw })
+        .catch(error => { status.textContent = error.message; });
       if (clients.length) output.querySelector("[data-print-all]").onclick = () => {
         const template = document.createElement("template");
         template.innerHTML = clients.map(group => sheet(group,range,logo)).join("") + unidentified;
