@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.171";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.172";
 
-export const version = "10.0.0-rc.171";
+export const version = "10.0.0-rc.172";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -10,7 +10,7 @@ export const names = {
   pedido_cliente: "Pedido de cliente", mensaje_cliente: "Mensaje de cliente", nuevo_pedido: "Nuevo pedido", nuevo_articulo: "Artículo añadido", articulo_comprado: "Artículo comprado",
   precio: "Cambio de precio", puesto: "Cambio de puesto", pedido_modificado: "Pedido modificado",
   pedido_eliminado: "Pedido eliminado", mercancia_cargada: "Mercancía cargada", factura_recibida: "Factura recibida",
-  factura_discrepancia: "Diferencia en factura", factura_sin_pedido: "Factura sin pedido", incidencia: "Reclamación o incidencia", comision_revision: "Comisión para revisión",
+  factura_discrepancia: "Diferencia en factura", factura_sin_pedido: "Factura sin pedido", incidencia: "Reclamación o incidencia", comision_revision: "Comisión para revisión", gmail_desconectado: "Gmail desconectado",
   nueva_foto: "Nueva fotografía", actualizacion: "Nueva actualización",
 };
 export const esc = (value) => String(value ?? "").replace(/[&<>"']/g, character => ({

@@ -6,7 +6,7 @@ const titles: Record<string, string> = {
   pedido_cliente: "Pedido nuevo de cliente", mensaje_cliente: "Mensaje nuevo de cliente", nuevo_pedido: "Nuevo pedido", nuevo_articulo: "Artículo añadido", articulo_comprado: "Artículo comprado",
   precio: "Precio actualizado", puesto: "Puesto actualizado", pedido_modificado: "Pedido modificado",
   pedido_eliminado: "Pedido eliminado", mercancia_cargada: "Mercancía cargada", factura_recibida: "Factura recibida",
-  factura_discrepancia: "Diferencia en factura", factura_sin_pedido: "Factura sin pedido", incidencia: "Reclamación o incidencia", comision_revision: "Comisión para revisar",
+  factura_discrepancia: "Diferencia en factura", factura_sin_pedido: "Factura sin pedido", incidencia: "Reclamación o incidencia", comision_revision: "Comisión para revisar", gmail_desconectado: "Gmail desconectado",
   nueva_foto: "Nueva fotografía", actualizacion: "Nueva actualización",
 };
 
@@ -54,7 +54,7 @@ async function sendNative(db:any){
  if(job.device_token){
  result="retry";
  if(auth)try{
- const response=await fetch("https://fcm.googleapis.com/v1/projects/"+auth.project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+auth.access,"Content-Type":"application/json"},body:JSON.stringify({message:{token:job.device_token,data:{kind:job.kind,event:String(job.event_id)},android:{priority:"HIGH",ttl:"3600s",notification:{title:"SG Corredores",body:"Nuevo pedido recibido",channel_id:"sg_new_orders_v1",notification_priority:"PRIORITY_MAX",default_sound:true,default_vibrate_timings:true,visibility:"PRIVATE",proxy:"ALLOW",tag:"sg-order-"+job.event_id}}}}),signal:AbortSignal.timeout(8000)});
+ const response=await fetch("https://fcm.googleapis.com/v1/projects/"+auth.project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+auth.access,"Content-Type":"application/json"},body:JSON.stringify({message:{token:job.device_token,data:{kind:job.kind,event:String(job.event_id)},android:{priority:"HIGH",ttl:"3600s",notification:{title:job.kind==="gmail_desconectado"?"Gmail desconectado":"SG Corredores",body:job.kind==="gmail_desconectado"?"Vuelve a conectarlo en Ajustes · Gmail de empresa":"Nuevo pedido recibido",channel_id:"sg_new_orders_v1",notification_priority:"PRIORITY_MAX",default_sound:true,default_vibrate_timings:true,visibility:"PRIVATE",proxy:"ALLOW",tag:"sg-order-"+job.event_id}}}}),signal:AbortSignal.timeout(8000)});
  if(response.ok){stats.sent++;result="done";}
  else{const body=await response.json().catch(()=>({}));if(body?.error?.details?.some((d:any)=>d.errorCode==="UNREGISTERED"))result="gone";console.error("FCM send status",response.status);}
  }catch{console.error("FCM transport failed");}
