@@ -1,6 +1,6 @@
-import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.167";
+import { createOrderVoice } from "./order-voice.js?v=10.0.0-rc.168";
 
-export const version = "10.0.0-rc.167";
+export const version = "10.0.0-rc.168";
 export const publicConfig = {
   url: "https://zyzcnosaavvcijsmcowq.supabase.co",
   key: "sb_publishable_Kg1dzS7_ajGn_CfRxyFyeA_ZYlXQot7",
@@ -183,7 +183,7 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
       button.style.cssText = "position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;padding:8px;background:transparent;border:0;box-shadow:none;color:#e6c88c";
       button.innerHTML = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>' + (unreadCount ? '<span aria-hidden="true" style="position:absolute;top:5px;right:5px;width:9px;height:9px;background:#ef4444;border-radius:50%;box-shadow:0 0 0 2px #123b27"></span>' : '');
     } else {
-      button.textContent = "🔔 Avisos" + (unreadCount ? " (" + unreadCount + ")" : "");
+      button.textContent = "🔔 Avisos" + (unreadCount ? " (" + (unreadCount > 999 ? "999+" : unreadCount) + ")" : "");
     }
     if (!expanded) return;
     const nativeAlertTools=!portal&&/SGNativeAlerts\/1/.test(navigator.userAgent)?'<div class="sg10-tools"><button data-native-alert-test>Probar sonido Android</button><button data-native-alert-settings>Ajustes de sonido Android</button></div><p class="muted">Prueba local del canal Android. No confirma la entrega remota desde Firebase.</p>':'';
@@ -225,10 +225,13 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     voice?.update(eventRows);
     muted = preferences.data?.muted ?? [];
     readThrough = preferences.data?.read_through ?? 0;
-    const unread = await fromInbox().select("id",{count:"exact",head:true}).eq("workspace_id",space).eq("visible_to_clients", Boolean(portal)).gt("id",readThrough);
+    // Count at most the last thousand notices: someone who never opened the bell has tens of thousands,
+    // and counting them all on every new order slowed the whole app. More than that shows as 999+.
+    const floor = Math.max(readThrough, latestEvent - 1000);
+    const unread = await fromInbox().select("id",{count:"exact",head:true}).eq("workspace_id",space).eq("visible_to_clients", Boolean(portal)).gt("id",floor);
     if (!active) return;
     if (unread.error) throw unread.error;
-    unreadCount = unread.count ?? 0;
+    unreadCount = floor > readThrough ? Math.max(1000,unread.count ?? 0) : unread.count ?? 0;
     refreshedAt = Date.now();
     draw();
   }
@@ -319,10 +322,15 @@ export function attachInbox({ api, space, user, button, panel, onOpen, onChange,
     update({ muted:[...next] }).catch(errorMessage);
   };
   button.onclick = () => open(!expanded);
+  let live = false, polledAt = 0;
   const channel = api.channel("sg10-events-" + crypto.randomUUID()).on("postgres_changes",{
     schema:"public",table:"sg10_events",event:"INSERT",filter:"workspace_id=eq."+space,
-  }, () => { refresh().catch(errorMessage); onChange?.(); }).subscribe();
-  const timer = setInterval(() => { if (!document.hidden) refresh(!portal,true).catch(errorMessage); }, 5_000);
+  }, () => { refresh().catch(errorMessage); onChange?.(); }).subscribe(status => { live = status === "SUBSCRIBED"; });
+  // New notices arrive live; the 5-second check is only the fallback when that link is down (30 s otherwise).
+  const timer = setInterval(() => {
+    if (document.hidden || (live && Date.now() - polledAt < 30_000)) return;
+    polledAt = Date.now(); refresh(!portal,true).catch(errorMessage);
+  }, 5_000);
   restorePush().catch(errorMessage);
   if (!portal) {
     // Retire only already displayed staff notices, not customer portal notices or inbox records.
