@@ -19,13 +19,13 @@ export const esc = (value) => String(value ?? "").replace(/[&<>"']/g, character 
 export const madridDate = () => new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit",
 }).format(new Date());
-// Desde las 16:00 (hora de Madrid) el pedido es para el siguiente día de reparto, de martes a sábado.
+// Desde las 14:00 (hora de Madrid) el pedido es para el siguiente día de reparto, de martes a sábado.
 export const deliveryDate = (now = new Date()) => {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
   }).formatToParts(now).map(part => [part.type,part.value]));
   const day = new Date(parts.year + "-" + parts.month + "-" + parts.day + "T12:00:00Z");
-  if (Number(parts.hour) >= 16) day.setUTCDate(day.getUTCDate() + 1);
+  if (Number(parts.hour) >= 14) day.setUTCDate(day.getUTCDate() + 1);
   while (day.getUTCDay() < 2) day.setUTCDate(day.getUTCDate() + 1);
   return day.toISOString().slice(0,10);
 };
