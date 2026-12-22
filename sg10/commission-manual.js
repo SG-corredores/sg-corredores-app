@@ -31,10 +31,8 @@ export function mergeManual(data, manual) {
 }
 
 export async function manualDesk({ panel, api, workspace, range: shown, data, manual, clientId, onSaved }) {
-  // Own dates: by default the last 7 days, so a client's invoices of the week are there even when Comisiones shows one day.
-  const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  const week = new Date(shown.end + "T12:00:00"); week.setDate(week.getDate() - 6);
-  const range = { start: shown.start === shown.end ? isoDay(week) : shown.start, end: shown.end };
+  // Own dates: they start as the ones in Comisiones (today for the daily commissions) and can be changed here.
+  const range = { start: shown.start, end: shown.end };
   // Every client, not only those with activity in the period.
   const all = await api.from("sg_clients").select("id,data").eq("workspace_id", workspace);
   const clients = (all.error ? data.clients : all.data.map(r => ({ id: r.id, name: r.data?.name || "Cliente" })))
@@ -99,7 +97,7 @@ export async function manualDesk({ panel, api, workspace, range: shown, data, ma
       <b>${invoice ? (position() + 1) + " de " + invoices.length : ""}</b>
       <button type="button" class="secondary" data-desk-next ${invoice && position() < invoices.length - 1 ? "" : "disabled"} aria-label="Factura siguiente">Siguiente →</button></span>
       <label>Desde<input type="date" data-desk-from value="${esc(range.start)}"></label><label>Hasta<input type="date" data-desk-to value="${esc(range.end)}"></label>
-      <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Sin facturas de este cliente en estas fechas: amplía Desde."}</span></div>
+      <span class="muted">${invoices.length ? invoices.length + " facturas de este cliente" : "Este cliente aún no tiene facturas en estas fechas. Las de hoy van entrando según llegan a Gmail (se miran cada 3 minutos)."}</span></div>
       <div class="sg-com-halves">
         <div class="sg-com-pdf">${invoice ? `<p class="muted" data-pdf-note>Abriendo factura…</p>` : `<p class="muted">Ajuste sin factura: escribe las líneas a la derecha.</p>`}</div>
         <div class="sg-com-form">
