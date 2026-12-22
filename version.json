@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.170",
+  "version": "10.0.0-rc.171",
   "news": [
+    "Comisiones: nuevo botón «✍️ Rellenar a mano». A la izquierda se ve la factura del cliente y a la derecha se apuntan las líneas como en el Excel (bultos, tara, kg, mercancía, asentador, precio, importe, importe + IVA y comisión). La comisión sale sola con la tarifa del cliente o se escribe a mano, y se suma a su liquidación. Solo salen las facturas con géneros comprados para ese cliente.",
     "En el ordenador, las tarjetas de Inicio llenan toda la pantalla, con iconos y letras más grandes.",
     "Correos (serranogagocopias@gmail.com) también se ve con la cuenta del ordenador de la oficina («Ana ordenador»), además del propietario.",
     "Nuevo apartado Correos (solo el propietario): la bandeja de Gmail de la empresa dentro de la app, con Recibidos, Enviados, buscador, lectura del correo y adjuntos (las facturas en PDF se abren con un toque). En el ordenador, lista a la izquierda y correo a la derecha. Es solo lectura: no envía ni borra nada.",
