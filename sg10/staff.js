@@ -662,10 +662,11 @@ function openMore() {
   const dialog = operations.dialog("Más");
   const menu = document.createElement("div");
   menu.className = "sg10-more-menu";
-  const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Formatos de palet","formatos"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Listas de compra","micompra"],
+  const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Formatos de palet","formatos"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Correos","correos"],["Listas de compra","micompra"],
     ["Buscar producto","consultar"],["Herramientas comerciales","commercial"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Modo coche","car"],["Ajustes","ajustes"]];
   for (const [label,target] of sections) {
     if (target==="portal" && (role !== "owner" || user?.is_anonymous)) continue;
+    if (target==="correos" && !window.sg10CanSeeMail?.()) continue;
     if (target==="commercial" && !sgCanUseMarket()) continue;
     const button=document.createElement("button");
     button.type="button";
@@ -1434,6 +1435,7 @@ window.sgExtra = function (target) {
   if (target === "facturas") return operations.invoiceView();
   if (target === "cargas") return window.sg10Reception(true);
   if (target === "formatos") return window.sg10PalletFormats?.() || "";
+  if (target === "correos") return window.sg10Correos?.() || "";
   return originalExtra(target);
 };
 
