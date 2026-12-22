@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.168",
+  "version": "10.0.0-rc.169",
   "news": [
+    "En el ordenador: menú a la izquierda con todos tus apartados (Pedidos, Compras, ¿Quién pide hoy?, Clientes, Cargas, Facturas, Comisiones…), el contenido usa todo el ancho y las tarjetas son más compactas. Aguacatín pasa a la esquina de abajo y ya no tapa los avisos. En móviles y tabletas no cambia nada.",
     "Más rápida a primera hora: los cambios ya llegan al momento, así que cada móvil consulta mucho menos (revisión completa cada minuto en vez de cada 12 segundos, avisos cada 30 segundos en vez de 5, palets solo en sus pantallas). Si la conexión en vivo se cae, vuelve a consultar como antes. Más de 999 avisos sin leer se muestran como 999+.",
     "A partir de las 14:00 los pedidos salen ya para el siguiente día de reparto (de martes a sábado), tanto en la app como en el portal de clientes. Antes de guardar se ve el día y se puede cambiar.",
     "Al importar un pedido con foto, el nombre del cliente escrito arriba ya no se copia en la casilla Puesto de cada artículo. El puesto solo se rellena si está apuntado de verdad.",
