@@ -1,6 +1,6 @@
 // Live voice call with Aguacatín (GPT-Live over WebRTC).
-import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.165";
-import { esc } from "./common.js?v=10.0.0-rc.165";
+import { createTools, amountText } from "./aguacatin-tools.js?v=10.0.0-rc.166";
+import { esc } from "./common.js?v=10.0.0-rc.166";
 
 // The Android app keeps the call open with the screen off; a browser only gets a short grace period.
 const NATIVE_CALL = /SGNativeLiveCall\/1/.test(navigator.userAgent), AWAY = 30_000;
