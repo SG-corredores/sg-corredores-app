@@ -1,5 +1,5 @@
-import { esc } from "./common.js?v=10.0.0-rc.178";
-import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.178";
+import { esc } from "./common.js?v=10.0.0-rc.179";
+import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.179";
 
 const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 const price = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
@@ -80,7 +80,7 @@ function sheet(group, range, logo) {
   for (const [supplier, lines] of suppliers) {
     for (const line of lines) {
       const product = [line.item, line.variety].filter(Boolean).join(" ");
-      const description = [product, line.manual ? "A mano" : "", line.kind === "abono" ? "Abono" : "", line.commission == null ? "Pendiente" : "",
+      const description = [product, line.manual ? "A mano" : "", line.kind === "hoja" ? "Hoja de la oficina" : "", line.kind === "abono" ? "Abono" : "", line.commission == null ? "Pendiente" : "",
         line.kg == null && line.invoice_kg != null ? amount(line.invoice_kg) + " kg facturados" : "",
         line.invoice_number ? "N.º " + line.invoice_number : "", range.start !== range.end ? spanishDate(line.day) : ""].filter(Boolean).join(" · ");
       const cost = line.price == null ? "—" : price.format(line.price) + " €" + (unit[line.unit] ? "/" + unit[line.unit] : "");
@@ -98,6 +98,7 @@ function sheet(group, range, logo) {
   return '<section class="sg-liquidation"><header><img src="' + esc(logo) + '" alt="Serrano Gago"><div><b>SERRANO GAGO</b><h2>'
     + esc(group.name) + '</h2><b>' + dates + '</b></div></header><p class="status">'
     + (group.active === false ? "Sin actividad registrada" : incomplete(group) ? "Liquidación pendiente · totales parciales" : "Liquidación conciliada") + '</p>'
+    + (group.sheet_days?.length ? '<p>' + esc("Con la hoja de compra de la oficina: " + (range.start === range.end ? "este día" : group.sheet_days.length === 1 ? "1 día" : group.sheet_days.length + " días")) + '</p>' : "")
     + (reasons.length ? '<p>' + esc(reasons.join(" · ")) + '</p>' : "")
     + (details ? '<table><thead><tr>' + headings.map(label => "<th>" + esc(label) + "</th>").join("") + '</tr></thead><tbody>'
       + details + '</tbody></table>' : '<p>Sin facturas conciliadas para este cliente en el periodo.</p>')
@@ -219,6 +220,7 @@ export function installCommissions({ connection, today, selected, changeSelectio
         data.last_import ? "Última lectura de Gmail: " + new Date(data.last_import).toLocaleString("es-ES", { timeZone:"Europe/Madrid" }) : "Sin lecturas de Gmail registradas",
         data.unassigned ? data.unassigned + " facturas por identificar en este periodo" : "",
         data.unread ? data.unread + " adjuntos pendientes de lectura en el periodo" : "",
+        data.sheets_to_review ? data.sheets_to_review + " hojas de compra por revisar (sin cliente o incompletas)" : "",
         data.undated ? data.undated + " documentos sin fecha verificable en el historial" : "",
       ].filter(Boolean).join(" · ");
       const unidentified = unassignedSheet(data,range);

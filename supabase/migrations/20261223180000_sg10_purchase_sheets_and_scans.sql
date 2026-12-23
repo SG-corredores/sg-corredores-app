@@ -1,5 +1,59 @@
--- Comisiones: una factura reenviada cuenta una sola vez aunque el CIF del asentador se haya leído mal,
--- y las facturas en negativo se tratan como abonos (dejan de sumar comisión). No cambia ni borra ninguna factura.
+-- Comisiones: la hoja «RELACION DE COMPRAS» de la oficina es el total bueno de cada cliente y día; donde no hay hoja, cuentan las facturas.
+-- Además: una factura reenviada cuenta una sola vez aunque el CIF del asentador se haya leído mal, las facturas en negativo se tratan
+-- como abonos, y los escaneos con muchas facturas se separan en una por factura. No cambia ni borra ninguna factura guardada.
+
+create table if not exists public.sg10_purchase_sheets (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.sg_workspaces(id) on delete cascade,
+  message_id text not null,
+  client_key text not null,
+  client_id text,
+  buyer text not null,
+  day date not null,
+  kg numeric not null,
+  commission numeric not null,
+  lines jsonb not null check (jsonb_typeof(lines)='array'),
+  file text not null default '',
+  sent_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  unique (workspace_id,message_id,client_key,day)
+);
+create index if not exists sg10_purchase_sheets_day on public.sg10_purchase_sheets(workspace_id,day,client_id);
+-- Progress of the scans with several invoices: each page is read once.
+create table if not exists public.sg10_gmail_pages (
+  workspace_id uuid not null references public.sg_workspaces(id) on delete cascade,
+  pdf_hash text not null check (pdf_hash ~ '^[a-f0-9]{64}$'),
+  page integer not null check (page>=0),
+  doc jsonb not null,
+  read_at timestamptz not null default now(),
+  primary key (workspace_id,pdf_hash,page)
+);
+create table if not exists public.sg10_gmail_batches (
+  workspace_id uuid not null references public.sg_workspaces(id) on delete cascade,
+  pdf_hash text not null check (pdf_hash ~ '^[a-f0-9]{64}$'),
+  message_id text not null,
+  pages integer not null,
+  done_at timestamptz,
+  primary key (workspace_id,pdf_hash)
+);
+-- Only the importer and the report's own functions use them.
+alter table public.sg10_purchase_sheets enable row level security;
+alter table public.sg10_gmail_pages enable row level security;
+alter table public.sg10_gmail_batches enable row level security;
+revoke all on public.sg10_purchase_sheets, public.sg10_gmail_pages, public.sg10_gmail_batches from public, anon, authenticated;
+grant select, insert, update, delete on public.sg10_purchase_sheets, public.sg10_gmail_pages, public.sg10_gmail_batches to service_role;
+
+-- The last sheet sent wins («RECT»). One with much less weight is a loose corrected page, not the whole day: it is left for review.
+create or replace function sg10_private.current_purchase_sheets(space uuid, from_day date, to_day date)
+returns setof public.sg10_purchase_sheets language sql stable set search_path to '' as $$
+  select distinct on (s.client_id,s.day) (s.sheet).* from (
+    select p as sheet,p.client_id,p.day,p.sent_at,p.kg,max(p.kg) over(partition by p.client_id,p.day) as largest
+    from public.sg10_purchase_sheets p
+    where p.workspace_id=space and p.client_id is not null and p.day between from_day and to_day
+  ) s where s.kg>=s.largest*0.6 order by s.client_id,s.day,s.sent_at desc
+$$;
+revoke all on function sg10_private.current_purchase_sheets(uuid,date,date) from public, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION sg10_private.commission_report(space uuid, from_day date, to_day date)
  RETURNS jsonb
  LANGUAGE sql
@@ -8,6 +62,8 @@ CREATE OR REPLACE FUNCTION sg10_private.commission_report(space uuid, from_day d
 AS $function$
   with client_lookup as materialized (
     select sg10_private.commission_client_lookup_learned(space) as data
+  ), sheets as materialized (
+    select s.* from sg10_private.current_purchase_sheets(space,from_day,to_day) s
   ), period_refs as materialized (
     select replace(sg10_private.label(i.invoice_data->>'numero_original'),' ','') as original_number,i.sg10_original_id
     from public.sg_invoices i where i.workspace_id=space and i.invoice_data->>'tipo'='abono'
@@ -25,6 +81,8 @@ AS $function$
       replace(sg10_private.label(coalesce(nullif(i.invoice_data->>'numero',''),i.invoice_number)),' ','') as number
     from public.sg_invoices i cross join client_lookup l where i.workspace_id=space
       and i.invoice_data->>'tipo' in ('factura','abono') and i.status in ('pending','approved')
+      -- A scan already separated into its invoices no longer counts as one invoice itself.
+      and not exists(select 1 from public.sg10_gmail_batches b where b.workspace_id=space and b.pdf_hash=i.sg10_pdf_hash and b.done_at is not null)
       and (left(i.invoice_data->>'fecha',10) between from_day::text and to_day::text
         or i.id in (select sg10_original_id from period_refs where sg10_original_id is not null)
         or (i.invoice_data->>'tipo'='factura' and left(i.invoice_data->>'fecha',4) between left((from_day-366)::text,4) and left(to_day::text,4)
@@ -150,7 +208,7 @@ AS $function$
     window ordered as (partition by original,original_line order by day,invoice_id,n rows unbounded preceding)
   ), credits as materialized (
     select * from credit_amounts where used_kg<=cap_kg and used_net<=cap_net and used_gross<=cap_gross
-  ), issued as materialized (
+  ), issued_docs as materialized (
     select l.client,l.day,l.invoice_id,l.kind,l.n,l.item,l.variety,l.supplier_name as supplier,l.invoice_number,
       case when l.kind='abono' then -l.boxes else l.boxes end as boxes,
       l.tare,
@@ -169,24 +227,33 @@ AS $function$
       left join credits c on c.invoice_id=l.invoice_id and c.n=l.n
       left join date_review r on r.invoice_id=l.invoice_id and r.n=l.n
     where l.day between from_day and to_day
+  ), issued as materialized (
+    -- The office's sheet replaces everything calculated for that client and day. The two are never added together.
+    select i.* from issued_docs i where not exists(select 1 from sheets s where s.client_id=i.client and s.day=i.day)
+    union all
+    select s.client_id,s.day,s.id,'hoja',l.n,l.product,null,l.stall,'',l.boxes,l.tare,l.kg,l.kg,l.price,null,l.net,l.gross,l.commission,true,null
+    from sheets s cross join lateral jsonb_to_recordset(s.lines) as l(n bigint,product text,stall text,boxes numeric,tare numeric,
+      kg numeric,price numeric,net numeric,gross numeric,commission numeric)
   ), period_docs as materialized (
     select d.id,d.client,d.day,d.kind,
       coalesce(nullif(d.doc->>'numero',''),d.invoice_number) as number,
       d.doc->>'cliente' as document_client, d.doc->>'proveedor' as supplier,
       sg10_private.number(d.doc->>'total') as total,count(i.n) as line_count,
-      d.fiscal is not null and d.client is not null and count(i.n)>0
-        and bool_and(i.commission is not null) as processed
-    from documents d left join issued i on i.invoice_id=d.id
+      exists(select 1 from sheets s where s.client_id=d.client and s.day=d.day) or
+        (d.fiscal is not null and d.client is not null and count(i.n)>0 and bool_and(i.commission is not null)) as processed
+    from documents d left join issued_docs i on i.invoice_id=d.id
     where d.day between from_day and to_day group by d.id,d.client,d.day,d.fiscal,d.doc,d.approved_at,d.kind,d.invoice_number
   ), listed_hit as materialized (
     select distinct h.listed_id from hits h join matched m on m.invoice_id=h.invoice_id and m.n=h.n
   ), pending_purchases as (
     select e.client,e.day,e.id from listed e
     where e.source='compra' and e.day between from_day::text and to_day::text
+      and not exists(select 1 from sheets s where s.client_id=e.client and s.day::text=e.day)
       and not exists(select 1 from listed_hit x where x.listed_id=e.id)
   ), pending_orders as (
     select e.client,e.day,e.id from listed e
     where e.source='pedido' and e.day between from_day::text and to_day::text
+      and not exists(select 1 from sheets s where s.client_id=e.client and s.day::text=e.day)
       and not exists(select 1 from listed_hit x where x.listed_id=e.id)
   ), day_orders as materialized (
     select o.data->>'clientId' as client, o.data->>'product' as product, o.data->>'variety' as variety,
@@ -209,6 +276,7 @@ AS $function$
     select i.client from period_docs i where i.client is not null
     union select o.client from pending_orders o
     union select p.client from pending_purchases p
+    union select s.client_id from sheets s
     union select c.id from public.sg_clients c where from_day=to_day and c.workspace_id=space
   ), groups as (
     select c.id,c.data->>'name' as name,
@@ -216,6 +284,7 @@ AS $function$
         exists(select 1 from day_orders o where o.client=c.id)
         or exists(select 1 from day_purchases p where p.client=c.id)
         or exists(select 1 from period_docs d where d.client=c.id)
+        or exists(select 1 from sheets s where s.client_id=c.id)
       else true end as active,
       (select coalesce(jsonb_agg(to_jsonb(o)-'client' order by o.product,o.variety),'[]'::jsonb)
         from day_orders o where o.client=c.id) as orders,
@@ -223,6 +292,7 @@ AS $function$
         from day_purchases p where p.client=c.id) as purchases,
       (select coalesce(jsonb_agg(to_jsonb(d)-'client'-'id' order by d.supplier,d.number,d.id),'[]'::jsonb)
         from period_docs d where from_day=to_day and d.client=c.id) as documents,
+      (select coalesce(jsonb_agg(s.day order by s.day),'[]'::jsonb) from sheets s where s.client_id=c.id) as sheet_days,
       (select count(*) from period_docs f where f.client=c.id and f.processed is not true) as pending_invoices,
       (select count(*) from period_docs f where f.client=c.id and f.processed is true) as processed_invoices,
       (select count(*) from pending_orders o where o.client=c.id) as pending_orders,
@@ -249,6 +319,8 @@ AS $function$
         (select coalesce(jsonb_agg(to_jsonb(i)-'client' order by i.n),'[]'::jsonb) from issued i where i.invoice_id=d.id))
       order by d.document_client,d.supplier,d.number,d.id),'[]'::jsonb)
       from period_docs d where from_day=to_day and d.client is null),
+    'sheets_to_review',(select count(*) from public.sg10_purchase_sheets p where p.workspace_id=space and p.day between from_day and to_day
+      and (p.client_id is null or not exists(select 1 from sheets s where s.client_id=p.client_id and s.day=p.day and s.sent_at>=p.sent_at))),
     'undated',(select count(*) from public.sg_invoices u where u.workspace_id=space and u.invoice_data->>'tipo' in ('factura','abono')
       and u.status in ('pending','approved') and sg10_private.commission_day(u.invoice_data->>'fecha') is null
       and u.created_at::date between from_day-1 and to_day+1),

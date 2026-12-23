@@ -13,8 +13,9 @@ export function mergeManual(data, manual) {
   const byClient = new Map();
   for (const m of manual) { if (!byClient.has(m.client)) byClient.set(m.client, []); byClient.get(m.client).push(m); }
   for (const group of data.clients) {
-    const mine = byClient.get(group.id);
-    if (!mine) continue;
+    // The office's sheet is already the whole day: hand-written lines are not added on top of it.
+    const mine = byClient.get(group.id)?.filter(m => !group.sheet_days?.includes(m.day));
+    if (!mine?.length) continue;
     const replaced = new Set(mine.map(m => m.invoice_id).filter(Boolean));
     group.lines = group.lines.filter(l => !replaced.has(l.invoice_id)).concat(mine.map(m => ({
       item: m.product, variety: "", supplier: m.stall || "Asentador sin indicar", kg: Number(m.kg), boxes: m.boxes, tare: m.tare,

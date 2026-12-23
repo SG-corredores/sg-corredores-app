@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.178",
+  "version": "10.0.0-rc.179",
   "news": [
+    "Comisiones: la hoja «Relación de compras» que manda la oficina desde serranogagocopias es ahora el total bueno de ese cliente y día. Donde no hay hoja, cuentan las facturas. Los PDF escaneados con muchas facturas se separan en una por factura.",
     "Comisiones a mano: abre en la 📥 Bandeja con todas las facturas del día de todos los clientes, primero las que faltan, y cuenta cuántas quedan.",
     "Botón «⤵ Usar las líneas de la factura»: copia de golpe bultos, kg, mercancía, precio e importes que leyó la IA; solo hay que revisar.",
     "Avisos en cada factura: sin cliente, sin líneas leídas, líneas que no suman la base o posible factura repetida.",
