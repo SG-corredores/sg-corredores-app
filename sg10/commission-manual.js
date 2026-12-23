@@ -32,7 +32,7 @@ export function mergeManual(data, manual) {
 }
 
 // Photos of a paper invoice → one PDF (a JPEG page each), so it is kept and shown like the Gmail invoices.
-async function photosToPdf(files) {
+export async function photosToPdf(files) {
   const pages = [];
   for (const file of files) {
     const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
@@ -65,7 +65,7 @@ async function photosToPdf(files) {
   add("trailer\n<< /Size " + count + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
   return new Blob(parts, { type: "application/pdf" });
 }
-const toBase64 = blob => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(blob); });
+export const toBase64 = blob => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(blob); });
 
 export async function manualDesk({ panel, api, workspace, range: shown, data, manual, clientId, onSaved }) {
   // Own dates: they start as the ones in Comisiones (today for the daily commissions) and can be changed here.

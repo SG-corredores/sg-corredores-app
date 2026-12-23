@@ -1,9 +1,9 @@
-import { esc } from "./common.js?v=10.0.0-rc.179";
-import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.179";
+import { esc } from "./common.js?v=10.0.0-rc.180";
+import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.180";
 
-const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
+const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
 const price = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
-const quantity = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 });
+const quantity = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3, useGrouping: "always" });
 const euro = value => value == null ? "—" : money.format(value);
 const amount = value => value == null ? "—" : quantity.format(value);
 const spanishDate = value => value?.split("-").reverse().join("/") ?? "";
@@ -136,129 +136,224 @@ function printSheets(sections) {
   else preview.addEventListener("load", print, { once: true });
 }
 
-export function installCommissions({ connection, today, selected, changeSelection, redraw, portalControls }) {
-  let start = "", end = "", currentScope = "", manual = "";
-  const logo = new URL("./logotipo.png", import.meta.url).href;
-  function view() {
-    const { user, workspace, role } = connection();
-    const account = workspace + ":" + user?.id;
-    if (account !== currentScope) {
-      currentScope = account;
-      start = end = manual = "";
-    }
-    const startDay = start || today();
-    const endDay = end || startDay;
-    return '<section class="card" id="sgDailyCommissions"><style>' + printCss + deskCss + '</style><h2>Comisiones</h2>'
-      + '<div class="sg10-tools">' + [["day","Diario"],["week","Semanal"],["month","Mensual"],["year","Anual"]]
-        .map(([key,label]) => '<button type="button" data-period="' + key + '">' + label + '</button>').join("")
-      + '<button type="button" data-refresh>Actualizar liquidaciones</button>'
-      + (role === "owner" && !user?.is_anonymous ? '<button type="button" data-gmail>Buscar nuevas facturas en Gmail</button>' : "")
-      + '</div><div class="grid"><label>Desde<input type="date" data-start value="' + esc(startDay) + '"></label>'
-      + '<label>Hasta<input type="date" data-end min="' + esc(startDay) + '" value="' + esc(endDay) + '"></label>'
-      + '<label>Cliente<select data-client><option value="">Todos</option></select></label></div>'
-      + '<p data-manual role="status">' + esc(manual) + '</p><p data-status role="status">Calculando liquidaciones…</p>'
-      + '<div data-output></div></section>';
+// What each day of a client rests on: the office's sheet, or only the invoices.
+export function clientDays(group, today) {
+  const sheets = new Set(group.sheet_days ?? []), days = new Map();
+  for (const day of sheets) days.set(day, { day, sheet: true, lines: [], commission: 0, kg: 0 });
+  for (const line of group.lines ?? []) {
+    if (!days.has(line.day)) days.set(line.day, { day: line.day, sheet: sheets.has(line.day), lines: [], commission: 0, kg: 0 });
+    const entry = days.get(line.day);
+    entry.lines.push(line);
+    if (line.commission != null) { entry.commission += Number(line.commission); entry.kg += Number(line.kg ?? 0); }
   }
-  async function load() {
-    const panel = document.getElementById("sgDailyCommissions");
-    if (!panel || panel.dataset.loading) return;
-    panel.dataset.loading = "1";
-    const status = panel.querySelector("[data-status]");
-    const first = panel.querySelector("[data-start]");
-    const last = panel.querySelector("[data-end]");
-    const picker = panel.querySelector("[data-client]");
-    const output = panel.querySelector("[data-output]");
+  return [...days.values()].map(entry => ({ ...entry, missing: !entry.sheet && entry.day < today }))
+    .sort((a, b) => String(b.day).localeCompare(String(a.day)));
+}
+export function clientState(group, today) {
+  const days = clientDays(group, today), missing = days.filter(entry => entry.missing).length;
+  if (!days.length) return { missing: 0, ok: false, text: group.pending_invoices ? "Facturas sin comisión todavía" : "Sin compras" };
+  if (missing && !group.sheet_days?.length) return { missing, ok: false, text: "Sin hojas de compra" };
+  if (missing) return { missing, ok: false, text: missing === 1 ? "Falta 1 hoja" : "Faltan " + missing + " hojas" };
+  if (days.some(entry => !entry.sheet)) return { missing: 0, ok: false, text: "Falta la hoja de hoy" };
+  return { missing: 0, ok: true, text: "Todo correcto" };
+}
+
+export function installCommissions({ connection, today, selected, changeSelection, portalControls }) {
+  const ui = window.sgSimple;
+  const periods = { day: ["Hoy", "el día"], week: ["Esta semana", "la semana"], month: ["Este mes", "el mes"] };
+  const fresh = () => ({ period: "month", start: "", end: "", day: "", full: false, missing: false, mail: null, status: "", bad: false });
+  let S = fresh(), account = "", report = null, seq = 0;
+  const logo = new URL("./logotipo.png", import.meta.url).href;
+  const range = () => S.period === "other" ? { start: S.start, end: S.end } : { start: periodStart(today(), S.period), end: today() };
+  const keyOf = r => account + "|" + r.start + "|" + r.end;
+  window.addEventListener("sg10-section", () => Object.assign(S, { day: "", full: false, missing: false, mail: null, status: "" }));
+  const panelOf = () => document.getElementById("sgDailyCommissions");
+  const say = (text, bad = false) => { S.status = text; S.bad = bad; paint(); };
+
+  function view() {
+    const { user, workspace } = connection(), now = workspace + ":" + user?.id;
+    if (now !== account) { account = now; S = fresh(); report = null; }
+    return '<section class="sgs" id="sgDailyCommissions"><style>' + printCss + deskCss + '</style><div data-body>' + body() + '</div></section>';
+  }
+  function row(attribute, title, detail, value, css, open) {
+    return '<button type="button" class="sgs-row' + (open ? " open" : "") + '" ' + attribute + '><span><b>' + esc(title) + '</b><small class="' + css + '">' + esc(detail)
+      + '</small></span><span class="sgs-num">' + esc(value) + ui.arrow + '</span></button>';
+  }
+  const periodTitle = r => r.start === r.end ? ui.dayName(r.start, today())
+    : S.period === "month" ? new Date(r.start + "T12:00:00Z").toLocaleDateString("es-ES", { month: "long", timeZone: "UTC" }).replace(/^./, c => c.toUpperCase())
+      : "Del " + spanishDate(r.start) + " al " + spanishDate(r.end);
+
+  function body() {
+    const r = range(), ready = report?.key === keyOf(r), data = ready ? report.data : null, failed = ready && report.error;
+    const { role, user } = connection();
+    const clients = (data?.clients ?? []).filter(g => g.active !== false && (g.lines?.length || g.sheet_days?.length || Number(g.pending_invoices)))
+      .sort((a, b) => Number(b.commission) - Number(a.commission) || String(a.name).localeCompare(String(b.name), "es"));
+    const states = new Map(clients.map(g => [g.id, clientState(g, today())]));
+    const chosen = data?.clients.find(g => g.id === selected());
+    const partial = clients.filter(g => g.sheet_days?.length && states.get(g.id).missing), none = clients.filter(g => !g.sheet_days?.length && states.get(g.id).missing);
+    const lost = partial.reduce((n, g) => n + states.get(g.id).missing, 0);
+    const warning = [lost ? (lost === 1 ? "Falta 1 hoja de compra" : "Faltan " + lost + " hojas de compra") : "",
+      none.length ? (none.length === 1 ? "1 cliente sin ninguna hoja" : none.length + " clientes sin ninguna hoja") : ""].filter(Boolean).join(" · ");
+    const top = '<div class="sgs-top"><h2>Comisiones</h2><div class="sgs-tabs">'
+      + Object.entries(periods).map(([key, [label]]) => '<button type="button" data-period="' + key + '" aria-pressed="' + (S.period === key) + '">' + label + '</button>').join("")
+      + '</div><div><span>Has ganado</span><div class="sgs-total">' + (data ? esc(euro(sum(clients, "commission"))) : failed ? "—" : "…") + '</div><small>'
+      + esc(periodTitle(r)) + (data ? " · " + esc(amount(Math.round(sum(clients, "kg")))) + " kg" : failed ? "" : " · Calculando, tarda unos segundos") + '</small></div></div>';
+    const list = !data ? (failed ? '<p class="sgs-status bad" role="status">' + esc(report.error) + '</p><button type="button" class="sgs-second" data-refresh>Volver a intentarlo</button>' : "")
+      : (warning ? '<button type="button" class="sgs-warn" data-missing aria-expanded="' + S.missing + '"><span>' + warning + '</span><u>' + (S.missing ? "Cerrar" : "Ver cuáles") + '</u></button>' : "")
+        + (S.missing ? missingList(partial, none, data) : "")
+        + (data.unassigned ? '<button type="button" class="sgs-warn" data-unassigned><span>' + (data.unassigned === 1 ? "1 factura sin cliente" : data.unassigned + " facturas sin cliente") + '</span><u>Decir de quién son</u></button>' : "")
+        + (clients.length ? '<div class="sgs-list">' + clients.map(g => row('data-client="' + esc(g.id) + '"', g.name, states.get(g.id).text, euro(g.commission), states.get(g.id).ok ? "ok" : "warn", g.id === chosen?.id)).join("") + '</div>'
+          : '<p class="sgs-muted">No hay compras en estas fechas.</p>');
+    const more = '<details class="sgs-more"' + (S.period === "other" ? " open" : "") + '><summary>Otras fechas y opciones</summary><div class="sgs-dates"><label>Desde<input type="date" data-start max="' + today() + '" value="' + esc(r.start) + '"></label>'
+      + '<label>Hasta<input type="date" data-end value="' + esc(r.end) + '"></label></div>'
+      + '<div><button type="button" class="sgs-link" data-dates>Ver esas fechas</button></div><div><button type="button" class="sgs-link" data-year>Ver el año entero</button></div>'
+      + (report?.editor ? '<div><button type="button" class="sgs-link" data-desk>Rellenar facturas a mano</button></div>' : "")
+      + (role === "owner" && !user?.is_anonymous ? '<div><button type="button" class="sgs-link" data-gmail>Buscar facturas nuevas en Gmail</button></div>' : "")
+      + '<p class="sgs-muted">' + (data?.last_import ? "Último correo leído: " + new Date(data.last_import).toLocaleString("es-ES", { timeZone: "Europe/Madrid", dateStyle: "short", timeStyle: "short" }) : "")
+      + (data?.unread ? " · " + data.unread + " facturas todavía sin leer" : "") + '</p></details>';
+    const print = clients.length ? '<div class="sgs-foot"><button type="button" class="sgs-main" data-print-all>Imprimir ' + (periods[S.period]?.[1] ?? "estas fechas") + ' de todos</button></div>' : "";
+    return '<div class="sgs-panes' + (selected() && (chosen || !data) ? " open" : "") + '"><div class="sgs-left">' + top + status(!chosen) + list + more + print + '</div><div class="sgs-right">'
+      + (chosen ? detail(chosen, r) : selected() && !data ? '<div class="sgs-top">' + ui.back("Comisiones") + '<h2>' + (failed ? "No se ha podido calcular" : "Calculando…") + '</h2></div>' : '<div class="sgs-empty">Elige un cliente para ver sus días.</div>') + '</div></div>';
+  }
+  const status = here => '<p class="sgs-status' + (S.bad ? " bad" : "") + '" role="status">' + (here ? esc(S.status) : "") + '</p>';
+  function missingList(partial, none, data) {
+    return '<div class="sgs-list">' + partial.map(g => {
+      const days = clientDays(g, today()).filter(entry => entry.missing).map(entry => Number(entry.day.slice(8)) + "/" + Number(entry.day.slice(5, 7)));
+      return '<button type="button" class="sgs-row" data-client="' + esc(g.id) + '"><span><b>' + esc(g.name) + '</b><small class="warn">Falta la hoja de: ' + esc(days.reverse().join(", ")) + '</small></span>' + ui.arrow + '</button>';
+    }).join("") + (none.length ? '<div class="sgs-row"><span><b>Sin ninguna hoja</b><small>' + esc(none.map(g => g.name).join(", ")) + '</small></span></div>' : "")
+      + (data.sheets_to_review ? '<div class="sgs-row"><span><b>Hojas que no se han podido usar</b><small>' + esc(data.sheets_to_review) + ', sin cliente conocido o incompletas</small></span></div>' : "")
+      + '<div class="sgs-row"><span><small>Los días sin hoja se calculan con las facturas y pueden quedarse cortos. Cuando la hoja llega a serranogagocopias, entra sola.</small></span></div></div>';
+  }
+  function detail(group, r) {
+    const days = clientDays(group, today());
+    const mail = S.mail && '<form class="sgs-form" data-mail-form><label>Correo de ' + esc(group.name) + '<input name="to" type="email" required autocomplete="off" placeholder="cliente@ejemplo.com" value="' + esc(S.mail.to) + '"></label>'
+      + '<small>Le llega la liquidación en PDF, desde serranogagocopias. El correo queda guardado en su ficha.</small>'
+      + '<div><button type="button" class="sgs-second" data-mail-cancel>Cancelar</button><button type="submit" class="sgs-main"' + (S.mail.sending ? " disabled" : "") + '>' + (S.mail.sending ? "Enviando…" : "Enviar") + '</button></div></form>';
+    return '<div class="sgs-top">' + ui.back("Comisiones") + '<h2>' + esc(group.name) + '</h2><div class="sgs-total">' + esc(euro(group.commission)) + '</div><small>' + esc(periodTitle(r)) + " · " + esc(amount(Math.round(group.kg))) + ' kg</small></div>'
+      + status(true) + (mail || "")
+      + (days.length ? '<div class="sgs-head"><h3>Toca un día para ver sus compras</h3></div><div class="sgs-list">' + days.map(entry => {
+        const open = S.day === entry.day;
+        return row('data-day="' + esc(entry.day) + '" aria-expanded="' + open + '"', ui.dayName(entry.day, today()),
+          entry.sheet ? "Todo correcto" : entry.missing ? "Falta la hoja de compra" : "Falta la hoja de hoy", euro(entry.commission), entry.sheet ? "ok" : "warn", open)
+          + (open ? entry.lines.map(line => '<div class="sgs-row"><span><small><strong>' + esc([line.item, line.variety].filter(Boolean).join(" ") || "Sin nombre") + '</strong></small><small>'
+            + esc([line.supplier, line.kg != null ? amount(line.kg) + " kg" : line.invoice_kg != null ? amount(line.invoice_kg) + " kg" : "", line.kind === "abono" ? "Abono" : "", line.manual ? "A mano" : ""].filter(Boolean).join(" · "))
+            + '</small></span><span class="sgs-num">' + (line.commission == null ? '<small class="warn">Sin comisión</small>' : esc(euro(line.commission))) + '</span></div>').join("") : "");
+      }).join("") + '</div>' : '<p class="sgs-muted">No hay compras en estas fechas.</p>')
+      + (Number(group.pending_invoices) ? '<p class="sgs-muted">' + esc(group.pending_invoices) + (Number(group.pending_invoices) === 1 ? " factura o abono de estas fechas no cuenta" : " facturas o abonos de estas fechas no cuentan") + ' todavía.</p>' : "")
+      + (report.editor ? '<div><button type="button" class="sgs-link" data-desk-client>Añadir una compra a mano</button></div>' : "")
+      + '<div><button type="button" class="sgs-link" data-full aria-expanded="' + S.full + '">' + (S.full ? "Cerrar la liquidación completa" : "Ver la liquidación completa") + '</button></div>'
+      + (S.full ? '<div style="overflow:auto;background:#fff;border-radius:14px;margin-bottom:12px">' + sheet(group, r, logo) + '</div>' : "")
+      + '<div data-portal></div><div class="sgs-foot"><button type="button" class="sgs-second" data-print-one>Imprimir</button><button type="button" class="sgs-main" data-mail-one>Enviar al cliente</button></div>';
+  }
+  function paint() {
+    const panel = panelOf(); if (!panel) return;
+    const holder = panel.querySelector("[data-body]"), more = holder.querySelector(".sgs-more")?.open;
+    const typed = holder.querySelector("[data-mail-form] [name=to]");
+    if (typed && S.mail) S.mail.to = typed.value;
+    holder.innerHTML = body();
+    if (more) holder.querySelector(".sgs-more").open = true;
+    const r = range(), group = report?.key === keyOf(r) && report.data?.clients.find(g => g.id === selected());
+    if (group && group.active !== false && !incomplete(group)) {
+      const place = holder.querySelector("[data-portal]");
+      if (place) void portalControls(place, group, r).catch(error => { place.textContent = error.message; });
+    }
+  }
+  const pickClient = id => { changeSelection(id); S.day = ""; S.full = false; S.mail = null; S.status = ""; paint(); };
+  const top = () => panelOf()?.scrollIntoView({ block: "start" });
+
+  async function load(force = false) {
+    const panel = panelOf(); if (!panel) return;
+    wire(panel);
+    const r = range(), key = keyOf(r);
     const { api, workspace } = connection();
-    first.onchange = () => { if (first.value) { start = end = first.value; redraw(); } };
-    last.onchange = () => { if (last.value && last.reportValidity()) { start = first.value; end = last.value; redraw(); } };
-    picker.onchange = () => { changeSelection(picker.value); redraw(); };
-    panel.querySelector("[data-refresh]").onclick = redraw;
-    for (const button of panel.querySelectorAll("[data-period]")) button.onclick = () => {
-      const anchor = button.dataset.period === "day" ? today() : last.value;
-      start = periodStart(anchor, button.dataset.period);
-      end = anchor;
-      redraw();
-    };
-    if (panel.querySelector("[data-gmail]")) panel.querySelector("[data-gmail]").onclick = async event => {
-      event.currentTarget.disabled = true;
-      const notice = panel.querySelector("[data-manual]");
-      notice.textContent = "Solicitando sincronización…";
-      let result;
-      try { result = await api.rpc("sg10_request_gmail_sync", { space: workspace }); }
-      catch (error) { result = { error }; }
-      if (!panel.isConnected) return;
-      manual = result.error ? result.error.message : "Sincronización de Gmail solicitada. Los resultados aparecerán tras importar los adjuntos.";
-      notice.textContent = manual;
-      panel.querySelector("[data-gmail]").disabled = false;
-      if (!result.error) setTimeout(() => { if (panel.isConnected) redraw(); }, 12000);
-    };
+    // Going in and out of the screen does not repeat a calculation made less than a minute ago.
+    if (!force && report?.key === key && (report.loading || Date.now() - report.at < 60_000 && !report.error)) return paint();
+    const turn = ++seq;
+    report = { ...(report?.key === key && !report.error ? report : { key }), loading: true };
+    paint();
+    let next;
     try {
-      const range = { start: first.value, end: last.value };
-      const [report, hand, editor] = await Promise.all([
-        api.rpc("sg10_commission_report", { space: workspace, from_day: range.start, to_day: range.end }),
-        api.rpc("sg10_manual_commissions", { space: workspace, from_day: range.start, to_day: range.end }),
+      const [answer, hand, editor] = await Promise.all([
+        api.rpc("sg10_commission_report", { space: workspace, from_day: r.start, to_day: r.end }),
+        api.rpc("sg10_manual_commissions", { space: workspace, from_day: r.start, to_day: r.end }),
         api.rpc("sg10_can_edit_commissions", { space: workspace }),
       ]);
-      const { data, error } = report;
-      if (error) throw error;
-      if (!panel.isConnected) return;
-      const manualLines = Array.isArray(hand.data) ? hand.data : [];
-      mergeManual(data, manualLines);
-      const clients = data.clients;
-      const wantedClient = selected();
-      const clientId = clients.some(group => group.id === wantedClient) ? wantedClient : "";
-      for (const group of clients) picker.add(new Option(group.name, group.id, false, clientId === group.id));
-      const groups = clientId && clients.some(group => group.id === clientId) ? clients.filter(group => group.id === clientId) : clients;
-      const totals = [
-        ["Comisión confirmada", euro(sum(groups,"commission"))], ["Kilos confirmados", amount(sum(groups,"kg"))],
-        ["Compras conciliadas", euro(sum(groups,"net"))], ["Compras con IVA", euro(sum(groups,"gross"))],
-        ["Clientes", groups.length], ["Con actividad", groups.filter(group => group.active !== false).length], ["Facturas procesadas", clientId ? sum(groups,"processed_invoices") : data.processed],
-        ["Facturas pendientes", clientId ? sum(groups,"pending_invoices") : Number(data.pending) + Number(data.unread)],
-        ["Liquidaciones pendientes", groups.filter(incomplete).length],
-      ];
-      status.textContent = [
-        data.last_import ? "Última lectura de Gmail: " + new Date(data.last_import).toLocaleString("es-ES", { timeZone:"Europe/Madrid" }) : "Sin lecturas de Gmail registradas",
-        data.unassigned ? data.unassigned + " facturas por identificar en este periodo" : "",
-        data.unread ? data.unread + " adjuntos pendientes de lectura en el periodo" : "",
-        data.sheets_to_review ? data.sheets_to_review + " hojas de compra por revisar (sin cliente o incompletas)" : "",
-        data.undated ? data.undated + " documentos sin fecha verificable en el historial" : "",
-      ].filter(Boolean).join(" · ");
-      const unidentified = unassignedSheet(data,range);
-      output.innerHTML = '<div class="grid">' + totals.map(([label,value]) => '<div class="item"><b>' + label
-        + '</b><div class="big">' + esc(value) + '</div></div>').join("") + '</div>'
-        + '<div class="actions">' + (clients.length ? '<button type="button" class="primary" data-print-all>Imprimir todos los clientes / PDF</button>' : "")
-        + (editor.data === true ? '<button type="button" class="secondary" data-manual-desk>✍️ Rellenar a mano</button>' : "") + '</div>'
-        + (!clientId && unidentified ? '<article class="card">' + unidentified + '</article>' : "")
-        + (groups.length ? groups.map(group => '<article class="card"><div style="overflow:auto">' + sheet(group,range,logo)
-          + '</div><button type="button" data-print-one>Imprimir cliente / PDF</button> <button type="button" class="secondary" data-mail-one="' + esc(group.id) + '">✉️ Enviar al cliente por correo</button></article>').join("") : '<p>Sin actividad conciliable en el periodo.</p>');
-      const onPrint = sections => { try { printSheets(sections); } catch (error) { status.textContent = error.message; } };
-      for (const button of output.querySelectorAll("[data-print-one]")) button.onclick = () =>
-        onPrint([button.closest("article").querySelector(".sg-liquidation")]);
-      for (const button of output.querySelectorAll("[data-mail-one]")) button.onclick = () => void mailSheet(button, groups.find(g => g.id === button.dataset.mailOne), range)
-        .catch(error => { button.disabled = false; status.textContent = "No se ha enviado: " + error.message; });
-      const desk = output.querySelector("[data-manual-desk]");
-      if (desk) desk.onclick = () => void manualDesk({ panel, api, workspace, range, data, manual: manualLines, clientId, onSaved: redraw })
-        .catch(error => { status.textContent = error.message; });
-      if (clients.length) output.querySelector("[data-print-all]").onclick = () => {
-        const template = document.createElement("template");
-        template.innerHTML = clients.map(group => sheet(group,range,logo)).join("") + unidentified;
-        onPrint([...template.content.children]);
-      };
-      if (clientId && groups.length === 1 && groups[0].id === clientId && groups[0].active !== false && !incomplete(groups[0])) {
-        void portalControls(panel, groups[0], range).catch(error => { status.textContent = error.message; });
-      }
+      if (answer.error) throw answer.error;
+      const manual = Array.isArray(hand.data) ? hand.data : [];
+      mergeManual(answer.data, manual);
+      next = { key, data: answer.data, manual, editor: editor.data === true, at: Date.now() };
     } catch (error) {
-      if (panel.isConnected) status.textContent = "No se pudieron cargar las liquidaciones. " + error.message;
+      next = { key, at: Date.now(), error: /timeout/i.test(error.message) ? "Ahora mismo hay mucho trabajo y no ha dado tiempo a calcularlo." : "No se han podido calcular las comisiones. " + error.message };
     }
+    if (turn !== seq || key !== keyOf(range())) return;
+    report = next;
+    paint();
+  }
+  function openDesk(clientId, r) {
+    const { api, workspace } = connection();
+    void manualDesk({ panel: panelOf(), api, workspace, range: r, data: report.data, manual: [...report.manual], clientId, onSaved: () => load(true) }).catch(error => say(error.message, true));
+  }
+  function wire(panel) {
+    if (panel.dataset.wired) return;
+    panel.dataset.wired = "1";
+    panel.addEventListener("submit", event => {
+      if (!event.target.matches("[data-mail-form]")) return;
+      event.preventDefault();
+      const group = report?.data?.clients.find(g => g.id === selected());
+      if (group) void mailSheet(group, range(), event.target.elements.to.value.trim()).catch(error => { if (S.mail) S.mail.sending = false; say("No se ha enviado: " + error.message, true); });
+    });
+    panel.addEventListener("click", async event => {
+      const button = event.target.closest("button"); if (!button || button.disabled) return;
+      const has = name => button.hasAttribute("data-" + name), r = range();
+      const group = report?.data?.clients.find(g => g.id === selected());
+      const print = sections => { try { printSheets(sections); } catch (error) { say(error.message, true); } };
+      const printed = groups => { const t = document.createElement("template"); t.innerHTML = groups.map(g => sheet(g, r, logo)).join(""); return t; };
+      if (button.dataset.period) { S.period = button.dataset.period; S.missing = false; S.day = ""; S.status = ""; void load(); }
+      else if (has("client")) { pickClient(button.dataset.client); top(); }
+      else if (has("back")) { pickClient(""); top(); }
+      else if (has("day")) { S.day = S.day === button.dataset.day ? "" : button.dataset.day; paint(); }
+      else if (has("missing")) { S.missing = !S.missing; paint(); }
+      else if (has("unassigned")) window.sg10ReviewInvoices?.(r);
+      else if (has("refresh")) void load(true);
+      else if (has("full")) { S.full = !S.full; paint(); }
+      else if (has("dates") || has("year")) {
+        const from = panel.querySelector("[data-start]").value, to = panel.querySelector("[data-end]").value;
+        if (has("year")) { S.start = periodStart(today(), "year"); S.end = today(); }
+        else if (!from || !to || from > to) return say("Revisa las fechas: «Desde» tiene que ser antes que «Hasta».", true);
+        else { S.start = from; S.end = to; }
+        S.period = "other"; S.status = ""; void load();
+      }
+      else if (has("desk")) openDesk("", { start: r.end, end: r.end });
+      else if (has("desk-client") && group) openDesk(group.id, S.day ? { start: S.day, end: S.day } : r);
+      else if (has("print-one") && group) print([...printed([group]).content.children]);
+      else if (has("print-all")) {
+        const t = printed(report.data.clients.filter(g => g.lines?.length || g.active !== false));
+        t.innerHTML += unassignedSheet(report.data, r);
+        print([...t.content.children]);
+      }
+      else if (has("mail-cancel")) { S.mail = null; say(""); }
+      else if (has("mail-one") && group) {
+        const { api, workspace } = connection();
+        const saved = await api.from("sg_clients").select("data").eq("workspace_id", workspace).eq("id", group.id).maybeSingle();
+        if (selected() !== group.id) return;
+        S.mail = { to: saved.data?.data?.email || "", sending: false }; say("");
+        const field = panel.querySelector("[data-mail-form] [name=to]");
+        field?.closest("form").scrollIntoView({ block: "center" }); field?.focus({ preventScroll: true });
+      }
+      else if (has("gmail")) {
+        const { api, workspace } = connection();
+        button.disabled = true;
+        const { error } = await api.rpc("sg10_request_gmail_sync", { space: workspace });
+        say(error ? error.message : "Buscando en Gmail. Lo nuevo irá apareciendo en unos minutos.", !!error);
+      }
+    });
   }
   // The client's liquidation as a PDF, sent from serranogagocopias with the client's saved address.
-  async function mailSheet(button, group, range) {
+  async function mailSheet(group, range, to) {
     const { api, workspace } = connection();
+    S.mail = { to, sending: true }; say("Preparando el PDF…");
     const row = await api.from("sg_clients").select("data").eq("workspace_id", workspace).eq("id", group.id).maybeSingle();
     const saved = row.data?.data?.email || "";
-    const to = (prompt("Correo de " + group.name + " para enviarle la liquidación:", saved) || "").trim();
-    if (!to) return;
-    button.disabled = true; button.textContent = "Preparando PDF…";
     const holder = document.createElement("div");
     holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff";
     holder.innerHTML = "<style>" + printCss + "</style>" + sheet(group, range, logo);
@@ -270,7 +365,6 @@ export function installCommissions({ connection, today, selected, changeSelectio
         html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(holder.firstElementChild.nextElementSibling).outputPdf("blob");
       const data = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = ko; r.readAsDataURL(blob); });
       const dates = spanishDate(range.start) + (range.start === range.end ? "" : " – " + spanishDate(range.end));
-      button.textContent = "Enviando…";
       const { data: sent, error } = await api.functions.invoke("sg10-correos", { body: { action: "send", to, subject: "Liquidación de comisiones " + dates + " · " + group.name,
         text: "Buenos días,\n\nOs enviamos la liquidación de comisiones del " + dates + ".\n\nUn saludo,\nSG Corredores",
         files: [{ name: "Liquidacion " + group.name.replace(/[^\p{L}\p{N} .-]+/gu, "") + " " + range.start + ".pdf", type: "application/pdf", data }] } });
@@ -278,8 +372,8 @@ export function installCommissions({ connection, today, selected, changeSelectio
       if (error) { try { message = (await error.context?.json())?.error; } catch (_) {} message ||= "No se ha podido enviar."; }
       if (message) throw Error(message);
       if (to !== saved && row.data) await api.from("sg_clients").update({ data: { ...row.data.data, email: to } }).eq("workspace_id", workspace).eq("id", group.id);
-      button.textContent = "✓ Enviada a " + to;
-    } finally { holder.remove(); if (button.textContent.startsWith("Prep") || button.textContent.startsWith("Env")) { button.disabled = false; button.textContent = "✉️ Enviar al cliente por correo"; } }
+      S.mail = null; say("Enviado a " + to + ".");
+    } finally { holder.remove(); }
   }
   return { view, load };
 }
