@@ -158,14 +158,20 @@ Deno.serve(async request => {
     const pendingIds=pageIds.filter(id=>!processed.has(id));
     const recent=headIds.filter(id=>!processed.has(id));
     const retryAfter=new Date(Date.now()-10*60_000).toISOString();
-    const retries=await Promise.all(chunks(recent).map(part=>api.from("sg10_gmail_pending").select("message_id").eq("workspace_id",workspace)
-      .eq("reason","retry").gte("updated_at",retryAfter).in("message_id",part)));
+    const retries=await Promise.all(chunks(ids).map(part=>api.from("sg10_gmail_pending").select("message_id").eq("workspace_id",workspace)
+      .gte("updated_at",retryAfter).in("message_id",part)));
     const retryError=retries.find(result=>result.error)?.error;
     if (retryError) throw retryError;
     const coolingDown=new Set(retries.flatMap(result=>(result.data??[]).map(row=>row.message_id)));
     const priority=recent.filter(id=>!coolingDown.has(id));
-    // Fill slots with current mail before advancing the historical cursor.
-    const batch=[...new Set([...priority,...pendingIds])].filter(id=>!coolingDown.has(id)).slice(0,3);
+    // The durable queue must be retried even when an older release marked the message done.
+    const queued=await api.from("sg10_gmail_pending").select("message_id").eq("workspace_id",workspace)
+      .lt("updated_at",retryAfter).order("updated_at",{ascending:true}).limit(30);
+    if(queued.error)throw queued.error;
+    const queuedIds=[...new Set((queued.data??[]).map(row=>String(row.message_id)))].filter(id=>!coolingDown.has(id));
+    // Reserve a slot for durable recovery without starving new mail. Explicit IDs force a safe recheck.
+    const batch=messageIds ? pageIds : [...new Set([...priority.slice(0,2),...queuedIds.slice(0,1),...pendingIds,...priority.slice(2),...queuedIds])]
+      .filter(id=>!coolingDown.has(id)).slice(0,3);
     const nextPage=messageIds ? cursor.data.page_token
       : pendingIds.some(id=>!batch.includes(id)&&!coolingDown.has(id)) ? (query.get("pageToken")??null) : (page.nextPageToken??null);
     async function markPdf(messageId:string, partId:string, receivedDay:string|null, reason:"retry"|"pdf") {
@@ -185,19 +191,27 @@ Deno.serve(async request => {
         const receivedDay=Number.isFinite(stamp)&&stamp>0
           ? new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Madrid",year:"numeric",month:"2-digit",day:"2-digit"}).format(stamp) : null;
         const subject=String(message.payload?.headers?.find((header: {name:string;value:string}) => header.name.toLowerCase()==="subject")?.value ?? "");
+        const sender=String(message.payload?.headers?.find((header: {name:string;value:string}) => header.name.toLowerCase()==="from")?.value ?? "");
+        // Fru&Ver embeds the fiscal reference both in the subject and in the PDF filename.
+        const expectedReference= /@fruiver\.com\b/i.test(sender) ? subject.match(/Documento\s+N[º°o.]?\s*:?\s*(\d{9})\b/i)?.[1] : undefined;
         const incident=/reclamaci[oó]n|incidencia|faltantes?|mercanc[ií]a da[nñ]ada|aver[ií]a/i.test(subject+" "+String(message.snippet??""));
         if (incident) {
           const event=await api.rpc("sg10_gmail_incident",{space:workspace,mail_id:messageId,subject:subject.slice(0,150)});
           if (event.error) throw event.error;
         }
         let retry=false;
-        for (const part of parts(message.payload ?? {})) {
-          if (!/\.pdf$/i.test(part.filename ?? "") && part.mimeType !== "application/pdf") continue;
+        const pdfParts=parts(message.payload??{}).filter(part=>/\.pdf$/i.test(part.filename??"")||part.mimeType==="application/pdf");
+        if(!pdfParts.length&&(messageIds||queuedIds.includes(messageId))) {
+          await markPdf(messageId,"__reprocess__",receivedDay,"retry");
+          failures++; continue;
+        }
+        for (const part of pdfParts) {
           const partId=part.partId || part.body?.attachmentId || "root";
           try {
             const pdf=await readPdf(messageId,part);
             if (!pdf) {
               await markPdf(messageId,partId,receivedDay,"pdf");
+              retry=true;
               continue;
             }
             const {hash,bytes,base64:padded}=pdf;
@@ -220,6 +234,10 @@ Deno.serve(async request => {
               const output=result.output?.flatMap((item: any)=>item.content??[]).filter((item: any)=>item.type==="output_text").map((item: any)=>item.text).join("");
               const doc=JSON.parse(output);
               if (!doc || !["factura","abono","otro"].includes(doc.tipo)) throw Error("Clasificación no válida");
+              if(expectedReference && String(part.filename??"").includes(expectedReference) &&
+                (doc.tipo==="otro" || normalize(doc.numero)!==expectedReference)) {
+                throw Error("Referencia fiscal de Fru&Ver no coincide con el documento");
+              }
               // Every PDF is kept: invoices and credit notes for the commissions, the rest as «otro» so it can be seen and used by hand.
               {
                 const supplier=normalize(doc.cif_proveedor), number=normalize(doc.numero);
@@ -230,8 +248,34 @@ Deno.serve(async request => {
                   customer_name:typeof doc.cliente==="string"?doc.cliente.slice(0,150):"",created_by:owner,
                   invoice_data:{...doc,client_id:resolved.data,archivo:String(part.filename??"").slice(0,180),
                     gmail_id:messageId,visible_cliente:false},sg10_pdf_hash:hash,sg10_fiscal_key:key,status:"pending"});
-                if (response.error?.code!=="23505" && response.error) throw response.error;
-                if (!response.error) saved++;
+                if(response.error) {
+                  if(response.error.code!=="23505") throw response.error;
+                  // A uniqueness violation is not proof of persistence: verify the exact file first.
+                  const byHash=await api.from("sg_invoices").select("id").eq("workspace_id",workspace).eq("sg10_pdf_hash",hash).maybeSingle();
+                  if(byHash.error)throw byHash.error;
+                  if(!byHash.data) {
+                    if(!key)throw Error("Conflicto de factura sin clave fiscal verificable");
+                    const fiscal=await api.from("sg_invoices").select("id,invoice_data").eq("workspace_id",workspace).eq("sg10_fiscal_key",key).maybeSingle();
+                    if(fiscal.error)throw fiscal.error;
+                    const existing=fiscal.data?.invoice_data;
+                    const sameClient=Boolean(existing && normalize(doc.cif_cliente) && normalize(existing.cif_cliente)===normalize(doc.cif_cliente));
+                    const sameTotal=typeof doc.total==="number"&&typeof existing?.total==="number"&&Math.abs(existing.total-doc.total)<0.005;
+                    const lineSignature=(lines: any[])=>JSON.stringify((lines??[]).map(line=>[
+                      normalize(line.producto),line.bultos,line.kilos_netos,line.precio,line.importe,
+                    ]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
+                    if(!existing || existing.tipo!==doc.tipo || existing.fecha!==doc.fecha || !sameClient || !sameTotal ||
+                      !Array.isArray(existing.lineas)||!Array.isArray(doc.lineas)||!doc.lineas.length ||
+                      lineSignature(existing.lineas)!==lineSignature(doc.lineas)) {
+                      throw Error("Conflicto fiscal: no se ha verificado que sea la misma factura");
+                    }
+                  }
+                } else {
+                  // Only acknowledge the attachment after reading the persisted record.
+                  const persisted=await api.from("sg_invoices").select("id").eq("workspace_id",workspace).eq("sg10_pdf_hash",hash).maybeSingle();
+                  if(persisted.error)throw persisted.error;
+                  if(!persisted.data)throw Error("No se ha podido confirmar el guardado de la factura");
+                  saved++;
+                }
               }
             }
             await clearPdf(messageId,partId);
@@ -241,12 +285,15 @@ Deno.serve(async request => {
             console.error("sg10-gmail attachment",error instanceof Error?error.message:"database");
           }
         }
-        if (retry) { failures++; continue; }
+        if (retry) { await markPdf(messageId,"__reprocess__",receivedDay,"retry"); failures++; continue; }
+        // A recovery request is cleared only after all PDF parts have been successfully verified.
+        await clearPdf(messageId,"__reprocess__");
         const done=await api.from("sg10_gmail_messages").upsert({workspace_id:workspace,message_id:messageId},{ignoreDuplicates:true});
         if (done.error) throw done.error;
       } catch (error) {
         failures++;
         console.error("sg10-gmail message",error instanceof Error?error.message:"database");
+        try{await markPdf(messageId,"__reprocess__",null,"retry");}catch(queueError){console.error("sg10-gmail queue",queueError instanceof Error?queueError.message:"database");}
       }
     }
     const next=await api.from("sg10_gmail_cursor").update({page_token:nextPage,updated_at:new Date().toISOString()})
