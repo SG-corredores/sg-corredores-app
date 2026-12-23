@@ -8,17 +8,17 @@ const source = stripTypeScriptTypes(readFileSync(new URL("../supabase/functions/
 const json = body => ({ok:true,status:200,json:async()=>body});
 
 // Runs the real function against an invented mailbox and database. Reading a PDF advances the clock by readMs.
-async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], existing=null, pages=1, name=null, cached=[], sheets=null, labels=["INBOX"], gone=false}) {
+async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], existing=null, pages=1, name=null, cached=[], sheets=null, labels=["INBOX"], gone=false, headers=[], staff=[]}) {
   const batches=[], sheetRows=[], pageRows=[];
   let clock=1_800_000_000_000, handler, background=0;
   const rows=[], pending=[], done=[], cursor=[], limits=[];
   const RealDate=Date;
   class FakeDate extends RealDate { constructor(...a){ a.length?super(...a):super(clock); } static now(){return clock;} }
   const from=table=>{
-    let action="select", value; const filters={};
+    let action="select", value, options; const filters={};
     const q={select(){return q;},eq(k,v){filters[k]=v;return q;},in(){return q;},gte(){return q;},lt(){return q;},
       order(){return q;},limit(){return q;},single(){return q;},maybeSingle(){return q;},
-      upsert(v){action="upsert";value=v;return q;},insert(v){action="insert";value=v;return q;},
+      upsert(v,o){action="upsert";value=v;options=o;return q;},insert(v){action="insert";value=v;return q;},
       update(v){action="update";value=v;return q;},delete(){action="delete";return q;},
       then(ok,no){return Promise.resolve(answer()).then(ok,no);}};
     function answer(){
@@ -28,7 +28,8 @@ async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], exis
       if(table==="sg10_gmail_pending"){if(action==="upsert")pending.push(value);return {data:[]};}
       if(table==="sg10_gmail_batches"){if(action==="upsert")batches.push(value);return {data:null};}
       if(table==="sg10_gmail_pages"){if(action==="upsert")pageRows.push(value);return {data:cached};}
-      if(table==="sg10_purchase_sheets"){sheetRows.push(value);return {error:null};}
+      if(table==="sg10_purchase_sheets"){assert.equal(options?.onConflict,"workspace_id,message_id,client_key,day");sheetRows.push(value);return {error:null};}
+      if(table==="sg10_sheet_senders")return {data:staff.includes(filters.email)?{email:filters.email}:null};
       if(table==="sg_clients")return {data:[{id:"c1",data:{name:"Cliente Prueba"}}]};
       if(action==="insert"){
         if(existing&&(!existing.numero||value.sg10_fiscal_key?.endsWith("|"+existing.numero.toLowerCase())))return {error:{code:"23505"}};
@@ -53,7 +54,7 @@ async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], exis
     }
     const id=url.match(/messages\/(\w+)/)[1];
     if(gone)return {ok:false,status:404};
-    return json({labelIds:labels,internalDate:String(clock),payload:{headers:[],parts:[{filename:name??id+".pdf",partId:"1",
+    return json({labelIds:labels,internalDate:String(clock),payload:{headers,parts:[{filename:name??id+".pdf",partId:"1",
       body:{size:20,data:Buffer.from("%PDF-"+id).toString("base64url")}}]}});
   };
   const Deno={env:{get:k=>k==="OPENAI_API_KEY"?"k":undefined},serve(fn){handler=fn;}};
@@ -118,4 +119,15 @@ test("the office's sheet is saved as a sheet, only from the sent mail",async()=>
 });
 test("a message deleted from Gmail leaves the queue",async()=>{
   const r=await run({doc:invoice,gone:true}); assert.equal(r.pending.length,0);
+});
+
+test("a registered colleague's sheet is accepted only when Gmail verified the sender",async()=>{
+  const sheets=[{buyer:"CLIENTE",day:"2037-05-17",kg:10,commission:1,lines:[{n:1}]}], staff=["ana@example.test"];
+  const mail=(from,auth)=>[{name:"From",value:from},{name:"Authentication-Results",value:auth}];
+  const good="mx.google.com; dkim=pass; dmarc=pass (p=NONE) header.from=example.test";
+  const count=async headers=>(await run({doc:invoice,sheets,staff,headers})).sheetRows.length;
+  assert.equal(await count(mail("Ana <Ana@example.test>",good)),1);
+  assert.equal(await count(mail("Ana <ana@example.test>","mx.google.com; dmarc=fail")),0);
+  assert.equal(await count(mail("Ana <ana@example.test>","evil.test; dmarc=pass")),0);
+  assert.equal(await count(mail('"ana@example.test" <otro@example.test>',good)),0);
 });
