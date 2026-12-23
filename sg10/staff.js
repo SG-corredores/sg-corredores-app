@@ -1,13 +1,13 @@
-import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.179";
-import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.179";
-import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.179";
-import { installWalkie } from "./walkie.js?v=10.0.0-rc.179";
-import { installOperations } from "./operations.js?v=10.0.0-rc.179";
-import { installCommissions } from "./commissions.js?v=10.0.0-rc.179";
-import { installMessages } from "./recados.js?v=10.0.0-rc.179";
-import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.179";
-import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.179";
-import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.179";
+import {parseLoadQuestion,historicalLoad,spokenDate} from "./last-load.js?v=10.0.0-rc.180";
+import { openDeviceDialog, installDeviceReceiver } from "./device-transfer.js?v=10.0.0-rc.180";
+import { prepareWhatsAppInvite, attachInbox, detachPush, esc as html, formatPallets, invoke, isOrderRequest, matchCompany, orderUnitLabel, normalized, readPallets, readRelease, validNumber, version } from "./common.js?v=10.0.0-rc.180";
+import { installWalkie } from "./walkie.js?v=10.0.0-rc.180";
+import { installOperations } from "./operations.js?v=10.0.0-rc.180";
+import { installCommissions } from "./commissions.js?v=10.0.0-rc.180";
+import { installMessages } from "./recados.js?v=10.0.0-rc.180";
+import { installLive } from "./aguacatin-live.js?v=10.0.0-rc.180";
+import { priceOutlook } from "./market-outlook.js?v=10.0.0-rc.180";
+import { clientHistory, matchLine, frequentProducts, usualMissing, formatPrice, shortDate } from "./order-hints.js?v=10.0.0-rc.180";
 
 window.sg10PalletText = formatPallets;
 window.sg10UsualMissing = (client,date) => usualMissing(records.orders,client,d,{date});
@@ -662,12 +662,11 @@ function openMore() {
   const dialog = operations.dialog("Más");
   const menu = document.createElement("div");
   menu.className = "sg10-more-menu";
-  const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Formatos de palet","formatos"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Correos","correos"],["Facturas de clientes","carpeta"],["Listas de compra","micompra"],
+  const sections = [["¿Quién pide hoy?","quienpidehoy"],["Resumen de pedidos","resumenpedidos"],["Cargas","cargas"],["Formatos de palet","formatos"],["Clientes","clientes"],["Comisiones","comisiones"],["Facturas","facturas"],["Correos","correos"],["Listas de compra","micompra"],
     ["Buscar producto","consultar"],["Herramientas comerciales","commercial"],["Fotos de productos","galeria"],["Walkie-talkie","walkie"],["Zona Clientes","portal"],["Modo coche","car"],["Ajustes","ajustes"]];
   for (const [label,target] of sections) {
     if (target==="portal" && (role !== "owner" || user?.is_anonymous)) continue;
     if (target==="correos" && !window.sg10CanSeeMail?.()) continue;
-    if (target==="carpeta" && !window.sg10CanUseInvoiceFolder?.()) continue;
     if (target==="commercial" && !sgCanUseMarket()) continue;
     const button=document.createElement("button");
     button.type="button";
@@ -1104,9 +1103,13 @@ async function goToNotice(row) {
     else edit(collection,row.record_id);
     return;
   }
-  if (row.target === "comisiones") sgComClient = row.client_id;
+  const isInvoice = /^[0-9a-f-]{36}$/i.test(row.record_id ?? "");
+  // A claim arrives as a mail, not as an invoice: it opens in Correos.
+  if (row.kind === "incidencia" && !isInvoice && window.sg10CanSeeMail?.()) return window.sg10ShowMail(row.record_id);
   operations.setTarget(row.record_id);
   go(row.target);
+  if (row.target === "comisiones" && row.client_id) { sgComClient = row.client_id; render(); }
+  if (row.target === "facturas" && isInvoice && window.sg10CanUseInvoiceFolder?.()) await window.sg10ShowInvoice(row.record_id);
   if (row.kind === "pedido_eliminado") toast("Este pedido fue eliminado.");
 }
 
@@ -1433,11 +1436,11 @@ window.sg10PrintLoad = loadSheet;
 
 const originalExtra = window.sgExtra;
 window.sgExtra = function (target) {
-  if (target === "facturas") return operations.invoiceView();
+  // One section for all the invoices. Accounts without that permission keep the list they had.
+  if (target === "facturas" || target === "carpeta") return window.sg10CanUseInvoiceFolder?.() && !window.sg10InvoiceApproval ? window.sg10InvoiceFolder() : operations.invoiceView();
   if (target === "cargas") return window.sg10Reception(true);
   if (target === "formatos") return window.sg10PalletFormats?.() || "";
   if (target === "correos") return window.sg10Correos?.() || "";
-  if (target === "carpeta") return window.sg10InvoiceFolder?.() || "";
   return originalExtra(target);
 };
 
@@ -1521,7 +1524,6 @@ const dailyCommissions = installCommissions({
   today,
   selected: () => sgComClient,
   changeSelection: client => { sgComClient = client; },
-  redraw: () => render(),
   portalControls: operations.commissionStatus,
 });
 commissions = dailyCommissions.view;
@@ -1542,10 +1544,14 @@ render = function (...args) {
 };
 const originalGo = go;
 const originalSection = sgGo;
-sgGo = function (target) { if(target!==page) $("content").scrollTop=0; newPurchase = false; return originalSection(target); };
+// Coming from another section starts at the list, not at what was left open the last time.
+const enterSection = target => { if(target===page) return; $("content").scrollTop=0; sgComClient=""; window.dispatchEvent(new CustomEvent("sg10-section",{detail:target})); };
+sgGo = function (target) { enterSection(target); newPurchase = false; return originalSection(target); };
 go = function (target) {
+  if(target==="carpeta")target="facturas";
+  if(target==="facturas"&&page!=="facturas")window.sg10InvoiceApproval=false;
   if(target==="quienpidehoy")sgNavDate=today();
-  if(target!==page) $("content").scrollTop=0;
+  enterSection(target);
   newPurchase = false;
   purchaseReturn = null;
   if(target==="consultarprecio" && window.sgIsSanti?.()){page=target;editing=null;updateNav();return;}

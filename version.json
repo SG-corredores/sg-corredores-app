@@ -1,6 +1,9 @@
 {
-  "version": "10.0.0-rc.179",
+  "version": "10.0.0-rc.180",
   "news": [
+    "Comisiones más sencillas: un número grande con lo ganado, la lista de clientes y, al tocar uno, sus días. Avisa de qué hojas de compra faltan. Ver un mes entero ya no se queda sin respuesta.",
+    "Facturas y Facturas de clientes son ahora un solo apartado: toca una factura para verla, decir de quién es, enviarla o dejar que el cliente la vea.",
+    "Correos: pestaña nueva «Incidencias» con los abonos, reclamaciones y género en mal estado de cada cliente, y un botón «Resuelto» que se puede deshacer.",
     "Comisiones: la hoja «Relación de compras» que manda la oficina desde serranogagocopias es ahora el total bueno de ese cliente y día. Donde no hay hoja, cuentan las facturas. Los PDF escaneados con muchas facturas se separan en una por factura.",
     "Comisiones a mano: abre en la 📥 Bandeja con todas las facturas del día de todos los clientes, primero las que faltan, y cuenta cuántas quedan.",
     "Botón «⤵ Usar las líneas de la factura»: copia de golpe bultos, kg, mercancía, precio e importes que leyó la IA; solo hay que revisar.",

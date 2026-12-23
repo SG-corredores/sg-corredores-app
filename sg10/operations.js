@@ -1,5 +1,5 @@
-import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.179";
-import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=10.0.0-rc.179";
+import { installIndividualCount } from "./individual-count.js?v=10.0.0-rc.180";
+import { prepareWhatsAppInvite, esc, invoke, normalized, readPallets, validNumber } from "./common.js?v=10.0.0-rc.180";
 
 const formatting = new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"});
 const number = (value) => typeof value === "number" && Number.isFinite(value);
@@ -455,7 +455,8 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
   }
 
   function invoiceView() {
-    return '<div class="card"><h2>Revisar facturas</h2><div class="sg10-tools">'
+    return (window.sg10CanUseInvoiceFolder?.() ? '<p><button class="secondary" onclick="sg10InvoiceApproval=false;render()">‹ Volver a Facturas</button></p>' : '')
+      + '<div class="card"><h2>Revisar facturas</h2><div class="sg10-tools">'
       + '<label>Fecha de factura<input type="date" id="sg10InvoiceDate" value="' + esc(invoiceDay) + '" onchange="sg10Ops(\'invoiceDate\',this.value)"></label>'
       + (roleOwner() ? '<button onclick="sg10Ops(\'importInvoices\',this)">Buscar nuevas facturas en Gmail</button>' : '')
       + '<button onclick="sg10Ops(\'loadInvoices\')">Actualizar</button></div><p id="sg10InvoiceStatus" role="status">'
@@ -642,6 +643,26 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
     return box;
   }
 
+  // Opens one invoice from the Facturas list, where only the summary has been read.
+  async function openInvoice(id) {
+    const {api,workspace}=state(),context=scope();
+    if(invoiceOwner!==context){invoiceOwner=context;invoiceRows=[];reviewMap=new Map();}
+    const {data:row,error}=await api.from("sg_invoices").select("*").eq("workspace_id",workspace).eq("id",id).maybeSingle();
+    if(error||!row)throw error??Error("No se ha encontrado la factura.");
+    const found=new Map(invoiceRows.map(item=>[item.id,item]));
+    if(row.invoice_data.tipo==="abono"){
+      // A credit note is approved against its original invoice: the approved ones of the same supplier are offered.
+      const originals=await api.from("sg_invoices").select("*").eq("workspace_id",workspace).not("approved_at","is",null)
+        .eq("invoice_data->>proveedor",row.invoice_data.proveedor??"").order("created_at",{ascending:false}).limit(100);
+      if(originals.error)throw originals.error;
+      for(const item of originals.data)found.set(item.id,item);
+    }
+    if(context!==scope())return;
+    found.set(row.id,row);
+    invoiceRows=[...found.values()];
+    reviewInvoice(id);
+  }
+
   function reviewInvoice(id) {
     const row=invoiceRows.find(item=>item.id===id);
     if(!row)return;
@@ -727,6 +748,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
           old_data:row.invoice_data,old_status:row.status,fields});
         if(error||!data)throw error??Error("La factura cambió. Abre la versión actual antes de revisar.");
         dialog.close();
+        window.dispatchEvent(new Event("sg10-invoice-saved"));
         await loadInvoices();
       }catch(error){feedback.textContent=error.message;}
       finally{event.submitter.disabled=false;}
@@ -1096,7 +1118,7 @@ export function installOperations({ connection, refresh, date, formatPallets }) 
       }
     }
   }
-  const actions={inviteClient,editPhoto:photoForm,removePhoto,camera:()=>cameraForm(false),cameraArticle:article=>cameraForm(false,article),trainPallet:()=>cameraForm(true),loadInvoices,invoiceDate:setInvoiceDate,importInvoices,reviewInvoice,clients:clientForm,previewClients,rules:ruleForm,splitPurchase};
+  const actions={inviteClient,editPhoto:photoForm,removePhoto,camera:()=>cameraForm(false),cameraArticle:article=>cameraForm(false,article),trainPallet:()=>cameraForm(true),loadInvoices,invoiceDate:setInvoiceDate,importInvoices,reviewInvoice,openInvoice,clients:clientForm,previewClients,rules:ruleForm,splitPurchase};
   window.sg10Ops=(action,...args)=>Promise.resolve().then(()=>actions[action]?.(...args)).catch(error=>toast(error.message));
   return {dialog:openDialog,splitPalletsRemaining,previewClients,settingsView,invoiceView,galleryView,commissionStatus,configureRate,decoratePurchase,afterRender,setTarget};
 }
