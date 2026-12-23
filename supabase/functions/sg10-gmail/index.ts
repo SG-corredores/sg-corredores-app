@@ -332,7 +332,17 @@ async function run(request: Request): Promise<Response> {
       if(done.error)throw done.error;
     }
     let clients: {id:string;name:string}[]|null=null;
-    // «RELACION DE COMPRAS» written by the office: the day's settlement of a client. Only from the company's own sent mail.
+    // Office staff who send sheets from their own address. Gmail must have verified the sender (DMARC).
+    async function fromOffice(message: any, sender: string) {
+      if(message.labelIds?.includes("SENT"))return true;
+      const checked=message.payload?.headers?.find((header: {name:string;value:string}) => header.name.toLowerCase()==="authentication-results")?.value ?? "";
+      if(!/^\s*mx\.google\.com;/i.test(checked) || !/\bdmarc=pass\b/i.test(checked))return false;
+      const address=(sender.match(/<([^<>]+)>\s*$/)?.[1] ?? sender).trim().toLowerCase();
+      const found=await api.from("sg10_sheet_senders").select("email").eq("workspace_id",workspace).eq("email",address).maybeSingle();
+      if(found.error)throw found.error;
+      return Boolean(found.data);
+    }
+    // «RELACION DE COMPRAS» written by the office: the day's settlement of a client. Only from the company's sent mail or its registered staff.
     async function savePurchaseSheets(messageId: string, bytes: Uint8Array, receivedDay: string, sentAt: string, file: string) {
       const cells=await textCells(bytes);
       if(!cells.flat().some(cell=>/RELACION DE COMPRAS/i.test(cell.text)))return false;
@@ -354,7 +364,7 @@ async function run(request: Request): Promise<Response> {
       }
       for(const row of joined.values()) {
         const {error}=await api.from("sg10_purchase_sheets").upsert({workspace_id:workspace,message_id:messageId,
-          client_key:row.client_id??row.buyer,...row,file:file.slice(0,180),sent_at:sentAt});
+          client_key:row.client_id??row.buyer,...row,file:file.slice(0,180),sent_at:sentAt},{onConflict:"workspace_id,message_id,client_key,day"});
         if(error)throw error;
       }
       return true;
@@ -366,6 +376,9 @@ async function run(request: Request): Promise<Response> {
         break;
       }
       try {
+        // If this run is cut short, the message waits its turn again instead of blocking the queue.
+        const turn=await api.from("sg10_gmail_pending").update({updated_at:new Date().toISOString()}).eq("workspace_id",workspace).eq("message_id",messageId);
+        if (turn.error) throw turn.error;
         const message = await gmail("/messages/"+encodeURIComponent(messageId)+"?format=full");
         const stamp=Number(message.internalDate);
         const receivedDay=Number.isFinite(stamp)&&stamp>0
@@ -397,7 +410,7 @@ async function run(request: Request): Promise<Response> {
               continue;
             }
             const {hash,bytes,base64:padded}=pdf;
-            if(receivedDay && message.labelIds?.includes("SENT") && bytes.length<2_000_000 &&
+            if(receivedDay && bytes.length<2_000_000 && await fromOffice(message,sender) &&
               await savePurchaseSheets(messageId,bytes,receivedDay,new Date(stamp).toISOString(),String(part.filename??""))) {
               await saveOriginal(hash,bytes);
               await clearPdf(messageId,partId);
