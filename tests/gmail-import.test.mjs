@@ -8,10 +8,10 @@ const source = stripTypeScriptTypes(readFileSync(new URL("../supabase/functions/
 const json = body => ({ok:true,status:200,json:async()=>body});
 
 // Runs the real function against an invented mailbox and database. Reading a PDF advances the clock by readMs.
-async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], existing=null, pages=1, name=null, cached=[], sheets=null, labels=["INBOX"], gone=false, headers=[], staff=[]}) {
+async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], existing=null, pages=1, name=null, cached=[], sheets=null, labels=["INBOX"], gone=false, headers=[], staff=[], extra=[], broken=false, queue=[], aiError=null}) {
   const batches=[], sheetRows=[], pageRows=[];
   let clock=1_800_000_000_000, handler, background=0;
-  const rows=[], pending=[], done=[], cursor=[], limits=[];
+  const cleared=[]; const rows=[], pending=[], done=[], cursor=[], limits=[];
   const RealDate=Date;
   class FakeDate extends RealDate { constructor(...a){ a.length?super(...a):super(clock); } static now(){return clock;} }
   const from=table=>{
@@ -25,7 +25,7 @@ async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], exis
       if(table==="sg_members")return {data:{user_id:"o"}};
       if(table==="sg10_gmail_cursor"){if(action==="update"&&"page_token" in value)cursor.push(value.page_token);return {data:{page_token:"page-1"}};}
       if(table==="sg10_gmail_messages"){if(action==="upsert")done.push(value.message_id);return {data:[]};}
-      if(table==="sg10_gmail_pending"){if(action==="upsert")pending.push(value);return {data:[]};}
+      if(table==="sg10_gmail_pending"){if(action==="upsert")pending.push(value);if(action==="delete")cleared.push(filters);return {data:action==="select"?queue.map(q=>({...q,updated_at:new RealDate(clock-q.quiet).toISOString(),first_at:new RealDate(clock-q.age).toISOString()})):[]};}
       if(table==="sg10_gmail_batches"){if(action==="upsert")batches.push(value);return {data:null};}
       if(table==="sg10_gmail_pages"){if(action==="upsert")pageRows.push(value);return {data:cached};}
       if(table==="sg10_purchase_sheets"){assert.equal(options?.onConflict,"workspace_id,message_id,client_key,day");sheetRows.push(value);return {error:null};}
@@ -48,14 +48,15 @@ async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], exis
     if(url.endsWith("/profile"))return json({emailAddress:"serranogagocopias@gmail.com"});
     if(url.includes("/messages?"))return json({messages:messages.map(id=>({id})),nextPageToken:"page-2"});
     if(url.includes("api.openai.com")){
+      if(aiError){limits.push(0);return {ok:false,status:429,json:async()=>({error:{code:aiError}})};}
       const limit=options.signal.ms; limits.push(limit); clock+=Math.min(readMs,limit);
       if(readMs>limit)throw Error("Signal timed out.");
       return json({status:"completed",output:[{content:[{type:"output_text",text:JSON.stringify(docs?docs[Number(Buffer.from(JSON.parse(options.body).input[0].content[0].file_data.split(",")[1],"base64").toString().split("#")[1])]:{documentos:1,...doc})}]}]});
     }
     const id=url.match(/messages\/(\w+)/)[1];
     if(gone)return {ok:false,status:404};
-    return json({labelIds:labels,internalDate:String(clock),payload:{headers,parts:[{filename:name??id+".pdf",partId:"1",
-      body:{size:20,data:Buffer.from("%PDF-"+id).toString("base64url")}}]}});
+    return json({labelIds:labels,internalDate:String(clock),payload:{headers,parts:[...extra,{filename:name??id+".pdf",partId:"1",
+      body:{size:20,data:Buffer.from((broken?"nada":"%PDF-")+id).toString("base64url")}}]}});
   };
   const Deno={env:{get:k=>k==="OPENAI_API_KEY"?"k":undefined},serve(fn){handler=fn;}};
   const quiet={...console,error(){}};
@@ -65,7 +66,7 @@ async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], exis
     async(_,groups)=>groups.map(group=>new TextEncoder().encode("%PDF-#"+group.join("+"))),
     async()=>sheets?[[{x:0,right:9,y:0,text:"RELACION DE COMPRAS"}]]:[[]],()=>sheets,(_,clients)=>clients[0].id);
   const response=await handler(new Request("https://example.test",{method:"POST",body:"{}"}));
-  return {status:response.status,rows,pending,done,cursor,limits,background,batches,sheetRows,pageRows,elapsed:clock-1_800_000_000_000};
+  return {status:response.status,body:await response.json(),cleared,rows,pending,done,cursor,limits,background,batches,sheetRows,pageRows,elapsed:clock-1_800_000_000_000};
 }
 const invoice={tipo:"factura",proveedor:"Asentador Inventado S.L.",cif_proveedor:"B12345678",cliente:"Cliente",cif_cliente:"B87654321",
   numero:"F1",fecha:"2037-05-17",base:100,total:104,lineas:[{producto:"Tomate",bultos:5,kilos_netos:20,precio:5,importe:100}]};
@@ -130,4 +131,33 @@ test("a registered colleague's sheet is accepted only when Gmail verified the se
   assert.equal(await count(mail("Ana <ana@example.test>","mx.google.com; dmarc=fail")),0);
   assert.equal(await count(mail("Ana <ana@example.test>","evil.test; dmarc=pass")),0);
   assert.equal(await count(mail('"ana@example.test" <otro@example.test>',good)),0);
+});
+
+test("a message copy labelled as a PDF does not hold the mail in the queue",async()=>{
+  const copy={filename:"Tmp_X.rtf",mimeType:"application/pdf",partId:"9",body:{size:9,data:Buffer.from("{rtf1 hola}").toString("base64url")}};
+  const r=await run({doc:invoice,extra:[copy]});
+  assert.equal(r.rows.length,1); assert.equal(r.pending.length,0); assert.equal(r.done.length,1);
+});
+test("a file called .pdf that cannot be read stays in the queue",async()=>{
+  const r=await run({doc:invoice,broken:true});
+  assert.equal(r.rows.length,0); assert.ok(r.pending.some(p=>p.reason==="pdf")); assert.equal(r.done.length,0);
+});
+test("the same invoice with a line read differently is not repeated",async()=>{
+  const r=await run({doc:invoice,existing:{...invoice,cif_cliente:"ES-B87654321",lineas:[{producto:"Tomate rama",bultos:5}]}});
+  assert.equal(r.rows.length,0); assert.equal(r.pending.length,0); assert.equal(r.done.length,1);
+});
+test("a doubtful repeated number is kept apart and marked",async()=>{
+  const r=await run({doc:credit,existing:{...invoice,total:999}});
+  assert.equal(r.rows.length,1); assert.equal(r.rows[0].sg10_fiscal_key,null); assert.ok(r.rows[0].invoice_data.revisar);
+  assert.equal(r.pending.length,0);
+});
+test("without AI credit the run stops asking, says so and keeps the mail",async()=>{
+  const r=await run({doc:invoice,aiError:"credit_balance_exhausted",messages:["aaaaaaaaaaaa","bbbbbbbbbbbb","cccccccccccc"]});
+  assert.equal(r.limits.length,1); assert.equal(r.body.ia_parada,"credit_balance_exhausted");
+  assert.equal(r.done.length,0); assert.ok(r.pending.length>=3&&r.pending.every(p=>p.first_at));
+});
+test("mail that has failed for days waits longer; recent failures come back after 10 minutes",async()=>{
+  const min=60_000, turn=async(quiet,age)=>(await run({doc:invoice,messages:[],queue:[{message_id:"dddddddddddd",quiet,age}]})).done.length;
+  assert.equal(await turn(11*min,20*min),1); assert.equal(await turn(5*min,20*min),0);
+  assert.equal(await turn(11*min,5*1440*min),0); assert.equal(await turn(181*min,5*1440*min),1);
 });
