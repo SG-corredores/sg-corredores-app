@@ -12,7 +12,9 @@ function toBase64(bytes: Uint8Array) {
   return btoa(text);
 }
 const hex = (hash: ArrayBuffer) => [...new Uint8Array(hash)].map(x => x.toString(16).padStart(2,"0")).join("");
-const largeLimit = 10_000_000;
+const largeLimit = 20_000_000;
+// New mail is retried after 10 minutes; the longer it keeps failing, the longer it waits (up to 3 hours), so it never takes the turn of new mail.
+const retryWait = (row: {first_at?: string}) => Math.min(180*60_000,Math.max(10*60_000,(Date.now()-Date.parse(row.first_at??""))/4||0));
 // Scanned PDFs can need more than 30 seconds. The whole run must end before the 160-second import lease.
 const runBudget = 135_000, readLimit = 75_000, minimumRead = 15_000, minimumMessage = 30_000;
 // A document with a negative total is a credit note, even when its heading only says «factura».
@@ -119,17 +121,19 @@ async function run(request: Request): Promise<Response> {
       return response.json();
     }
     async function readPdf(messageId: string, part: Part) {
-      if ((part.body?.size ?? 0)>largeLimit) return null;
+      if ((part.body?.size ?? 0)>largeLimit) return "unread";
       const attachment=part.body?.attachmentId
         ? await gmail("/messages/"+encodeURIComponent(messageId)+"/attachments/"+encodeURIComponent(part.body.attachmentId))
         : part.body;
-      if(!attachment?.data)return null;
+      if(!attachment?.data)return "unread";
       const encoded=attachment.data.replace(/-/g,"+").replace(/_/g,"/");
       const base64=encoded.padEnd(Math.ceil(encoded.length/4)*4,"=");
       const decoded=atob(base64);
       const bytes=new Uint8Array(decoded.length);
       for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);
-      if(bytes.length>largeLimit || !new TextDecoder().decode(bytes.slice(0,1024)).includes("%PDF-"))return null;
+      if(bytes.length>largeLimit)return "unread";
+      // Some stalls send a copy of the message (.rtf) labelled as a PDF. A file called .pdf that is not one stays in the queue.
+      if(!new TextDecoder().decode(bytes.slice(0,1024)).includes("%PDF-"))return /\.pdf$/i.test((part.filename??"").trim()) || !part.filename ? "unread" : "other";
       return {bytes,base64,hash:hex(await crypto.subtle.digest("SHA-256",bytes))};
     }
     async function saveOriginal(hash: string, bytes: Uint8Array) {
@@ -161,7 +165,7 @@ async function run(request: Request): Promise<Response> {
           for(const part of parts(message.payload??{})){
             if(!/\.pdf$/i.test(part.filename??"")&&part.mimeType!=="application/pdf")continue;
             const pdf=await readPdf(messageId,part);
-            if(pdf&&hashes.has(pdf.hash)){await saveOriginal(pdf.hash,pdf.bytes);hashes.delete(pdf.hash);restored++;}
+            if(typeof pdf==="object"&&hashes.has(pdf.hash)){await saveOriginal(pdf.hash,pdf.bytes);hashes.delete(pdf.hash);restored++;}
           }
         }catch(error){console.error("sg10-gmail originals",error instanceof Error?error.message:"storage");}
         missing+=hashes.size;
@@ -202,17 +206,18 @@ async function run(request: Request): Promise<Response> {
     const pendingIds=pageIds.filter(id=>!processed.has(id));
     const recent=headIds.filter(id=>!processed.has(id));
     const retryAfter=new Date(Date.now()-10*60_000).toISOString();
-    const retries=await Promise.all(chunks(ids).map(part=>api.from("sg10_gmail_pending").select("message_id").eq("workspace_id",workspace)
-      .gte("updated_at",retryAfter).in("message_id",part)));
+    const waiting=(row: any)=>Date.parse(row.updated_at)>Date.now()-retryWait(row);
+    const retries=await Promise.all(chunks(ids).map(part=>api.from("sg10_gmail_pending").select("message_id,updated_at,first_at").eq("workspace_id",workspace)
+      .in("message_id",part)));
     const retryError=retries.find(result=>result.error)?.error;
     if (retryError) throw retryError;
-    const coolingDown=new Set(retries.flatMap(result=>(result.data??[]).map(row=>row.message_id)));
+    const coolingDown=new Set(retries.flatMap(result=>(result.data??[]).filter(waiting).map(row=>row.message_id)));
     const priority=recent.filter(id=>!coolingDown.has(id));
     // The durable queue must be retried even when an older release marked the message done.
-    const queued=await api.from("sg10_gmail_pending").select("message_id").eq("workspace_id",workspace)
-      .lt("updated_at",retryAfter).order("updated_at",{ascending:true}).limit(30);
+    const queued=await api.from("sg10_gmail_pending").select("message_id,updated_at,first_at").eq("workspace_id",workspace)
+      .lt("updated_at",retryAfter).order("updated_at",{ascending:true}).limit(500);
     if(queued.error)throw queued.error;
-    const queuedIds=[...new Set((queued.data??[]).map(row=>String(row.message_id)))].filter(id=>!coolingDown.has(id));
+    const queuedIds=[...new Set((queued.data??[]).filter(row=>!waiting(row)).map(row=>String(row.message_id)))].filter(id=>!coolingDown.has(id));
     // Reserve a slot for durable recovery without starving new mail. Explicit IDs force a safe recheck.
     const batch=messageIds ? pageIds : [...new Set([...priority.slice(0,2),...queuedIds.slice(0,1),...pendingIds,...priority.slice(2),...queuedIds])]
       .filter(id=>!coolingDown.has(id)).slice(0,3);
@@ -220,7 +225,9 @@ async function run(request: Request): Promise<Response> {
       : pendingIds.some(id=>!batch.includes(id)&&!coolingDown.has(id)) ? (query.get("pageToken")??null) : (page.nextPageToken??null);
     async function markPdf(messageId:string, partId:string, receivedDay:string|null, reason:"retry"|"pdf") {
       const {error}=await api.from("sg10_gmail_pending").upsert({workspace_id:workspace,message_id:messageId,
-        part_id:partId,received_day:receivedDay,reason,updated_at:new Date().toISOString()});
+        part_id:partId,received_day:receivedDay,reason,updated_at:new Date().toISOString(),
+        // While the AI account is stopped the mail is not at fault: it does not build up waiting time.
+        ...(aiBlocked ? {first_at:new Date().toISOString()} : {})});
       if (error) throw error;
     }
     async function clearPdf(messageId:string,partId:string) {
@@ -228,7 +235,10 @@ async function run(request: Request): Promise<Response> {
       if(error)throw error;
     }
     let saved=0, failures=0;
+    // No credit or a rejected key: the rest of the run does not insist, and the watchdog tells the owner.
+    let aiBlocked: string|null=null;
     async function readInvoice(data: string) {
+      if (aiBlocked) throw Error("IA sin servicio: "+aiBlocked);
       if (remaining()<minimumRead) throw Error("Sin tiempo en esta pasada");
       const ai=await fetch("https://api.openai.com/v1/responses",{method:"POST",signal:AbortSignal.timeout(Math.min(readLimit,remaining())),
         headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},
@@ -238,6 +248,7 @@ async function run(request: Request): Promise<Response> {
       if (!ai.ok) {
         const detail=await ai.json().catch(()=>null);
         const code=String(detail?.error?.code??detail?.error?.type??"");
+        if (ai.status===401 || ai.status===403 || /credit|quota|billing/.test(code)) aiBlocked=/^[a-z0-9_]{1,64}$/.test(code) ? code : "http_"+ai.status;
         throw Error("Extracción HTTP "+ai.status+(/^[a-z0-9_]{1,64}$/.test(code)?" "+code:""));
       }
       const result=await ai.json();
@@ -253,10 +264,10 @@ async function run(request: Request): Promise<Response> {
       const key=doc.tipo!=="otro"&&supplier&&number&&/^20\d{2}-\d{2}-\d{2}$/.test(doc.fecha) ? supplier+"|"+doc.fecha.slice(0,4)+"|"+number : null;
       const resolved=await api.rpc("sg10_gmail_invoice_client",{space:workspace,doc});
       if (resolved.error) throw resolved.error;
-      const add=(fiscalKey: string|null)=>api.from("sg_invoices").insert({workspace_id:workspace,invoice_number:typeof doc.numero==="string"?doc.numero.slice(0,100):null,
+      const add=(fiscalKey: string|null, revisar?: string)=>api.from("sg_invoices").insert({workspace_id:workspace,invoice_number:typeof doc.numero==="string"?doc.numero.slice(0,100):null,
         customer_name:typeof doc.cliente==="string"?doc.cliente.slice(0,150):"",created_by:owner,
         invoice_data:{...doc,client_id:resolved.data,archivo:String(part.filename??"").slice(0,180),
-          gmail_id:messageId,visible_cliente:false},sg10_pdf_hash:hash,sg10_fiscal_key:fiscalKey,status:"pending"});
+          gmail_id:messageId,visible_cliente:false,...(revisar ? {revisar} : {})},sg10_pdf_hash:hash,sg10_fiscal_key:fiscalKey,status:"pending"});
       let response=await add(key);
       if(response.error) {
         if(response.error.code!=="23505") throw response.error;
@@ -275,15 +286,15 @@ async function run(request: Request): Promise<Response> {
             saved++; return;
           }
           const existing=fiscal.data?.invoice_data;
-          const sameClient=Boolean(existing && normalize(doc.cif_cliente) && normalize(existing.cif_cliente)===normalize(doc.cif_cliente));
+          const taxId=(value: unknown)=>normalize(value).replace(/^(es|pt)(?=[a-z0-9]{9}$)/,"");
+          const sameClient=!taxId(doc.cif_cliente) || !taxId(existing?.cif_cliente) || taxId(existing.cif_cliente)===taxId(doc.cif_cliente);
           const sameTotal=typeof doc.total==="number"&&typeof existing?.total==="number"&&Math.abs(existing.total-doc.total)<0.005;
-          const lineSignature=(lines: any[])=>JSON.stringify((lines??[]).map(line=>[
-            normalize(line.producto),line.bultos,line.kilos_netos,line.precio,line.importe,
-          ]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
-          if(!existing || documentKind(existing)!==doc.tipo || existing.fecha!==doc.fecha || !sameClient || !sameTotal ||
-            !Array.isArray(existing.lineas)||!Array.isArray(doc.lineas)||!doc.lineas.length ||
-            lineSignature(existing.lineas)!==lineSignature(doc.lineas)) {
-            throw Error("Conflicto fiscal: no se ha verificado que sea la misma factura");
+          // Same supplier, number, kind, date, client and total is the same invoice, even if the AI wrote a line differently.
+          if(!existing || documentKind(existing)!==doc.tipo || existing.fecha!==doc.fecha || !sameClient || !sameTotal) {
+            // Doubtful: it is kept apart and marked, never lost. The commissions count one document per supplier, kind and number.
+            response=await add(null,"Mismo número que otra factura, con datos distintos");
+            if(response.error)throw response.error;
+            saved++; return;
           }
         }
       } else {
@@ -401,10 +412,11 @@ async function run(request: Request): Promise<Response> {
           continue;
         }
         for (const part of pdfParts) {
-          const partId=part.partId || part.body?.attachmentId || "root";
+          const partId=part.partId || "root";
           try {
             const pdf=await readPdf(messageId,part);
-            if (!pdf) {
+            if (pdf==="other") { await clearPdf(messageId,partId); continue; }
+            if (pdf==="unread") {
               await markPdf(messageId,partId,receivedDay,"pdf");
               retry=true;
               continue;
@@ -447,7 +459,8 @@ async function run(request: Request): Promise<Response> {
         }
         if (retry) { await markPdf(messageId,"__reprocess__",receivedDay,"retry"); failures++; continue; }
         // A recovery request is cleared only after all PDF parts have been successfully verified.
-        await clearPdf(messageId,"__reprocess__");
+        const clean=await api.from("sg10_gmail_pending").delete().eq("workspace_id",workspace).eq("message_id",messageId);
+        if (clean.error) throw clean.error;
         const done=await api.from("sg10_gmail_messages").upsert({workspace_id:workspace,message_id:messageId},{ignoreDuplicates:true});
         if (done.error) throw done.error;
       } catch (error) {
@@ -464,7 +477,7 @@ async function run(request: Request): Promise<Response> {
     const next=await api.from("sg10_gmail_cursor").update({page_token:nextPage,updated_at:new Date().toISOString()})
       .eq("workspace_id",workspace).eq("lease_id",lease);
     if (next.error) throw next.error;
-    return Response.json({saved,failures,more:Boolean(nextPage)});
+    return Response.json({saved,failures,more:Boolean(nextPage),...(aiBlocked ? {ia_parada:aiBlocked} : {})});
   } catch (error) {
     console.error("sg10-gmail",error instanceof Error?error.message:"database");
     return Response.json({error:"No se pudo sincronizar el buzón."},{status:502});

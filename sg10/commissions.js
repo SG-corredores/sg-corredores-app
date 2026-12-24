@@ -1,5 +1,5 @@
-import { esc } from "./common.js?v=10.0.0-rc.180";
-import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.180";
+import { esc } from "./common.js?v=10.0.0-rc.181";
+import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.181";
 
 const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
 const price = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });

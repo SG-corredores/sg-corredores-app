@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.180",
+  "version": "10.0.0-rc.181",
   "news": [
+    "Facturas de Gmail: los correos que no se pueden leer ya no quitan turno a los nuevos, se leen escaneos de hasta 20 MB y llega un aviso al móvil del propietario si OpenAI se queda sin saldo o un correo lleva más de 30 minutos atascado.",
     "Comisiones más sencillas: un número grande con lo ganado, la lista de clientes y, al tocar uno, sus días. Avisa de qué hojas de compra faltan. Ver un mes entero ya no se queda sin respuesta.",
     "Facturas y Facturas de clientes son ahora un solo apartado: toca una factura para verla, decir de quién es, enviarla o dejar que el cliente la vea.",
     "Correos: pestaña nueva «Incidencias» con los abonos, reclamaciones y género en mal estado de cada cliente, y un botón «Resuelto» que se puede deshacer.",
