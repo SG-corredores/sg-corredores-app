@@ -702,7 +702,7 @@ function sgHome(){
     ['📦','Pedidos','Pedido completo por cliente','hoja',todayOrders,'pedidos hoy'],
     ['📋','¿Quién pide hoy?','Mercancía pendiente de anotar','quienpidehoy',records.orders.filter(r=>d(r).date===today()&&!['Cancelado','Anulado'].includes(d(r).status)&&window.sg10WhoTodayVisible?.(r)).length,'líneas pendientes'],
     ['👥','Clientes','Fichas de clientes','clientes',records.clients.length,'clientes'],
-    ['🔎','Consultar producto','Quién lo necesita y cuánto','consultar'],
+    ['🔎','Consultar producto','Hoy e histórico por género','consultar'],
     ['🛒','Compradores','General y mis compras','compras'],
     ['📥','Recepción','Control de mercancía','recepcion'],
     ['','Palets','Preparación y agrupación','pales'],
@@ -737,9 +737,44 @@ function sgProductResults(query){
  const sorted=[...groups.entries()].sort((a,b)=>String(name(a[0])).localeCompare(String(name(b[0])),'es'));
  return '<div class="card"><b>'+groups.size+' clientes · '+(pendingOnly?'Falta por comprar: ':'Total: ')+esc(sgUnitTotals(rows))+'</b></div>'+ (sorted.map(([id,items])=>'<div class="card"><h3>'+esc(name(id))+'</h3><b>'+esc(sgUnitTotals(items))+'</b>'+items.sort((a,b)=>sgCompareMerchandise(a,b)).map(x=>'<div class="item">'+esc([x.product,x.variety,x.caliber||x.calibre].filter(Boolean).join(' '))+' · '+esc(sgUnitTotals([x]))+'<p class="muted">'+esc(x.status||'Pendiente')+'</p></div>').join('')+'</div>').join('')||'<div class="card">'+(pendingOnly?'No falta nada por comprar de eso hoy.':'No hay pedidos coincidentes hoy.')+'</div>');
 }
+// Historical product inquiry: the already-synchronized records retain their original dates.
+// This is read-only and intentionally independent of the pending-only daily search.
+let sgHistoryDate='',sgHistoryUntil='',sgHistoryClient='',sgHistoryQuery='';
+function sgHistoryRows(query,from,to,client=''){
+ const active=x=>!['cancelado','anulado'].includes(norm(x.status))&&x.sgNoCarga!==true;
+ const matches=x=>active(x)&&x.date>=from&&x.date<=to&&(!client||x.clientId===client)&&sgProductMatches(query,x);
+ const linked=new Map();
+ for(const row of records.purchases){const x=d(row);if(!active(x)||!x.orderId)continue;if(!linked.has(x.orderId))linked.set(x.orderId,[]);linked.get(x.orderId).push(x);}
+ const rows=records.orders.filter(r=>matches(d(r))).map(r=>({data:d(r),purchases:linked.get(r.id)||[],standalone:false}));
+ for(const row of records.purchases){const x=d(row);if(!x.orderId&&matches(x))rows.push({data:x,purchases:[],standalone:true});}
+ return rows.sort((a,b)=>b.data.date.localeCompare(a.data.date)||String(name(a.data.clientId)).localeCompare(String(name(b.data.clientId)),'es')||sgCompareMerchandise(a.data,b.data));
+}
+function sgHistoryPrice(x){
+ const value=x.priceCents!=null&&String(x.priceCents).trim()!==''?Number(x.priceCents)/100:x.price!=null&&String(x.price).trim()!==''?Number(x.price):NaN;
+ if(!Number.isFinite(value)||value<0)return 'Sin precio';
+ const unit=({kg:'kg',caja:'caja',pale:'palet',pales:'palet',palet:'palet',saco:'saco'})[x.priceUnit];
+ return fmt(value)+(unit?'/'+unit:' · unidad sin registrar');
+}
+function sgHistoryQuantity(x,standalone=false){const quantityUnit=sgMerchandiseUnit(x,standalone);return {...x,quantityUnit,boxes:standalone&&quantityUnit==='pales'?x.sgBoughtPallets:x.boxes};}
+function sgHistoryResults(query,from,to,client=''){
+ if(!from||!to||from>to)return '<div class="card" role="status">Selecciona un intervalo de fechas válido.</div>';
+ const rows=sgHistoryRows(query,from,to,client),ordered=rows.filter(r=>!r.standalone),free=rows.filter(r=>r.standalone);
+ const groups=new Map();for(const r of rows){const x=r.data,key=x.date+'|'+x.clientId;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
+ const dayLabel=day=>day.split('-').reverse().join('/');
+ const details=(x,isPurchase)=>'<b>'+esc(sgUnitTotals([sgHistoryQuantity(x,isPurchase)]))+'</b> · '+esc(x.supplier||'Sin puesto')+' · '+esc(sgHistoryPrice(x));
+ const header='<div class="card"><b>'+new Set(rows.map(r=>r.data.clientId)).size+' clientes · '+rows.length+' líneas</b><p>Pedido: '+esc(sgUnitTotals(ordered.map(r=>sgHistoryQuantity(r.data))))+'</p>'+(free.length?'<p>Compras sin pedido: '+esc(sgUnitTotals(free.map(r=>sgHistoryQuantity(r.data,true))))+'</p>':'')+'<p class="muted">'+esc(dayLabel(from)+(to===from?'':' – '+dayLabel(to)))+' · cantidades por unidad. Las compras vinculadas no se suman otra vez.</p></div>';
+ if(!rows.length)return '<div class="card" role="status">No hay registros coincidentes en las fechas elegidas.</div>';
+ return header+[...groups.values()].map(items=>'<div class="card"><h3>'+esc(name(items[0].data.clientId))+' · '+esc(dayLabel(items[0].data.date))+'</h3>'+items.map(({data:x,purchases,standalone})=>'<div class="item"><b>'+esc([x.product,x.variety,x.caliber||x.calibre].filter(Boolean).join(' '))+'</b><p>'+details(x,standalone)+'</p><p class="muted">'+esc(standalone?'Compra sin pedido · '+(x.status||'Registrada'):(sgOrderPurchaseState(x,purchases)||x.status||'Pendiente'))+'</p>'+purchases.map(b=>'<p class="muted">Compra vinculada: '+details(b,true)+' · '+esc(b.status||'Registrada')+'</p>').join('')+'</div>').join('')+'</div>').join('');
+}
+function sgHistoryRefresh(){const target=$('sgHistoryResults');if(!target)return;sgHistoryQuery=$('sgHistoryQuery').value;sgHistoryDate=$('sgHistoryDate').value;sgHistoryUntil=$('sgHistoryUntil').value;sgHistoryClient=$('sgHistoryClient').value;target.innerHTML=sgHistoryResults(sgHistoryQuery,sgHistoryDate,sgHistoryUntil||sgHistoryDate,sgHistoryClient);}
+function sgHistoryReset(){sgHistoryDate=today();sgHistoryUntil='';sgHistoryClient='';$('sgHistoryDate').value=sgHistoryDate;$('sgHistoryUntil').value='';$('sgHistoryClient').value='';sgHistoryRefresh();}
+function sgHistoryView(){
+ const day=sgHistoryDate||today();
+ return `<h2>🔎 Consultar producto</h2><div class="card"><label for="sgHistoryQuery">Producto, variedad o calibre</label><input id="sgHistoryQuery" type="search" placeholder="Ej. kiwis" value="${esc(sgHistoryQuery)}" oninput="sgHistoryRefresh()"><div class="grid"><div><label for="sgHistoryDate">Fecha (desde)</label><input id="sgHistoryDate" type="date" value="${esc(day)}" onchange="sgHistoryRefresh()"></div><div><label for="sgHistoryUntil">Hasta (opcional)</label><input id="sgHistoryUntil" type="date" value="${esc(sgHistoryUntil)}" onchange="sgHistoryRefresh()"></div></div><label for="sgHistoryClient">Cliente</label><select id="sgHistoryClient" onchange="sgHistoryRefresh()"><option value="">Todos los clientes</option>${records.clients.map(r=>`<option value="${esc(r.id)}" ${r.id===sgHistoryClient?'selected':''}>${esc(d(r).name)}</option>`).join('')}</select><div class="actions"><button class="primary" type="button" onclick="sgHistoryRefresh()">Buscar</button><button type="button" class="secondary" onclick="sgHistoryReset()">Hoy</button></div><p class="muted">Consulta pedidos y compras por fecha. Sin «Hasta», busca solo el día seleccionado.</p></div><div id="sgHistoryResults" role="region" aria-label="Resultados del histórico">${sgHistoryResults(sgHistoryQuery,day,sgHistoryUntil||day,sgHistoryClient)}</div>`;
+}
 function sgProductSearch(input){sgProductQuery=input.value;const target=$('sgProductResults');if(target){const daily=input.id==='dailyProductSearch';target.hidden=daily&&!sgProductQuery.trim();target.innerHTML=target.hidden?'':sgProductResults(sgProductQuery);}}
 function sgExtra(p){let ordersToday=records.orders.filter(r=>d(r).date===today()),buys=records.purchases.filter(r=>d(r).date===today());let row=x=>`<div class="item"><b>${esc(name(d(x).clientId))} · ${esc(d(x).product||'Producto')}</b><p>${esc(d(x).variety||'')} · ${qty(d(x).boxes)} ${sgUnitLabel(d(x),d(x).boxes)} · ${esc(d(x).status||'Pendiente')}</p></div>`;
-if(p==='consultar')return `<h2>🔎 Consultar producto</h2><label for="sgProductQuery">Producto, variedad o calibre</label><input id="sgProductQuery" type="search" placeholder="Ej. tomate pera rama" value="${esc(sgProductQuery)}" oninput="sgProductSearch(this)"><p class="muted">Pedidos de hoy · búsqueda por todas las palabras</p><div id="sgProductResults">${sgProductResults(sgProductQuery)}</div>`;
+if(p==='consultar')return sgHistoryView();
 if(p==='recepcion')return window.sg10Reception?.()||'';
 if(p==='pales')return `<h2 class="sg-pallet-heading"><img src="./sg10/palet-madera.jpg" alt="" width="42" height="36"> Palets</h2><div class="card"><p>Preparación y agrupación de mercancía.</p><p class="sgnotice">Módulo en desarrollo. No se han creado palets ni asignaciones automáticas.</p><button onclick="go('hoja')">Ver pedidos</button></div>`;
 if(p==='cargas'){buys=records.purchases.filter(sgClientMatch).filter(r=>d(r).date===sgClientDate());return `<h2>🚚 Cargas</h2><div class="card"><h3>Kilos registrados en la fecha</h3><div class="big">${qty(buys.filter(r=>d(r).status!=='Anulado').reduce((s,r)=>s+kilos(d(r)),0))} kg</div>${buys.map(row).join('')||'Sin compras en esta fecha.'}<p class="sgnotice">Consulta el paletizaje por cliente en Palets.</p></div>`;}
