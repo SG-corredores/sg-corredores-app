@@ -166,7 +166,7 @@
     if (!files.length) return;
     S.scan.busy = true; say("Leyendo la factura, tarda unos segundos…");
     try {
-      const { photosToPdf, toBase64 } = await import("./commission-manual.js?v=10.0.0-rc.180");
+      const { photosToPdf, toBase64 } = await import("./commission-manual.js?v=10.0.0-rc.181");
       const pdf = files.length === 1 && files[0].type === "application/pdf" ? files[0] : await photosToPdf(files.filter(f => f.type.startsWith("image/")));
       if (pdf.size > 10e6) throw Error("La factura pesa demasiado. Haz la foto con menos resolución.");
       const { data, error } = await api.functions.invoke("sg10-escanear-factura", { body: { pdf: await toBase64(pdf), client } });
