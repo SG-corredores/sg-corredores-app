@@ -32,5 +32,17 @@ test('arranque nativo solo muestra el escudo grande sobre verde oscuro',()=>{
  assert.match(startup,/dismissStartup,6000/);
  const os=read('android/app/src/main/res/values-v31/styles.xml').toString();
  assert.match(os,/windowSplashScreenBackground">#041b14/);assert.match(os,/windowSplashScreenAnimatedIcon">@drawable\/sglogo/);
- assert.match(read('android/app/build.gradle').toString(),/versionCode 68/);
+ assert.match(read('android/app/build.gradle').toString(),/versionCode 69/);
+});
+test('icono adaptativo Android y web con fondo de marca, sin modificar arranque',()=>{
+ const manifest=read('android/app/src/main/AndroidManifest.xml').toString();
+ assert.match(manifest,/android:icon="@mipmap\/sg_launcher"/);assert.match(manifest,/android:roundIcon="@mipmap\/sg_launcher"/);
+ const adaptive=read('android/app/src/main/res/mipmap-anydpi-v26/sg_launcher.xml').toString();
+ assert.match(adaptive,/<adaptive-icon/);assert.match(adaptive,/@color\/sg_launcher_background/);assert.match(adaptive,/@drawable\/sg_launcher_foreground/);
+ assert.match(read('android/app/src/main/res/values/launcher_colors.xml').toString(),/>#041b14</);
+ assert.match(read('android/app/src/main/res/values-v31/styles.xml').toString(),/windowSplashScreenAnimatedIcon">@drawable\/sglogo/);
+ for(const file of ['manifest.webmanifest','portal.webmanifest']){
+  const icon=JSON.parse(read(file)).icons.find(x=>x.purpose==='maskable');
+  assert.equal(icon.src,'icon-maskable-512.png?v=190');const png=read('icon-maskable-512.png');assert.equal(png.readUInt32BE(16),512);assert.equal(png.readUInt32BE(20),512);
+ }
 });
