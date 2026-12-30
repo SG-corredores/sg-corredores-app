@@ -260,7 +260,7 @@
   }
   function ensureStyles(){
     if(document.getElementById('sg-esmeralda-style'))return;
-    const link=document.createElement('link');link.rel='stylesheet';link.id='sg-esmeralda-style';link.href=asset('owner-theme.css?v=5');
+    const link=document.createElement('link');link.rel='stylesheet';link.id='sg-esmeralda-style';link.href=asset('owner-theme.css?v=6');
     link.addEventListener('load',()=>{styleReady=true;styleFailed=false;queue()},{once:true});
     link.addEventListener('error',()=>{styleFailed=true;queue()},{once:true});
     document.head.append(link);
@@ -322,6 +322,27 @@
       picture.dataset.sgEsmeraldaInsert='1';
       button.dataset.sgEsmeraldaProduct='1';button.prepend(picture);
     }
+  }
+  function decorateAdditionalProducts(){
+    if(typeof records==='undefined')return;
+    const orders=new Map(records.orders.map(x=>[x.id,x]));
+    const purchases=new Map(records.purchases.map(x=>[x.id,x]));
+    function insert(host,product,variety,button=false){
+      if(!host||host.querySelector(':scope>.sg-esmeralda-photo'))return;
+      const pic=photo(actualImage(product,variety));pic.dataset.sgEsmeraldaInsert='1';
+      pic.classList.add('sg-esmeralda-extra-photo');
+      if(button)host.dataset.sgEsmeraldaProduct='1';
+      host.prepend(pic);
+    }
+    for(const row of content.querySelectorAll('#dailySheet tr[data-order-id]')){
+      const x=orders.get(row.dataset.orderId)?.data;
+      if(x)insert(row.querySelector('button[data-field="product"]'),x.product,x.variety,true);
+    }
+    for(const control of content.querySelectorAll('#dailySheet [data-free-edit]')){
+      const x=purchases.get(control.dataset.freeEdit)?.data;
+      if(x)insert(control.closest('.item')?.querySelector('b'),x.product,x.variety);
+    }
+    for(const host of content.querySelectorAll('[data-sg-photo-product]'))insert(host,host.dataset.sgPhotoProduct,host.dataset.sgPhotoVariety);
   }
   // Cuenta líneas, no suma unidades incompatibles, y usa exactamente el criterio de compra pendiente de SG.
   function purchaseProgress(orders,day,client,canSee,remaining){
@@ -402,11 +423,13 @@
     if(typeof page!=='undefined'&&page==='inicio')homeVisual();
     else content.querySelector('[data-sg-esmeralda-home]')?.remove();
     if(typeof page!=='undefined'&&page==='compras'){purchaseVisual();decorateProducts()}else purchaseMode='pending';
+    decorateAdditionalProducts();
   }
   function queue(){if(pending)return;pending=true;queueMicrotask(update);}
   // Escuchamos únicamente las actualizaciones de pantalla e inicio/cierre de sesión.
   new MutationObserver(queue).observe(app,{attributes:true,attributeFilter:['style']});
   new MutationObserver(queue).observe(content,{childList:true});
+  new MutationObserver(changes=>{if(changes.some(c=>[...c.addedNodes].some(n=>n.nodeType===1&&(n.matches('[data-sg-photo-product]')||n.querySelector('[data-sg-photo-product]')))))queue()}).observe(content,{childList:true,subtree:true});
   window.addEventListener('sg10-section',queue);
   window.addEventListener('storage',e=>{if(e.key?.startsWith(pref+'-'))queue()});
   queue();

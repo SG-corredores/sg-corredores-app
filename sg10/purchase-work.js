@@ -523,7 +523,7 @@
     const day = sgClientDate();
     const rows = listRows(day, "", productFilter);
     const line = row => '<div class="sg-work-line pending"><label class="sg-work-select">' + check(row)
-      + "<span><b>" + esc(clientName(row)) + "</b> · " + esc(displayProduct(row)) + " · " + esc(amountLabel(row, remaining(row))) + "</span></label>"
+      + '<span data-sg-photo-product="'+esc(d(row).product||"")+'" data-sg-photo-variety="'+esc(d(row).variety||"")+'"><b>' + esc(clientName(row)) + "</b> · " + esc(displayProduct(row)) + " · " + esc(amountLabel(row, remaining(row))) + "</span></label>"
       + badge(currentAssignee(row.id)) + (canEdit(row.id) && loaded ? '<button type="button" data-confirm-buy="' + esc(row.id)
         + '">Comprar</button>' : "") + "</div>";
     content.innerHTML = '<section class="card sg-work-list"><h2>Listas de compra</h2><div class="actions sg-work-toolbar">'
@@ -534,7 +534,7 @@
       + (role === "owner" && loaded ? '<button type="button" id="sgWorkNames">Nombres de empleados</button>' : "")
       + "</div>"
       + (rows.length ? (grouped ? [...groupsFor(rows)].map(([groupKey, lines]) =>
-        '<details class="sg-work-group pending" data-group="' + esc(groupKey) + '"' + (opened.has(groupKey) ? " open" : "") + "><summary>"
+        '<details class="sg-work-group pending" data-group="' + esc(groupKey) + '"' + (opened.has(groupKey) ? " open" : "") + '><summary data-sg-photo-product="'+esc(d(lines[0]).product||"")+'" data-sg-photo-variety="'+esc(d(lines[0]).variety||"")+'">'
         + esc(displayProduct(lines[0])) + " · " + esc(amountLabel(lines[0], groupTotal(lines))) + ' <span class="sg-work-badges">'
         + groupMemberIds(lines).map(badge).join("") + "</span></summary>" + lines.map(line).join("") + "</details>").join("") : rows.map(line).join(""))
         : loaded ? "<p>No hay mercancía pendiente para esta selección.</p>" : "") + "</section>";
@@ -1042,7 +1042,7 @@
     }
     const clients=[...groups].sort(([a],[b])=>a===selected?-1:b===selected?1:name(a).localeCompare(name(b),"es"));
     return '<details id="sgReceptionPending" style="margin:10px 0"><summary style="font-weight:700">Género pendiente por cliente · '+clients.length+' clientes</summary>'+
-      (clients.length?clients.map(([id,items])=>'<section style="border:1px solid #d6ded9;border-radius:8px;margin:6px 0;padding:8px"><strong>'+esc(name(id))+' · '+items.length+' artículos</strong>'+items.sort((a,b)=>a.product.localeCompare(b.product,"es")).map(item=>'<div style="color:#c43b30;font-weight:600;margin:4px 0">'+esc(item.product)+' — '+esc(item.text)+(item.supplier?' · '+esc(item.supplier):'')+'</div>').join("")+'</section>').join(""):'<p style="color:#208b49;font-weight:700">✓ No queda mercancía pendiente.</p>')+'</details>';
+      (clients.length?clients.map(([id,items])=>'<section style="border:1px solid #d6ded9;border-radius:8px;margin:6px 0;padding:8px"><strong>'+esc(name(id))+' · '+items.length+' artículos</strong>'+items.sort((a,b)=>a.product.localeCompare(b.product,"es")).map(item=>'<div data-sg-photo-product="'+esc(item.product)+'" style="color:#c43b30;font-weight:600;margin:4px 0">'+esc(item.product)+' — '+esc(item.text)+(item.supplier?' · '+esc(item.supplier):'')+'</div>').join("")+'</section>').join(""):'<p style="color:#208b49;font-weight:700">✓ No queda mercancía pendiente.</p>')+'</details>';
   }
   function loadRow({ row, purchase, outstanding, noLoad: skipped, unallocated }, showClient) {
     const x = d(row);
@@ -1055,7 +1055,7 @@
     const receipt=receiptState({row,purchase,outstanding,unallocated});
     const received=receipt.confirmed;
     const label = received ? "Recepción confirmada de " : "Confirmar recepción de ";
-    if(skipped)return '<tr class="sg-no-load" style="color:#a22626"><td><s>'+esc([quantity,product].filter(Boolean).join(" "))+'</s> <b>NO SE CARGA</b></td><td>—</td><td>NO SE CARGA</td></tr>';
+    if(skipped)return '<tr class="sg-no-load" style="color:#a22626"><td><s data-sg-photo-product="'+esc(x.product||'')+'" data-sg-photo-variety="'+esc(x.variety||'')+'">'+esc([quantity,product].filter(Boolean).join(" "))+'</s> <b>NO SE CARGA</b></td><td>—</td><td>NO SE CARGA</td></tr>';
     const control = unallocated?'<small>Pendiente de compra</small>':purchase
       ? '<button type="button" data-receipt="' + esc(row.id) + '" aria-label="' + esc(label + product) + '"'
         + (received ? ' class="primary" style="background:#208b49;color:white;opacity:1" disabled>✓ Recibido' : ' class="secondary" style="white-space:nowrap;min-height:40px">✓ Recibir') + '</button>'
@@ -1071,7 +1071,7 @@
     const cameraControl=!unallocated&&["cajas","sacos","bultos","pales"].includes(countedUnit)&&Number.isFinite(countExpected)&&countExpected>0?'<button type="button" class="secondary" style="min-height:36px;margin-top:4px" data-article-camera="'+esc(row.id)+'" data-article-source="'+(purchase?"purchases":"orders")+'" data-article-amount="'+esc(countExpected)+'" data-article-unit="'+esc(countedUnit)+'" aria-label="'+esc("Contar "+product+" con cámara")+'">📷 Contar</button>':"";
     return '<tr class="' + (receipt.complete ? "done" : "pending") + '"><td><span class="sg-load-cell" style="color:'+(receipt.complete?"#208b49":"#c43b30")+'">'
       + (showClient ? '<small>' + esc(clientName(row)) + '</small>' : '')
-      + '<b>' + esc([quantity, product].filter(Boolean).join(" ")) + '</b><small style="display:block;font-weight:700">'+(receipt.complete?'✓ Recibido':received?'Recepción parcial':'Pendiente de recepción')+'</small>'+actualLabel+'</span></td><td><span class="sg-load-cell">'
+      + '<b data-sg-photo-product="'+esc(x.product||'')+'" data-sg-photo-variety="'+esc(x.variety||'')+'">' + esc([quantity, product].filter(Boolean).join(" ")) + '</b><small style="display:block;font-weight:700">'+(receipt.complete?'✓ Recibido':received?'Recepción parcial':'Pendiente de recepción')+'</small>'+actualLabel+'</span></td><td><span class="sg-load-cell">'
       + esc(x.supplier || "—") + '</span></td><td>' + control + actualControl + cameraControl + '</td></tr>';
   }
 

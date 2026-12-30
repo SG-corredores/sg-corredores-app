@@ -204,3 +204,29 @@ body.sg-esmeralda-owner .sg-esmeralda-hero strong{text-transform:none}
 @media screen and (max-width:360px){
  html body.sg-esmeralda-owner #app #content #purchaseSheet tbody tr[data-purchase-line] td button.dailyCell[data-sg-esmeralda-product]{padding-left:44px!important}
 }
+/* Catálogo ilustrado en pedidos, consulta, listas y recepción: presentación exclusiva del propietario. */
+@media screen{
+ body.sg-esmeralda-owner #app #content .sg-esmeralda-extra-photo{display:inline-block;width:34px;height:34px;flex:none;vertical-align:middle;border-radius:9px;margin-right:6px;background-image:var(--sg-photo-image);background-size:var(--sg-photo-size);background-position:var(--sg-photo-position);background-repeat:no-repeat;background-color:#0b2e22;overflow:hidden}
+ html body.sg-esmeralda-owner #app #content #dailySheet table tr[data-order-id] td button.dailyCell[data-sg-esmeralda-product]{position:relative;padding-left:49px!important;background-image:none!important;text-align:left!important}
+ body.sg-esmeralda-owner #dailySheet button[data-sg-esmeralda-product]>.sg-esmeralda-extra-photo{position:absolute;left:5px;top:50%;transform:translateY(-50%);margin:0;width:34px;height:34px;pointer-events:none}
+ body.sg-esmeralda-owner #app #content #dailySheet table.sg-work-orders tr[data-order-id] td button.dailyCell[data-sg-esmeralda-product]{padding-left:34px!important}
+ body.sg-esmeralda-owner #dailySheet table.sg-work-orders button[data-sg-esmeralda-product]>.sg-esmeralda-extra-photo{width:24px;height:24px;left:4px}
+ body.sg-esmeralda-owner #app #content #sgReception .sg-esmeralda-extra-photo{width:28px;height:28px}
+}
+@media screen and (max-width:599px){
+ body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders),body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders)>tbody{display:block;width:100%}
+ body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders)>thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tbody tr[data-order-id]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;border:1px solid #d6c6a7;border-radius:17px;margin:0 0 8px;padding:7px;box-shadow:0 2px 6px #59482110}
+ body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tbody tr[data-order-id] td{display:block;min-width:0;background:transparent!important;padding:2px!important;border:0!important}
+ body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tbody tr[data-order-id] td:first-child{grid-column:1/-1}
+ body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tbody tr[data-order-id] td:nth-child(2)::before,body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tbody tr[data-order-id] td:nth-child(3)::before{display:block;color:var(--sg-muted);font-size:11px;font-weight:700;padding:0 3px 3px}
+ body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tbody tr[data-order-id] td:nth-child(2)::before{content:"Precio"}
+ body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tbody tr[data-order-id] td:nth-child(3)::before{content:"Puesto"}
+ html body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tr[data-order-id] button.dailyCell{width:100%;min-height:44px!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
+ html body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tr[data-order-id] td button.dailyCell[data-sg-esmeralda-product]{min-height:52px!important;padding-left:58px!important}
+ body.sg-esmeralda-owner #dailySheet table:not(.sg-work-orders) button[data-sg-esmeralda-product]>.sg-esmeralda-extra-photo{width:42px;height:42px}
+}
+@media screen and (max-width:360px){
+ html body.sg-esmeralda-owner #app #content #dailySheet table:not(.sg-work-orders) tr[data-order-id] td button.dailyCell[data-sg-esmeralda-product]{padding-left:44px!important}
+ body.sg-esmeralda-owner #dailySheet table:not(.sg-work-orders) button[data-sg-esmeralda-product]>.sg-esmeralda-extra-photo{width:30px;height:30px}
+}
