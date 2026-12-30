@@ -8,10 +8,10 @@ const source = stripTypeScriptTypes(readFileSync(new URL("../supabase/functions/
 const json = body => ({ok:true,status:200,json:async()=>body});
 
 // Runs the real function against an invented mailbox and database. Reading a PDF advances the clock by readMs.
-async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], existing=null, pages=1, name=null, cached=[], sheets=null, labels=["INBOX"], gone=false, headers=[], staff=[]}) {
+async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], existing=null, pages=1, name=null, cached=[], sheets=null, labels=["INBOX"], gone=false, headers=[], staff=[], storageMode="missing", existingByHash=false}) {
   const batches=[], sheetRows=[], pageRows=[];
   let clock=1_800_000_000_000, handler, background=0;
-  const rows=[], pending=[], done=[], cursor=[], limits=[];
+  const rows=[], pending=[], done=[], cursor=[], limits=[], uploads=[], infos=[];
   const RealDate=Date;
   class FakeDate extends RealDate { constructor(...a){ a.length?super(...a):super(clock); } static now(){return clock;} }
   const from=table=>{
@@ -36,12 +36,31 @@ async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], exis
         rows.push(value);return {error:null};
       }
       if(filters.sg10_fiscal_key)return {data:{id:"x",invoice_data:existing,sg10_pdf_hash:existing?.hash}};
-      return {data:rows.find(r=>r.sg10_pdf_hash===filters.sg10_pdf_hash)?{id:"x"}:null};
+      return {data:existingByHash||rows.find(r=>r.sg10_pdf_hash===filters.sg10_pdf_hash)?{id:"x"}:null};
     }
     return q;
   };
+  const stored=new Map();
+  const pdfSize=Buffer.byteLength("%PDF-"+messages[0]);
   const db={from,rpc:async name=>({data:name==="sg10_take_gmail_import"?true:name==="sg_gmail_read_token"?"t":"c1"}),
-    storage:{from:()=>({upload:async()=>({})})}};
+    storage:{from:()=>({
+      info:async path=>{
+        infos.push(path);
+        if(storageMode==="info-error")return {error:{statusCode:"503",message:"unavailable"}};
+        if(stored.has(path))return {data:{size:stored.get(path)}};
+        if(storageMode==="existing")return {data:{size:pdfSize}};
+        if(storageMode==="damaged")return {data:{size:1}};
+        return {error:{statusCode:"404",message:"Not found"}};
+      },
+      upload:async(path,bytes,options)=>{
+        uploads.push({path,upsert:options.upsert,size:bytes.byteLength});
+        if(storageMode==="upload-error")return {error:{statusCode:"503",message:"unavailable"}};
+        if(storageMode==="race-missing")return {error:{statusCode:"409",message:"Duplicate"}};
+        stored.set(path,bytes.byteLength);
+        if(storageMode==="race")return {error:{statusCode:"409",message:"Duplicate"}};
+        return {data:{path}};
+      }
+    })}};
   const fetch=async(url,options)=>{
     url=String(url);
     if(url.includes("oauth2"))return json({access_token:"t"});
@@ -65,7 +84,7 @@ async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], exis
     async(_,groups)=>groups.map(group=>new TextEncoder().encode("%PDF-#"+group.join("+"))),
     async()=>sheets?[[{x:0,right:9,y:0,text:"RELACION DE COMPRAS"}]]:[[]],()=>sheets,(_,clients)=>clients[0].id);
   const response=await handler(new Request("https://example.test",{method:"POST",body:"{}"}));
-  return {status:response.status,rows,pending,done,cursor,limits,background,batches,sheetRows,pageRows,elapsed:clock-1_800_000_000_000};
+  return {status:response.status,rows,pending,done,cursor,limits,background,batches,sheetRows,pageRows,uploads,infos,elapsed:clock-1_800_000_000_000};
 }
 const invoice={tipo:"factura",proveedor:"Asentador Inventado S.L.",cif_proveedor:"B12345678",cliente:"Cliente",cif_cliente:"B87654321",
   numero:"F1",fecha:"2037-05-17",base:100,total:104,lineas:[{producto:"Tomate",bultos:5,kilos_netos:20,precio:5,importe:100}]};
@@ -130,4 +149,33 @@ test("a registered colleague's sheet is accepted only when Gmail verified the se
   assert.equal(await count(mail("Ana <ana@example.test>","mx.google.com; dmarc=fail")),0);
   assert.equal(await count(mail("Ana <ana@example.test>","evil.test; dmarc=pass")),0);
   assert.equal(await count(mail('"ana@example.test" <otro@example.test>',good)),0);
+});
+
+test("a stored PDF of matching size is not uploaded again",async()=>{
+  const r=await run({doc:invoice,storageMode:"existing",existingByHash:true});
+  assert.equal(r.infos.length,1); assert.equal(r.uploads.length,0);
+  assert.equal(r.done.length,1); assert.equal(r.pending.length,0);
+});
+test("an existing invoice with no original repairs the missing file",async()=>{
+  const r=await run({doc:invoice,existingByHash:true});
+  assert.equal(r.uploads.length,1); assert.equal(r.uploads[0].upsert,false);
+  assert.equal(r.rows.length,0); assert.equal(r.done.length,1);
+});
+test("a different stored size triggers a repair",async()=>{
+  const r=await run({doc:invoice,storageMode:"damaged",existingByHash:true});
+  assert.equal(r.uploads.length,1); assert.equal(r.uploads[0].upsert,true);
+  assert.equal(r.done.length,1);
+});
+test("a simultaneous upload is accepted only after confirming the original",async()=>{
+  const r=await run({doc:invoice,storageMode:"race"});
+  assert.equal(r.infos.length,2); assert.equal(r.uploads[0].upsert,false);
+  assert.equal(r.done.length,1); assert.equal(r.rows.length,1);
+  const missing=await run({doc:invoice,storageMode:"race-missing"});
+  assert.equal(missing.done.length,0); assert.ok(missing.pending.length);
+});
+test("metadata or upload errors leave the mail queued for retry",async()=>{
+  for(const storageMode of ["info-error","upload-error"]){
+    const r=await run({doc:invoice,storageMode});
+    assert.equal(r.rows.length,0); assert.equal(r.done.length,0); assert.ok(r.pending.length);
+  }
 });

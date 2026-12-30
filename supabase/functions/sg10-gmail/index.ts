@@ -133,10 +133,28 @@ async function run(request: Request): Promise<Response> {
       return {bytes,base64,hash:hex(await crypto.subtle.digest("SHA-256",bytes))};
     }
     async function saveOriginal(hash: string, bytes: Uint8Array) {
-      const {error}=await api.storage.from("sg10-facturas-originales").upload(workspace+"/"+hash+".pdf",bytes,{
-        contentType:"application/pdf",cacheControl:"0",upsert:true,
+      // Originals are content-addressed. A matching object does not need another write.
+      // Keep checking Storage even if the invoice row exists: its original may be missing.
+      const bucket=api.storage.from("sg10-facturas-originales"), path=workspace+"/"+hash+".pdf";
+      const code=(error: any)=>String(error?.statusCode??error?.status??"");
+      const size=(data: any)=>data?.size??data?.metadata?.size;
+      const matches=(data: any)=>size(data)!=null&&Number(size(data))===bytes.byteLength;
+      const before=await bucket.info(path);
+      if(before.error&&code(before.error)!=="404")throw before.error;
+      if(!before.error&&matches(before.data))return;
+      // Preserve the previous repair behaviour for an existing object with an unexpected size.
+      // A new object must never overwrite a concurrent successful upload.
+      const repair=!before.error&&!!before.data;
+      if(repair&&size(before.data)==null)throw Error("No se pudo verificar el tamaño del PDF original");
+      const {error}=await bucket.upload(path,bytes,{
+        contentType:"application/pdf",cacheControl:"0",upsert:repair,
       });
-      if(error)throw error;
+      if(!error)return;
+      if(code(error)!=="409"||repair)throw error;
+      // Another import may have uploaded the same hash between info and upload.
+      const after=await bucket.info(path);
+      if(after.error)throw after.error;
+      if(!matches(after.data))throw error;
     }
     const profile = await gmail("/profile");
     if (String(profile.emailAddress).toLowerCase() !== inbox.toLowerCase()) return Response.json({error:"Buzón inesperado."},{status:403});

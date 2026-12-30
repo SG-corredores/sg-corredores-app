@@ -261,13 +261,16 @@ export function installCommissions({ connection, today, selected, changeSelectio
   const pickClient = id => { changeSelection(id); S.day = ""; S.full = false; S.mail = null; S.status = ""; paint(); };
   const top = () => panelOf()?.scrollIntoView({ block: "start" });
 
-  async function load(force = false) {
+  async function load(force = false, afterWrite = false) {
     const panel = panelOf(); if (!panel) return;
     wire(panel);
     const r = range(), key = keyOf(r);
     const { api, workspace } = connection();
+    // Coalesce repeated refreshes while the same account/range is calculating.
+    // A refresh after a successful manual write must start a fresh calculation.
+    if (!afterWrite && report?.key === key && report.loading) return paint();
     // Going in and out of the screen does not repeat a calculation made less than a minute ago.
-    if (!force && report?.key === key && (report.loading || Date.now() - report.at < 60_000 && !report.error)) return paint();
+    if (!force && report?.key === key && Date.now() - report.at < 60_000 && !report.error) return paint();
     const turn = ++seq;
     report = { ...(report?.key === key && !report.error ? report : { key }), loading: true };
     paint();
@@ -291,7 +294,7 @@ export function installCommissions({ connection, today, selected, changeSelectio
   }
   function openDesk(clientId, r) {
     const { api, workspace } = connection();
-    void manualDesk({ panel: panelOf(), api, workspace, range: r, data: report.data, manual: [...report.manual], clientId, onSaved: () => load(true) }).catch(error => say(error.message, true));
+    void manualDesk({ panel: panelOf(), api, workspace, range: r, data: report.data, manual: [...report.manual], clientId, onSaved: () => load(true, true) }).catch(error => say(error.message, true));
   }
   function wire(panel) {
     if (panel.dataset.wired) return;
