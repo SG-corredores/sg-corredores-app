@@ -13,3 +13,18 @@ for(const [label,over] of Object.entries({
 test('preferencia individual: no usa base de datos ni cambia permisos',()=>{assert.match(js,/localStorage\.setItem\(pref\+'-'\+user\.id/);assert.doesNotMatch(js,/\b(fetch|api|supabase)\s*\(/);assert.match(js,/if\(!eligible\)/)});
 test('pide el CSS solo para usuario elegible con modo deseado',()=>{assert.match(js,/wanted=eligible&&opted\(\);\s*if\(wanted\)ensureStyles\(\)/);assert.match(js,/active=wanted&&styleReady/)});
 test('el modo de impresión no hereda las reglas de pantalla',()=>{assert.match(css,/@media screen/);assert.match(css,/@media print\{\[data-sg-esmeralda-insert\],\[data-sg-esmeralda-setting\]\{display:none!important\}\}/)});
+test('fondo marfil, tarjetas claras y texto oscuro solo para la prueba',()=>{
+  assert.match(css,/--sg-bg:#f5efdf/);
+  assert.match(css,/--sg-ivory:#fffbf2/);
+  assert.match(css,/--sg-text:#13261e/);
+  assert.match(css,/body\.sg-esmeralda-owner #app\{background:var\(--sg-bg\)!important\}/);
+  assert.match(css,/body\.sg-esmeralda-owner #app \.sgtile\{background:var\(--sg-ivory\)!important/);
+  const luminance=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255)
+    .map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+    .reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+  for(const [fg,bg] of [['13261e','f5efdf'],['0b2e22','fffbf2'],['4f5f56','fffbf2'],['4f5f56','f5efdf'],['0b6345','fffbf2']]){
+    const [dark,light]=[luminance(fg),luminance(bg)].sort((a,b)=>a-b);
+    assert.ok((light+.05)/(dark+.05)>=4.5,fg+' / '+bg);
+  }
+  assert.match(js,/owner-theme\.css\?v=2/);
+});

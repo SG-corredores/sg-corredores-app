@@ -3,20 +3,20 @@
 @font-face{font-family:SG Jakarta;src:url('plusjakartasans.ttf') format('truetype');font-weight:400 800;font-display:swap}
 @media screen {
 body.sg-esmeralda-owner{
- --sg-night:#061a13;--sg-dark:#0b2e22;--sg-bg:#071c15;--sg-emerald:#0f7a55;--sg-jade:#1fa872;--sg-mango:#f2b84b;--sg-mango-light:#f7c65e;--sg-orange:#e58a2b;--sg-gold-light:#f7d58c;--sg-ivory:#fffbf2;--sg-text:#f6f1e4;--sg-soft:#c3d6cc;--sg-ink:#13261e;--sg-muted:#4f5f56;
+ --sg-night:#061a13;--sg-dark:#0b2e22;--sg-bg:#f5efdf;--sg-emerald:#0f7a55;--sg-jade:#1fa872;--sg-mango:#f2b84b;--sg-mango-light:#f7c65e;--sg-orange:#e58a2b;--sg-gold-light:#f7d58c;--sg-ivory:#fffbf2;--sg-text:#13261e;--sg-soft:#4f5f56;--sg-ink:#13261e;--sg-muted:#4f5f56;
  background:var(--sg-bg)!important;color:var(--sg-text)!important;font-family:"SG Jakarta",system-ui,Arial,sans-serif;
 }
-body.sg-esmeralda-owner #app{background:linear-gradient(180deg,var(--sg-dark),var(--sg-bg))!important}
+body.sg-esmeralda-owner #app{background:var(--sg-bg)!important}
 body.sg-esmeralda-owner #app>header{background:linear-gradient(135deg,#0b2e22,#104530)!important;border-bottom:1px solid #f2b84b80!important;border-radius:0 0 16px 16px!important;padding-top:calc(10px + env(safe-area-inset-top,0px))!important}
 body.sg-esmeralda-owner #app>header .sg-brand-logo{width:44px!important;height:44px!important;border-radius:50%!important;box-shadow:0 0 0 1.5px #ddb85eb3}
 body.sg-esmeralda-owner #app>header .sg-brand h1{font-family:"SG Cinzel",Georgia,serif!important;font-size:clamp(17px,5vw,25px)!important;font-weight:700!important;letter-spacing:.3px!important;color:#f0cf7a!important;text-shadow:0 1px 2px #0006}
 body.sg-esmeralda-owner #app>header .sg-brand-sub{color:#e8dfcc!important;font-size:9.5px!important;letter-spacing:2px!important}
 body.sg-esmeralda-owner #app>header>.sg10-bell{background:#ffffff20!important;border:1px solid #ffffff36!important;border-radius:50%!important;color:#f7d58c!important;min-height:44px!important}
-body.sg-esmeralda-owner #app>#sgBackBar{background:var(--sg-dark)!important;border-color:#ffffff20!important}
-body.sg-esmeralda-owner #sgBackBtn{background:#ffffff14!important;color:var(--sg-text)!important;border-color:#ffffff36!important}
+body.sg-esmeralda-owner #app>#sgBackBar{background:var(--sg-bg)!important;border-color:#d6c6a7!important}
+body.sg-esmeralda-owner #sgBackBtn{background:var(--sg-ivory)!important;color:var(--sg-dark)!important;border-color:#c5ad7f!important}
 body.sg-esmeralda-owner #app>#content{color:var(--sg-text);padding-bottom:120px!important;scroll-padding-bottom:100px!important}
 body.sg-esmeralda-owner #app>#content>h2{font-family:"SG Playfair",Georgia,serif;color:var(--sg-text)!important;font-size:26px!important}
-body.sg-esmeralda-owner #app>#content :is(.card,#purchaseSheet,#dailySheet,#sgReception){background:var(--sg-ivory)!important;color:var(--sg-ink)!important;border:1px solid #f2b84b55!important;border-radius:18px!important;box-shadow:0 5px 16px #0002!important}
+body.sg-esmeralda-owner #app>#content :is(.card,#purchaseSheet,#dailySheet,#sgReception){background:var(--sg-ivory)!important;color:var(--sg-ink)!important;border:1px solid #d6c6a7!important;border-radius:18px!important;box-shadow:0 4px 12px #59482112!important}
 body.sg-esmeralda-owner #app>#content .card :is(h2,h3){color:#0b2e22!important}
 body.sg-esmeralda-owner #app>#content :is(.card,.sgs-list,.sgs-form) :is(.muted,small,.sgs-muted){color:var(--sg-muted)}
 body.sg-esmeralda-owner #app>#content :is(.card,.sgs-list,.sgs-form) a{color:#0b6345}
@@ -40,19 +40,19 @@ body.sg-esmeralda-owner .sg-esmeralda-priority-copy b{font-size:16px}
 body.sg-esmeralda-owner .sg-esmeralda-priority-copy span{font-size:12px}
 body.sg-esmeralda-owner .sg-esmeralda-go{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#0b2e22;color:#f7c65e;font-size:25px;flex:none}
 body.sg-esmeralda-owner #app .sgtiles{gap:10px!important}
-body.sg-esmeralda-owner #app .sgtile{background:#ffffff12!important;border:1px solid #ffffff24!important;box-shadow:none!important;border-radius:20px!important;padding:14px!important;min-height:112px!important;color:#f6f1e4!important}
-body.sg-esmeralda-owner #app .sgtile b{color:#f6f1e4!important;line-height:1.18!important}
-body.sg-esmeralda-owner #app .sgtile small{color:#c3d6cc!important}
+body.sg-esmeralda-owner #app .sgtile{background:var(--sg-ivory)!important;border:1px solid #d6c6a7!important;box-shadow:0 3px 12px #59482114!important;border-radius:20px!important;padding:14px!important;min-height:112px!important;color:var(--sg-ink)!important}
+body.sg-esmeralda-owner #app .sgtile b{color:var(--sg-dark)!important;line-height:1.18!important}
+body.sg-esmeralda-owner #app .sgtile small{color:var(--sg-muted)!important}
 body.sg-esmeralda-owner #app .sgtile-top{justify-content:space-between}
-body.sg-esmeralda-owner #app .sgtile-top strong{color:#f6f1e4!important;font-family:"SG Playfair",Georgia,serif!important;font-size:clamp(24px,6vw,32px)!important}
+body.sg-esmeralda-owner #app .sgtile-top strong{color:#0b6345!important;font-family:"SG Playfair",Georgia,serif!important;font-size:clamp(24px,6vw,32px)!important}
 body.sg-esmeralda-owner #app .sgtile-top i{display:grid;place-items:center;background:#1fa8724d;border-radius:12px;width:36px;height:36px;font-size:21px!important}
 body.sg-esmeralda-owner #app .sgtile:is([data-route="hoja"],[data-route="compras"]) .sgtile-top i{background:#f2b84b4d}
-body.sg-esmeralda-owner #app>#content .sgs{--g:#0b2e22;--line:#e1dbca;color:#f6f1e4}
+body.sg-esmeralda-owner #app>#content .sgs{--g:#0b2e22;--line:#e1dbca;color:var(--sg-ink)}
 body.sg-esmeralda-owner #app .sgs-top{background:linear-gradient(145deg,#0f7a55,#0b2e22)!important;border:1px solid #f2b84b55}
 body.sg-esmeralda-owner #app .sgs-total{font-family:"SG Playfair",Georgia,serif!important}
 body.sg-esmeralda-owner #app .sgs :is(.sgs-list,.sgs-row,.sgs-form,.sgs-switch){background:#fffbf2!important;color:#13261e!important}
 body.sg-esmeralda-owner #app .sgs .sgs-row.open{background:#cff2dc!important}
-body.sg-esmeralda-owner #app .sgs .sgs-foot{background:linear-gradient(transparent,#071c15 14px)!important;box-shadow:0 30px 0 #071c15!important}
+body.sg-esmeralda-owner #app .sgs .sgs-foot{background:linear-gradient(transparent,var(--sg-bg) 14px)!important;box-shadow:0 30px 0 var(--sg-bg)!important}
 body.sg-esmeralda-owner #app #content :is(#dailySheet,#purchaseSheet,#sgReception) table{font-variant-numeric:tabular-nums}
 body.sg-esmeralda-owner #app #content :is(#dailySheet,#purchaseSheet) .dailyCell{min-height:44px!important;border-radius:10px!important}
 body.sg-esmeralda-owner #app #content :is(#dailySheet,#purchaseSheet) .pending .dailyCell{background:#ffe9c2!important;color:#704300!important}
@@ -76,12 +76,12 @@ body.sg-esmeralda-owner #app .sgtiles .sgtile[data-route="hoja"]{order:-3}
 body.sg-esmeralda-owner #app .sgtiles .sgtile[data-route="compras"]{order:-2}
 body.sg-esmeralda-owner #app .sgtiles .sgtile[data-route="recepcion"]{order:-1}
 body.sg-esmeralda-owner #app .sgtile[data-route="comisiones"],body.sg-esmeralda-owner #app .sgtile[data-route="facturas"]{border-color:#f2b84b82!important}
-body.sg-esmeralda-owner #app>#content #purchaseSheet{background:transparent!important;color:#f6f1e4!important;border:0!important;box-shadow:none!important;padding:3px!important}
-body.sg-esmeralda-owner #app>#content #purchaseSheet h2{color:#f6f1e4!important;font-family:"SG Playfair",Georgia,serif!important;font-size:26px!important}
-body.sg-esmeralda-owner #app>#content #purchaseSheet .muted{color:#c3d6cc!important}
+body.sg-esmeralda-owner #app>#content #purchaseSheet{background:transparent!important;color:var(--sg-ink)!important;border:0!important;box-shadow:none!important;padding:3px!important}
+body.sg-esmeralda-owner #app>#content #purchaseSheet h2{color:var(--sg-dark)!important;font-family:"SG Playfair",Georgia,serif!important;font-size:26px!important}
+body.sg-esmeralda-owner #app>#content #purchaseSheet .muted{color:var(--sg-muted)!important}
 body.sg-esmeralda-owner #app #purchaseSheet table{border-collapse:separate!important;border-spacing:0 6px!important}
-body.sg-esmeralda-owner #app #purchaseSheet thead th{color:#c3d6cc!important}
-body.sg-esmeralda-owner #app #purchaseSheet tr.purchase-company th{color:#f7d58c!important;padding-top:12px!important;border-bottom:1px solid #f2b84b55!important}
+body.sg-esmeralda-owner #app #purchaseSheet thead th{color:var(--sg-muted)!important}
+body.sg-esmeralda-owner #app #purchaseSheet tr.purchase-company th{color:var(--sg-dark)!important;padding-top:12px!important;border-bottom:1px solid #f2b84b55!important}
 body.sg-esmeralda-owner #app #purchaseSheet tbody tr[data-purchase-line] td{background:#fffbf2;border-top:0;border-bottom:0;padding:4px 2px}
 body.sg-esmeralda-owner #app #purchaseSheet tbody tr[data-purchase-line] td:first-child{border-radius:16px 0 0 16px;padding-left:5px}
 body.sg-esmeralda-owner #app #purchaseSheet tbody tr[data-purchase-line] td:last-child{border-radius:0 16px 16px 0;padding-right:5px}
