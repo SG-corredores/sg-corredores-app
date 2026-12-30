@@ -26,7 +26,7 @@ test('fondo marfil, tarjetas claras y texto oscuro solo para la prueba',()=>{
     const [dark,light]=[luminance(fg),luminance(bg)].sort((a,b)=>a-b);
     assert.ok((light+.05)/(dark+.05)>=4.5,fg+' / '+bg);
   }
-  assert.match(js,/owner-theme\.css\?v=5/);
+  assert.match(js,/owner-theme\.css\?v=6/);
 });
 const progressSource=js.slice(js.indexOf('  function purchaseProgress('),js.indexOf('  const splitLabel='));
 const progress=vm.runInNewContext(progressSource+';purchaseProgress');
@@ -61,4 +61,12 @@ test('imágenes de mercancías habituales, variedades y escritura real',()=>{
 test('todas las mercancías tienen imagen, y los atlas están incluidos en el proyecto',()=>{
  for(const word of ['','Género desconocido','mandarina','Aguacate','manzana golden marlene','Kanzi']){const result=resolvePhoto(word);assert.ok(fs.existsSync(new URL('../sg10/esmeralda/'+result.file,import.meta.url)))}
  for(const atlas of ['frutas','verduras','exoticos','varios','raros']){const file=fs.readFileSync(new URL('../sg10/esmeralda/fotos/'+atlas+'.webp',import.meta.url));assert.equal(file.toString('ascii',8,12),'WEBP');assert.ok(file.length<150000)}
+});
+test('fotos de pedidos y recepción no alteran los controles de compra ni impresión',()=>{
+ assert.match(js,/#dailySheet tr\[data-order-id\]/);assert.match(js,/button\[data-field="product"\]/);
+ assert.match(js,/\[data-sg-photo-product\]/);assert.match(js,/pic\.dataset\.sgEsmeraldaInsert='1'/);
+ assert.match(css,/body\.sg-esmeralda-owner #app #content #dailySheet table:not\(\.sg-work-orders\)/);
+ const work=fs.readFileSync(new URL('../sg10/purchase-work.js',import.meta.url),'utf8');
+ assert.match(work,/<summary data-sg-photo-product=/);assert.match(work,/<b data-sg-photo-product=/);
+ assert.match(work,/data-receipt=/);assert.match(work,/data-confirm-buy=/);
 });
