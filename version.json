@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.189",
+  "version": "10.0.0-rc.190",
   "news": [
+    "Icono de escritorio adaptativo con escudo circular y fondo verde oscuro, también en accesos web compatibles. Android RC69 evita el marco blanco que aplica el lanzador a iconos antiguos.",
     "Pedidos del propietario: una sola fila por artículo con producto, precio y puesto juntos, manteniendo las fotos, los botones y las listas de compra.",
     "Logotipo circular sin esquinas y fondo de arranque verde esmeralda oscuro. APK RC68: escudo más grande y centrado, sin texto ni barra de progreso.",
     "Diseño del propietario: imágenes de artículos también en Pedidos, ¿Quién pide hoy?, resumen, listas de compra, consulta de producto y recepción/cargas. En móvil se reorganizan las columnas de Pedidos para leer precio y puesto sin cortes.",
