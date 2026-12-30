@@ -2,16 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {stripTypeScriptTypes} from "node:module";
+import {readingResponsesOptions} from "../supabase/functions/_shared/sg10-ai-model.ts";
 
 const source = stripTypeScriptTypes(readFileSync(new URL("../supabase/functions/sg10-gmail/index.ts",import.meta.url),"utf8")
   .replace(/^import .*$/gm,""),{mode:"transform"});
 const json = body => ({ok:true,status:200,json:async()=>body});
 
 // Runs the real function against an invented mailbox and database. Reading a PDF advances the clock by readMs.
-async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], existing=null, pages=1, name=null, cached=[], sheets=null, labels=["INBOX"], gone=false, headers=[], staff=[]}) {
+async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], existing=null, pages=1, name=null, cached=[], sheets=null, labels=["INBOX"], gone=false, headers=[], staff=[], configuredModel=undefined, incomplete=false}) {
   const batches=[], sheetRows=[], pageRows=[];
   let clock=1_800_000_000_000, handler, background=0;
-  const rows=[], pending=[], done=[], cursor=[], limits=[];
+  const rows=[], pending=[], done=[], cursor=[], limits=[], aiBodies=[];
   const RealDate=Date;
   class FakeDate extends RealDate { constructor(...a){ a.length?super(...a):super(clock); } static now(){return clock;} }
   const from=table=>{
@@ -48,24 +49,25 @@ async function run({doc, docs=null, readMs=1000, messages=["aaaaaaaaaaaa"], exis
     if(url.endsWith("/profile"))return json({emailAddress:"serranogagocopias@gmail.com"});
     if(url.includes("/messages?"))return json({messages:messages.map(id=>({id})),nextPageToken:"page-2"});
     if(url.includes("api.openai.com")){
+      const body=JSON.parse(options.body); aiBodies.push(body);
       const limit=options.signal.ms; limits.push(limit); clock+=Math.min(readMs,limit);
       if(readMs>limit)throw Error("Signal timed out.");
-      return json({status:"completed",output:[{content:[{type:"output_text",text:JSON.stringify(docs?docs[Number(Buffer.from(JSON.parse(options.body).input[0].content[0].file_data.split(",")[1],"base64").toString().split("#")[1])]:{documentos:1,...doc})}]}]});
+      return json({status:incomplete?"incomplete":"completed",output:[{content:[{type:"output_text",text:JSON.stringify(docs?docs[Number(Buffer.from(JSON.parse(options.body).input[0].content[0].file_data.split(",")[1],"base64").toString().split("#")[1])]:{documentos:1,...doc})}]}]});
     }
     const id=url.match(/messages\/(\w+)/)[1];
     if(gone)return {ok:false,status:404};
     return json({labelIds:labels,internalDate:String(clock),payload:{headers,parts:[{filename:name??id+".pdf",partId:"1",
       body:{size:20,data:Buffer.from("%PDF-"+id).toString("base64url")}}]}});
   };
-  const Deno={env:{get:k=>k==="OPENAI_API_KEY"?"k":undefined},serve(fn){handler=fn;}};
+  const Deno={env:{get:k=>k==="OPENAI_API_KEY"?"k":k==="SG10_INVOICE_MODEL"?configuredModel:undefined},serve(fn){handler=fn;}};
   const quiet={...console,error(){}};
-  new Function("Deno","fetch","authenticateWorker","Date","AbortSignal","EdgeRuntime","console","globalThis","countPages","extractPages","textCells","readSheets","sheetClient",source)(Deno,fetch,
+  new Function("Deno","fetch","authenticateWorker","Date","AbortSignal","EdgeRuntime","console","globalThis","countPages","extractPages","textCells","readSheets","sheetClient","readingResponsesOptions",source)(Deno,fetch,
     async()=>({db,context:{gmail_workspace:"w",gmail_owner:"o"},checkOnly:false}),FakeDate,{timeout:ms=>({ms})},
     null,quiet,{EdgeRuntime:{waitUntil(){background++;}}},async()=>pages,
     async(_,groups)=>groups.map(group=>new TextEncoder().encode("%PDF-#"+group.join("+"))),
-    async()=>sheets?[[{x:0,right:9,y:0,text:"RELACION DE COMPRAS"}]]:[[]],()=>sheets,(_,clients)=>clients[0].id);
+    async()=>sheets?[[{x:0,right:9,y:0,text:"RELACION DE COMPRAS"}]]:[[]],()=>sheets,(_,clients)=>clients[0].id,readingResponsesOptions);
   const response=await handler(new Request("https://example.test",{method:"POST",body:"{}"}));
-  return {status:response.status,rows,pending,done,cursor,limits,background,batches,sheetRows,pageRows,elapsed:clock-1_800_000_000_000};
+  return {status:response.status,rows,pending,done,cursor,limits,background,batches,sheetRows,pageRows,aiBodies,elapsed:clock-1_800_000_000_000};
 }
 const invoice={tipo:"factura",proveedor:"Asentador Inventado S.L.",cif_proveedor:"B12345678",cliente:"Cliente",cif_cliente:"B87654321",
   numero:"F1",fecha:"2037-05-17",base:100,total:104,lineas:[{producto:"Tomate",bultos:5,kilos_netos:20,precio:5,importe:100}]};
@@ -130,4 +132,21 @@ test("a registered colleague's sheet is accepted only when Gmail verified the se
   assert.equal(await count(mail("Ana <ana@example.test>","mx.google.com; dmarc=fail")),0);
   assert.equal(await count(mail("Ana <ana@example.test>","evil.test; dmarc=pass")),0);
   assert.equal(await count(mail('"ana@example.test" <otro@example.test>',good)),0);
+});
+
+test("Gmail uses Luna for PDF extraction even with the retired secret", async()=>{
+  const r=await run({doc:invoice,configuredModel:"gpt-4.1-mini-2025-04-14"});
+  const body=r.aiBodies[0];
+  assert.equal(body.model,"gpt-6-luna");assert.deepEqual(body.reasoning,{effort:"none"});
+  assert.equal(body.store,false);assert.equal(body.max_output_tokens,12000);
+  assert.match(body.input[0].content[0].file_data,/^data:application\/pdf;base64,/);
+  assert.equal(body.text.format.name,"factura_gmail");assert.equal(body.text.format.strict,true);
+  assert.equal(r.rows[0].invoice_data.lineas[0].kilos_netos,20);
+});
+test("Gmail migration preserves signed credit values and rejects incomplete extraction",async()=>{
+  const r=await run({doc:credit});
+  assert.equal(r.rows[0].invoice_data.tipo,"abono");
+  assert.equal(r.rows[0].invoice_data.total,-104);
+  const incomplete=await run({doc:invoice,incomplete:true});
+  assert.equal(incomplete.rows.length,0);assert.ok(incomplete.pending.length);assert.equal(incomplete.done.length,0);
 });

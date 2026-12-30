@@ -1,3 +1,4 @@
+import { readingResponsesOptions } from "../_shared/sg10-ai-model.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 
 // Facturas escaneadas: a photo or PDF of a paper invoice, saved like the Gmail ones (original + data read by the AI),
@@ -86,13 +87,14 @@ Deno.serve(async request => {
     if (key) try {
       const ai = await fetch("https://api.openai.com/v1/responses", { method: "POST", signal: AbortSignal.timeout(45_000),
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: Deno.env.get("SG10_INVOICE_MODEL") || "gpt-4.1-mini", store: false, max_output_tokens: 12000,
+        body: JSON.stringify({ ...readingResponsesOptions(Deno.env.get("SG10_INVOICE_MODEL")), max_output_tokens: 12000,
           instructions: systemPrompt + " Es una factura en papel fotografiada o escaneada: lee con cuidado los números.",
           input: [{ role: "user", content: [{ type: "input_file", filename: "factura.pdf", file_data: "data:application/pdf;base64," + pdf },
             { type: "input_text", text: "Extrae los datos fiscales visibles de la factura o el abono y responde en JSON." }] }],
           text: { format: { type: "json_schema", name: "factura_escaneada", strict: true, schema: invoiceSchema } } }) });
       if (ai.ok) {
         const result = await ai.json();
+        if (result.status !== "completed") throw Error("Extracción incompleta");
         const output = result.output?.flatMap((item: any) => item.content ?? []).filter((item: any) => item.type === "output_text").map((item: any) => item.text).join("");
         const parsed = JSON.parse(output);
         if (parsed && ["factura", "abono"].includes(parsed.tipo)) { doc = parsed; read = true; }

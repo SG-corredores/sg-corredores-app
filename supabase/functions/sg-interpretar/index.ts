@@ -1,3 +1,4 @@
+import { readingChatOptions } from "../_shared/sg10-ai-model.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 
 const cors = {
@@ -110,7 +111,7 @@ Deno.serve(async (request) => {
         signal: AbortSignal.timeout(timeout),
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: Deno.env.get("OPENAI_MODEL") || "gpt-4.1-mini",
+          ...readingChatOptions(Deno.env.get("OPENAI_MODEL")),
           response_format: { type: "json_object" },
           messages: [{ role: "system", content: system }, { role: "user", content }],
         }),

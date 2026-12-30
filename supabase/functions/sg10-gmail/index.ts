@@ -1,3 +1,4 @@
+import { readingResponsesOptions } from "../_shared/sg10-ai-model.ts";
 import { authenticateWorker } from "../_shared/sg10-worker.ts";
 import { countPages, extractPages, textCells } from "./pdf.ts";
 import { readSheets, sheetClient, type SheetLine } from "./purchase-sheet.ts";
@@ -232,7 +233,7 @@ async function run(request: Request): Promise<Response> {
       if (remaining()<minimumRead) throw Error("Sin tiempo en esta pasada");
       const ai=await fetch("https://api.openai.com/v1/responses",{method:"POST",signal:AbortSignal.timeout(Math.min(readLimit,remaining())),
         headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},
-        body:JSON.stringify({model:Deno.env.get("SG10_INVOICE_MODEL")||"gpt-4.1-mini",store:false,max_output_tokens:12000,
+        body:JSON.stringify({...readingResponsesOptions(Deno.env.get("SG10_INVOICE_MODEL")),max_output_tokens:12000,
           instructions:systemPrompt,input:[{role:"user",content:[{type:"input_file",filename:"factura.pdf",file_data:"data:application/pdf;base64,"+data},
             {type:"input_text",text:"Extrae los datos fiscales visibles de la factura o el abono y responde en JSON."}]}],text:{format:{type:"json_schema",name:"factura_gmail",strict:true,schema:invoiceSchema}}})});
       if (!ai.ok) {
