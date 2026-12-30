@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.181",
+  "version": "10.0.0-rc.182",
   "news": [
+    "Prueba visual esmeralda, mango y oro exclusivamente para el propietario. En Ajustes puede volver al diseño habitual; los demás usuarios conservan el suyo.",
     "Repartir palés: se pueden volver a escribir las cantidades, precios, bultos y kilos en Android. Los campos de los cuadros de diálogo usan el teclado numérico del dispositivo.",
     "Comisiones más sencillas: un número grande con lo ganado, la lista de clientes y, al tocar uno, sus días. Avisa de qué hojas de compra faltan. Ver un mes entero ya no se queda sin respuesta.",
     "Facturas y Facturas de clientes son ahora un solo apartado: toca una factura para verla, decir de quién es, enviarla o dejar que el cliente la vea.",
