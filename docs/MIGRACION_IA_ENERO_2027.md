@@ -29,12 +29,25 @@ Los prompts, formatos JSON, unidad, signo, autorización, límites de tiempo, pr
 
 Las tres muestras en `tests/fixtures/ia-luna/` son ficticias, sin datos de clientes reales. Se ha comprobado la construcción de cuatro solicitudes en `node tests/luna-smoke.manual.mjs` sin acceso a red ni gasto.
 
-### Pendiente antes de publicar
+### Pendiente antes de publicar (plan inicial; ver resultados de Playground al final)
 
-1. Confirmar autorización de un pequeño consumo de API y disponer de una clave de un proyecto de pruebas. No utilizar claves de producción ni documentos reales.
-2. Ejecutar `tests/luna-smoke.manual.mjs` con `SG_LUNA_SMOKE_APPROVED=1` y la clave de pruebas en `SG_LUNA_TEST_API_KEY` (introducirla fuera del código, sin imprimirla). Máximo cuatro solicitudes sin reintentos; comprobar cantidades, importes, kg, signos y uso/latencia. Por defecto el script no hace solicitudes. La API real de Luna **todavía no se ha probado**, y las pruebas simuladas no acreditan precisión OCR real.
+1. Confirmar autorización de un pequeño consumo de API y disponer de una clave de un proyecto de pruebas para el ensayo HTTP directo. No utilizar claves de producción ni documentos reales.
+2. Ejecutar `tests/luna-smoke.manual.mjs` con `SG_LUNA_SMOKE_APPROVED=1` y la clave de pruebas en `SG_LUNA_TEST_API_KEY` (introducirla fuera del código, sin imprimirla). Máximo cuatro solicitudes sin reintentos; comprobar cantidades, importes, kg, signos y uso/latencia. Por defecto el script no hace solicitudes. El ensayo HTTP directo con el script todavía no se ha ejecutado. Consultar el resultado de las cuatro pruebas reales de Playground más abajo; las pruebas simuladas por sí solas no acreditan precisión OCR real.
 3. Revisar los overrides y las funciones de producción una vez más. No alterar los permisos/configuración JWT actuales ni usar flags de despliegue que cambien su estado. Preparar copia exacta de las funciones previas para rollback previo al 14 de enero; después, la versión anterior retirada ya no es una alternativa funcional.
 4. Si el usuario autoriza explícitamente, desplegar solo las tres funciones y su helper; comprobar lectura de pedidos, escaneo y el importador con un entorno de prueba sin correo real. Validar permisos y comprobar cola, cron y capturas reales solo como parte de la operación ordinaria.
 5. Supervisar posteriores resultados de importación y no dar por conciliados kilos y comisiones sin cotejo. Los duplicados y conflictos fiscales detectados anteriormente son una tarea separada, no se arreglan con el cambio de modelo.
 
 La tarifa oficial de Luna para texto hasta 272K tokens es de 0,10 USD por millón de tokens de entrada y 0,50 USD por millón de salida. El rendimiento y coste efectivo de PDF e imágenes requieren medición de uso real.
+
+## Resultado de la prueba real (30/12/2026)
+
+Hugo autorizó cuatro pruebas reales con datos ficticios y un máximo de 0,10 USD. Se creó un proyecto OpenAI aislado de producción y se ejecutaron exactamente cuatro solicitudes en Responses Playground, seleccionando `gpt-6-luna`, servicio Standard, esfuerzo none, almacenamiento de logs desactivado y sin herramientas externas. No se usaron claves o datos de producción.
+
+| Prueba | Resultado observado | Tokens entrada/salida |
+| --- | --- | --- |
+| Pedido de texto | 0,5 palet iceberg, 15 Kanzi (manzanas), 2 sacos patatas. Reconocimiento correcto; unidad Kanzi no explícita (normalización local verificada). El prompt abreviado devolvió «lectura literal» en lugar de «lectura», por lo que la prueba de formato de pedido completo no se da por superada en la API real. | 151 / 201 |
+| Pedido desde imagen PNG | 10 cajas kiwi, 2 palets pera Conferencia y 0,5 palet iceberg; los tres artículos, cantidades, unidades y clave lectura correctos. | 622 / 183 |
+| Factura PDF con esquema estricto factura_escaneada | PRUEBA-001, 5 bultos, 20 kg, 5 €/kg, base 100 €, IVA 4 €, total 104 €; CIF y fecha coinciden. | 719 / 154 |
+| Abono PDF con esquema estricto factura_gmail | AB-001 rectifica PRUEBA-001, documentos 1, signo negativo correcto: −5 bultos, −20 kg, −100 € base, −4 € IVA, −104 € total. | 774 / 165 |
+
+Total mostrado: 2.266 tokens de entrada y 703 de salida. A la tarifa estándar indicada por OpenAI, coste estimado de los tokens: 0,0005781 USD (<0,001 USD), sin reclamar facturación exacta no visible. Sin más llamadas. El PDF y el abono utilizaron los esquemas estrictos reales; pedidos usaron instrucciones abreviadas de lectura en Playground. No se ejecutó el script manual con clave API: falta la prueba de Chat Completions por HTTP directo con el prompt completo y el ensayo de extremo a extremo en Supabase aislado. No se publicaron funciones, no se cambió `main`, no se modificó Gmail, pedidos, facturas, permisos, ni comisiones reales. Pendiente aprobación de publicación.
