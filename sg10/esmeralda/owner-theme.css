@@ -180,3 +180,27 @@ body.sg-esmeralda-owner .sg-esmeralda-hero strong{text-transform:none}
  body.sg-esmeralda-owner #purchaseSheet tbody tr[data-purchase-line] button[data-sg-esmeralda-product]{background-size:40px 40px!important;padding-left:52px!important}
  body.sg-esmeralda-owner #purchaseSheet .sg-esmeralda-product-name{display:inline}
 }
+/* Fotografías ilustrativas del catálogo. Cuatro atlas pequeños, sin llamadas externas. */
+@media screen{
+ body.sg-esmeralda-owner #purchaseSheet .sg-esmeralda-photo{display:inline-block;flex:none;width:44px;height:44px;border-radius:11px;background-image:var(--sg-photo-image);background-size:var(--sg-photo-size);background-position:var(--sg-photo-position);background-repeat:no-repeat;background-color:#0b2e22;overflow:hidden}
+ body.sg-esmeralda-owner #app #purchaseSheet button[data-sg-esmeralda-product]{position:relative;background-image:none!important;padding-left:44px!important}
+ body.sg-esmeralda-owner #purchaseSheet button[data-sg-esmeralda-product]>.sg-esmeralda-photo{position:absolute;left:5px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:9px}
+}
+@media screen and (max-width:599px){
+ body.sg-esmeralda-owner #app #purchaseSheet tbody tr[data-purchase-line] button[data-sg-esmeralda-product]{padding-left:54px!important;background-image:none!important}
+ body.sg-esmeralda-owner #purchaseSheet button[data-sg-esmeralda-product]>.sg-esmeralda-photo{width:42px;height:42px}
+}
+@media screen and (max-width:360px){
+ body.sg-esmeralda-owner #app #purchaseSheet tbody tr[data-purchase-line] button[data-sg-esmeralda-product]{padding-left:40px!important}
+ body.sg-esmeralda-owner #purchaseSheet button[data-sg-esmeralda-product]>.sg-esmeralda-photo{width:30px;height:30px}
+}
+/* Supera los estilos de tabla compacta del núcleo sin tapar ni una cifra. */
+@media screen{
+ html body.sg-esmeralda-owner #app #content #purchaseSheet tbody tr[data-purchase-line] td button.dailyCell[data-sg-esmeralda-product]{padding-left:49px!important;background-image:none!important;text-align:left!important}
+}
+@media screen and (max-width:599px){
+ html body.sg-esmeralda-owner #app #content #purchaseSheet tbody tr[data-purchase-line] td button.dailyCell[data-sg-esmeralda-product]{padding-left:58px!important}
+}
+@media screen and (max-width:360px){
+ html body.sg-esmeralda-owner #app #content #purchaseSheet tbody tr[data-purchase-line] td button.dailyCell[data-sg-esmeralda-product]{padding-left:44px!important}
+}

@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.185",
+  "version": "10.0.0-rc.186",
   "news": [
+    "Diseño del propietario: catálogo visual ampliado de frutas, verduras, setas, hierbas y exóticos. Las mercancías desconocidas tienen una imagen general, sin inventar su variedad.",
     "Diseño del propietario: progreso real de compras, tarjetas de producto con cantidades destacadas, etiquetas de estado y filtros Pendientes, Todas y Mi lista. Conserva los controles de compra, las listas y el diseño de los empleados.",
     "Nuevo logotipo dorado, verde y rojo en accesos, cabeceras, avisos y documentos. Prueba marfil del propietario ampliada a diálogos, herramientas, facturas, comisiones y demás vistas.",
     "Prueba visual del propietario: fondo marfil y tarjetas claras, con cabecera y navegación esmeralda y detalles dorados.",

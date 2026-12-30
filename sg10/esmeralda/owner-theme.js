@@ -12,9 +12,243 @@
   const opted=()=>{try{return localStorage.getItem(pref+'-'+user.id)!=='off'}catch{return true}};
   const dateLabel=()=>{const text=new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'short',timeZone:'Europe/Madrid'}).format(new Date());return text[0].toUpperCase()+text.slice(1)};
   let pending=false,styleReady=false,styleFailed=false,purchaseMode="pending";
-  const photoByProduct={naranja:'producto_naranja.webp',kiwi:'producto_kiwi.webp',fresa:'producto_fresa.webp',freson:'producto_fresa.webp',granada:'producto_granada.webp',platano:'producto_platano.webp'};
-  const normalize=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-  const actualImage=x=>photoByProduct[normalize(x).replace(/s$/,'')]||null;
+    // Los nombres se normalizan para reconocer plurales, variedades, marcas y errores habituales.
+    // Las categorías ambiguas conservan una imagen genérica de mercancía, nunca una especie equivocada.
+    const normalize=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    const photoRules=[
+      ['raros',0,/\b(names?|ñame)\b/],
+      ['raros',1,/\b(niscalos?|robellones?|rovellons?)\b/],
+      ['raros',2,/\brambutanes?\b|\brambutan\b/],
+      ['raros',3,/\b(shimeji|shimenyi|shimnyi|shimenji)\b/],
+      ['raros',4,/\bchayotes?\b/],
+      ['raros',5,/\b(mangostan(?:es)?|mamgostan)\b/],
+      ['raros',6,/\b(lulo|naranjilla)\b/],
+      ['raros',7,/\b(mamey|zapote)\b/],
+      ['raros',8,/\bpomarosas?\b/],
+      ['raros',9,/\byacon\b/],
+      ['raros',10,/\b(topinambur|topinbur|topinambour)\b/],
+      ['raros',11,/\b(jack fruit|jackfruit|jacka|jaca)\b/],
+      ['raros',12,/\bkiwanos?\b/],
+      ['raros',13,/\btamarindos?\b/],
+      ['raros',14,/\b(trufas?|truffas?)\b/],
+      ['raros',15,/\benoki\b/],
+      ['raros',16,/\b(orejones?|orejines)\b/],
+      ['raros',17,/\bpecanas?\b/],
+      ['raros',18,/\bmacadamias?\b/],
+      ['raros',19,/\beneldo\b/],
+      ['raros',20,/\bestragon\b/],
+      ['raros',21,/\bsalvia\b/],
+      ['raros',22,/\boregano\b/],
+      ['raros',23,/\blaurel\b/],
+      ['raros',24,/\bsalicornia\b/],
+      ['raros',25,/\bperifollo\b/],
+      ['raros',26,/\bborrajas?\b/],
+      ['raros',27,/\bgarbanzos?\b/],
+      ['raros',28,/\b(jalapenos?|jalapeno|rocoto)\b/],
+      ['raros',29,/\b(noras?|choriceros?)\b/],
+      ['raros',30,/\b(romanas?|lechuga romana)\b/],
+      ['raros',31,/\bachicorias?\b/],
+      ['raros',32,/\b(melon(?:es)?).*\b(piel de sapo|victoria)\b/],
+      ['raros',35,/\bmini zanahorias?\b/],
+      ['verduras',2,/\b(icebeberg|iceber)\b/],
+      ['verduras',23,/\b(brecol|broccoli|brocli|broculi)\b/],
+      ['verduras',20,/\bcanigos\b/],
+      ['exoticos',14,/\b(colchina|pack choi)\b/],
+      ['exoticos',17,/\b(mesclum|micromezclun|micamezclum|compestre|mezcla)\b/],
+      ['verduras',21,/\b(batavias?|lechuga viva)\b/],
+      ['single','fresa',/\b(feson|feesas|fesas|fresa2)\b/],
+      ['frutas',29,/\bfranbuesas?\b/],
+      ['frutas',7,/\b(agacates|aguates|sgucates)\b/],
+      ['frutas',0,/\b(iakis|kakais|persomont)\b/],
+      ['frutas',25,/\b(anonas?|chiomoyas|chirimoya10)\b/],
+      ['frutas',10,/\bclementines?\b/],
+      ['frutas',20,/\b(datil1k|datiles5)\b/],
+      ['frutas',14,/\b(comicio|decana)\b/],
+      ['frutas',27,/\b(phisiis|physaly|pihisais|pisaly)\b/],
+      ['frutas',26,/\bpithaya\b/],
+      ['frutas',19,/\b(papayo|papayon)\b/],
+      ['frutas',33,/\bmenbrillos?\b/],
+      ['single','platano',/\b(bananitos?|1banana|patanos|plantanos?|platanitos?)\b/],
+      ['single','kiwi',/\bzespriii\b/],
+      ['verduras',35,/\b(navos|nobos)\b/],
+      ['verduras',0,/\b(porros|carsolt)\b/],
+      ['verduras',25,/\b(zanahoria5kilos|zaanahoria)\b/],
+      ['verduras',6,/\b(morron verde|italiano verde)\b/],
+      ['verduras',5,/\b(p rojos|italiano rojo)\b/],
+      ['varios',9,/\b(gindillas?|picante verde)\b/],
+      ['verduras',1,/\b(jueias|judiones)\b/],
+      ['exoticos',12,/\bbrucelas\b/],
+      ['exoticos',11,/\bromanesku\b/],
+      ['exoticos',31,/\bnuezes\b/],
+      ['exoticos',35,/\bkarambola\b/],
+      ['verduras',19,/\bruckula\b/],
+      ['varios',12,/\bkurkuma\b/],
+      ['varios',6,/\b(guisates|microguisante)\b/],
+      ['varios',23,/\bpetalos\b/],
+      ['varios',30,/\balmendruco\b/],
+      ['varios',20,/\bkiwis?\b.*\b(gold|glod|oro|amarill[aos]+|dori)\b|\b(kiwi oro|zespri gold)\b/],
+      ['single','kiwi',/\b(kiwis?|zespris?)\b/],
+      ['verduras',8,/\b(pimientos?|lhamulhos?|lamuyos?|ptos?)\b.*\bnaranj[ao]s?\b/],
+      ['verduras',7,/\b(pimientos?|lhamulhos?|lamuyos?|ptos?)\b.*\bamarill[ao]s?\b/],
+      ['varios',18,/\b(cherrys?|cherry|cherris?|tomates?)\b.*\bamarill[ao]s?\b/],
+      ['varios',17,/\b(kumato[s]?|cumato[s]?|tomate azul)\b/],
+      ['verduras',32,/\b(cherry|cherrys|cherris|cherrie|cherryes)\b/],
+      ['verduras',31,/\b(tomates?|raf|umami)\b/],
+      ['verduras',16,/\b(padron|padrones)\b/],
+      ['varios',8,/\b(guindillas?|chiles?|ajies?|habaneros?)\b.*\broj[oa]s?\b/],
+      ['varios',9,/\b(guindillas?|chiles?|ajies?|habaneros?)\b/],
+      ['verduras',6,/\b(pimientos?|lhamulhos?|lamuyos?|ptos?|california)\b.*\bverdes?\b/],
+      ['verduras',5,/\b(pimientos?|lhamulhos?|lamuyos?|ptos?|california|ajidulce)\b/],
+      ['frutas',3,/\b(uvas?|uvass?)\b.*\b(negra[s]?|black|autumn royal)\b/],
+      ['frutas',2,/\b(uvas?|uvass?)\b.*\b(roja[s]?|red|globe|crimson)\b|\bred globe\b/],
+      ['frutas',1,/\b(uvas?|uvass?|aledo)\b/],
+      ['frutas',0,/\b(kakis?|kakis?|caquis?|persimons?|persimont|persimo|persimon|kaki|kakys?)\b/],
+      ['frutas',4,/\b(cerezas?|cerejas?|picotas?)\b/],
+      ['single','fresa',/\b(fresas?|freson(?:es)?)\b/],
+      ['frutas',34,/\b(machos?|platano macho|guineos?)\b.*\bverdes?\b/],
+      ['frutas',35,/\b(machos?|platano macho|guineos?)\b.*\bmadur[oa]s?\b/],
+      ['frutas',34,/\b(machos?|platano macho|guineos?)\b/],
+      ['single','platano',/\b(platanos?|bananas?)\b/],
+      ['frutas',5,/\b(mangos?)\b/],
+      ['frutas',6,/\b(pinas?)\b/],
+      ['frutas',7,/\b(aguacates?|agucates?|avocados?|marielita)\b/],
+      ['frutas',8,/\b(limones?|limon|limones)\b/],
+      ['frutas',9,/\blimas?\b/],
+      ['frutas',10,/\b(mandarinas?|clementinas?|clemenules|nadorcott|chupis|satsumas?)\b/],
+      ['varios',19,/\bnaranjas?\b.*\b(sanguin[ae]as?|sanguin[ae]os?|sanguinelli|sanguina[s]?)\b/],
+      ['single','naranja',/\bnaranjas?\b/],
+      ['frutas',11,/\b(granny(?: smith)?|manzanas? verdes?)\b/],
+      ['frutas',12,/\b(golden|marlene|reineta[s]?|chantecler)\b/],
+      ['frutas',13,/\b(manzanas?|ambrosia|pink lady|kanzi|kanci|kancy|fuji|royal gala|envy|kissabel|red chief|starking)\b/],
+      ['frutas',14,/\b(peras?|conferencias?|conferencia|ercolinas?|erculin[ao]s?|limoneras?|blanquillas?)\b/],
+      ['frutas',15,/\bciruelas?\b/],
+      ['frutas',17,/\b(cantalup[eos]*|charentais)\b/],
+      ['frutas',16,/\b(melon(?:es)?|galia)\b/],
+      ['frutas',18,/\bsandias?\b/],
+      ['frutas',19,/\b(papayas?|papayon(?:es)?)\b/],
+      ['frutas',20,/\b(datil(?:es)?|medjoul|medjool)\b/],
+      ['varios',2,/\b(chumbos?|higo chumbo|higos chumbos)\b/],
+      ['frutas',21,/\b(higos?|brevas?)\b/],
+      ['frutas',22,/\b(lichis?|litchis?|lichees?)\b/],
+      ['frutas',23,/\b(maracuya|fruta de la pasion|pasion)\b/],
+      ['frutas',24,/\bgranadillas?\b/],
+      ['single','granada',/\bgranadas?\b/],
+      ['frutas',25,/\bchirimoyas?\b/],
+      ['exoticos',34,/\b(pitayas?|pitahayas?)\b.*\bamarill[oa]s?\b/],
+      ['frutas',26,/\b(pitayas?|pitahayas?|dragon fruit)\b/],
+      ['frutas',27,/\b(physalis|fisalis|uchuvas?)\b/],
+      ['frutas',28,/\barandan[oa]s?\b/],
+      ['frutas',29,/\bframbuesas?\b/],
+      ['frutas',30,/\bmoras?\b/],
+      ['frutas',31,/\bgrosellas?\b/],
+      ['frutas',32,/\bcocos?\b/],
+      ['frutas',33,/\bmembrillos?\b/],
+      ['exoticos',35,/\bcarambolas?\b/],
+      ['varios',0,/\bguayabas?\b/],
+      ['varios',1,/\bguanabanas?\b/],
+      ['varios',3,/\bnectarinas?\b/],
+      ['varios',4,/\b(melocotones?|melocoton|paraguayos?|platerinas?)\b/],
+      ['varios',5,/\balbaricoques?\b/],
+      ['varios',33,/\b(pomelos?|toronjas?)\b/],
+      ['verduras',0,/\b(puerros?|calsots?|calcots?)\b/],
+      ['verduras',1,/\b(judias?|judia|bobi|helda)\b/],
+      ['verduras',2,/\b(iceberg|iceber|icebergs)\b/],
+      ['verduras',3,/\bespinacas?\b/],
+      ['verduras',4,/\b(okras?|ocras?)\b/],
+      ['varios',13,/\b(celeri|apionabo|bulbo de apio)\b/],
+      ['verduras',9,/\bapios?\b/],
+      ['verduras',18,/\b(cebollinos?|cibulet|chives)\b/],
+      ['verduras',12,/\bcebolletas?\b/],
+      ['varios',14,/\b(chalotas?|charlotas?)\b/],
+      ['verduras',11,/\bcebollas?\b.*\b(moradas?|rojas?)\b/],
+      ['verduras',10,/\bcebollas?\b/],
+      ['verduras',13,/\bajos?\b/],
+      ['verduras',14,/\bjengibres?\b/],
+      ['verduras',15,/\balcachofas?\b/],
+      ['verduras',17,/\bperejil\b/],
+      ['verduras',19,/\bruculas?\b/],
+      ['verduras',20,/\bcanonigos?\b/],
+      ['varios',35,/\b(hoja de roble|achicoria roja|lechuga roja)\b/],
+      ['exoticos',17,/\b(mezclum|mezclums|mesclun|micromezclum|campestres?|ensaladas?|baby mix)\b/],
+      ['verduras',21,/\b(lechugas?|cogollos?|corazones|romanas?|achicorias?)\b/],
+      ['varios',15,/\bcoliflor(?:es)?\b.*\b(morada[s]?|violeta[s]?|purpura[s]?)\b/],
+      ['verduras',22,/\bcoliflor(?:es)?\b/],
+      ['exoticos',11,/\b(romanesco|romanescu)\b/],
+      ['varios',26,/\b(bimi|brocolini|broccolini)\b/],
+      ['verduras',23,/\bbrocolis?\b/],
+      ['verduras',24,/\bremolachas?\b/],
+      ['verduras',25,/\bzanahorias?\b/],
+      ['verduras',27,/\b(esparragos?|esparrago)\b.*\bblancos?\b/],
+      ['verduras',26,/\b(esparragos?|esparrago|trigueros?)\b/],
+      ['verduras',28,/\bpepinos?\b/],
+      ['verduras',29,/\bcalabacin(?:es)?\b/],
+      ['varios',16,/\bberenjenas?\b.*\bchinas?\b/],
+      ['verduras',30,/\bberenjenas?\b/],
+      ['verduras',33,/\b(patatas?|patatin|primor|agria|guarnicion)\b/],
+      ['verduras',34,/\b(batatas?|boniatos?)\b/],
+      ['verduras',35,/\bnabos?\b/],
+      ['exoticos',0,/\b(eddo|eddos|edo|edos|taro|malanga)\b/],
+      ['exoticos',1,/\byucas?\b/],
+      ['exoticos',2,/\b(chirivias?|parsenips?|parsnips?)\b/],
+      ['exoticos',4,/\bhinojos?\b/],
+      ['exoticos',5,/\bmini maiz\b|\bmaiz mini\b/],
+      ['varios',10,/\b(maiz|mazorcas?)\b/],
+      ['exoticos',6,/\b(rabanos?|rabanitos?)\b/],
+      ['exoticos',8,/\b(endibias?|endivias?)\b.*\b(morad[oa]s?|rojas?)\b/],
+      ['exoticos',7,/\b(endibias?|endivias?)\b/],
+      ['exoticos',9,/\bescarolas?\b/],
+      ['exoticos',10,/\b(lombardas?|col morada|repollo morado)\b/],
+      ['exoticos',12,/\bbruselas\b/],
+      ['exoticos',13,/\b(colinabos?|kolhabi|kohlrabi)\b/],
+      ['exoticos',14,/\b(col china|pak choi|pak choy|bok choy)\b/],
+      ['varios',11,/\b(repollos?|coles?|col)\b/],
+      ['exoticos',15,/\b(acelgas?|grelos)\b/],
+      ['exoticos',16,/\bberros?\b/],
+      ['exoticos',18,/\balbahaca\b/],
+      ['exoticos',19,/\bcilantro\b/],
+      ['exoticos',20,/\b(hierbabuena|menta)\b/],
+      ['exoticos',21,/\bromero\b/],
+      ['exoticos',22,/\btomillo\b/],
+      ['varios',29,/\b(germinado[s]?|brotes?)\b.*\b(soja|judia)\b/],
+      ['exoticos',23,/\b(germinados?|brotes?|alfalfa|alfafa)\b/],
+      ['exoticos',25,/\bportobello\b/],
+      ['exoticos',27,/\b(shiitake|shitake|shitakes)\b/],
+      ['exoticos',28,/\b(trompetas? de la muerte|trompetas?)\b/],
+      ['exoticos',26,/\brebozuelos?\b/],
+      ['varios',21,/\b(colmenillas?|morelas?)\b/],
+      ['varios',22,/\b(boletus|ceps)\b/],
+      ['exoticos',24,/\b(champinon(?:es)?|champi(?:s)?)\b/],
+      ['exoticos',29,/\b(setas?|cogumelos?|hongos?)\b/],
+      ['exoticos',30,/\bcastanas?\b/],
+      ['exoticos',31,/\b(nueces?|nuez)\b/],
+      ['exoticos',32,/\bcacahuetes?\b/],
+      ['varios',30,/\balmendras?\b/],
+      ['varios',31,/\bavellanas?\b/],
+      ['varios',32,/\bpistachos?\b/],
+      ['exoticos',33,/\bcalabazas?\b.*\b(violin|butternut)\b/],
+      ['varios',25,/\bcalabazas?\b/],
+      ['varios',6,/\bguisantes?\b/],
+      ['varios',7,/\btirabeques?\b/],
+      ['varios',12,/\bcurcuma\b/],
+      ['varios',23,/\b(flores?|pensamientos?)\b/],
+      ['varios',24,/\baloe vera\b/],
+      ['varios',27,/\bcardos?\b/],
+      ['varios',28,/\bajetes?\b/]
+    ];
+    function actualImage(product,variety){
+      const label=normalize([product,variety].filter(Boolean).join(' '));
+      const match=photoRules.find(rule=>rule[2].test(label));
+      const [sheet,index]=match||['varios',34];
+      return sheet==='single'?{file:'producto_'+index+'.webp',index:null,specific:true}:{file:'fotos/'+sheet+'.webp',index,specific:!!match};
+    }
+    function photo(picture){
+      const el=document.createElement('span');el.className='sg-esmeralda-photo';el.setAttribute('aria-hidden','true');
+      el.title=picture.specific?'Imagen ilustrativa':'Mercancía sin fotografía específica';
+      el.style.setProperty('--sg-photo-image','url("'+asset(picture.file)+'")');
+      el.style.setProperty('--sg-photo-size',picture.index===null?'cover':'600% 600%');
+      el.style.setProperty('--sg-photo-position',picture.index===null?'center':(picture.index%6*20)+'% '+(Math.floor(picture.index/6)*20)+'%');
+      return el;
+    }
   function clean(){
     body.classList.remove('sg-esmeralda-owner');
     purchaseMode='pending';
@@ -26,7 +260,7 @@
   }
   function ensureStyles(){
     if(document.getElementById('sg-esmeralda-style'))return;
-    const link=document.createElement('link');link.rel='stylesheet';link.id='sg-esmeralda-style';link.href=asset('owner-theme.css?v=4');
+    const link=document.createElement('link');link.rel='stylesheet';link.id='sg-esmeralda-style';link.href=asset('owner-theme.css?v=5');
     link.addEventListener('load',()=>{styleReady=true;styleFailed=false;queue()},{once:true});
     link.addEventListener('error',()=>{styleFailed=true;queue()},{once:true});
     document.head.append(link);
@@ -78,13 +312,15 @@
   }
   function decorateProducts(){
     if(typeof records==='undefined')return;
-    // Solo fotos que coincidan con el nombre exacto de la mercancía almacenada.
+    const orders=new Map(records.orders.map(x=>[x.id,x])),purchases=new Map(records.purchases.map(x=>[x.id,x]));
     for(const row of content.querySelectorAll('#purchaseSheet tr[data-purchase-line]')){
       const button=row.querySelector('button[data-focus="pProduct"]');if(!button)continue;
-      const list=row.dataset.kind==='purchase'?records.purchases:records.orders;
-      const rec=list?.find(x=>x.id===row.dataset.purchaseLine),image=actualImage(rec?.data?.product);
-      if(!image)continue;
-      button.dataset.sgEsmeraldaProduct='1';button.style.setProperty('--sg-product-image','url("'+asset(image)+'")');
+      if(button.querySelector('.sg-esmeralda-photo'))continue;
+      const rec=(row.dataset.kind==='purchase'?purchases:orders).get(row.dataset.purchaseLine);
+      if(!rec?.data)continue;
+      const picture=photo(actualImage(rec.data.product,rec.data.variety));
+      picture.dataset.sgEsmeraldaInsert='1';
+      button.dataset.sgEsmeraldaProduct='1';button.prepend(picture);
     }
   }
   // Cuenta líneas, no suma unidades incompatibles, y usa exactamente el criterio de compra pendiente de SG.
@@ -140,7 +376,7 @@
     other.append(node('h3','','Sin compra pendiente'),node('p','muted','Consulta del pedido original. No equivale a mercancía recibida.'));
     for(const {order} of info.resolved){
       const x=order.data, card=node('article','sg-esmeralda-resolved-card');
-      const pic=actualImage(x.product);if(pic){const img=node('img');img.src=asset(pic);img.alt='';img.loading='lazy';card.append(img)}
+      card.append(photo(actualImage(x.product,x.variety)));
       const copy=node('div','sg-esmeralda-resolved-copy');copy.append(node('b','',[x.product,x.variety].filter(Boolean).join(' ')),node('small','',typeof name==='function'?name(x.clientId):''));card.append(copy);
       const status=node('div','sg-esmeralda-resolved-status');
       const q=typeof qty==='function'?qty(Number(x.boxes)):String(x.boxes);
@@ -165,8 +401,7 @@
     if(logo&&!logo.dataset.sgEsmeraldaLogo){logo.dataset.sgEsmeraldaLogo=logo.getAttribute('src');logo.src=asset('logo_sg_oro.webp')}
     if(typeof page!=='undefined'&&page==='inicio')homeVisual();
     else content.querySelector('[data-sg-esmeralda-home]')?.remove();
-    decorateProducts();
-    if(typeof page!=='undefined'&&page==='compras')purchaseVisual();else purchaseMode='pending';
+    if(typeof page!=='undefined'&&page==='compras'){purchaseVisual();decorateProducts()}else purchaseMode='pending';
   }
   function queue(){if(pending)return;pending=true;queueMicrotask(update);}
   // Escuchamos únicamente las actualizaciones de pantalla e inicio/cierre de sesión.
