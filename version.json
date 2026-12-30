@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.183",
+  "version": "10.0.0-rc.184",
   "news": [
+    "Nuevo logotipo dorado, verde y rojo en accesos, cabeceras, avisos y documentos. Prueba marfil del propietario ampliada a diálogos, herramientas, facturas, comisiones y demás vistas.",
     "Prueba visual del propietario: fondo marfil y tarjetas claras, con cabecera y navegación esmeralda y detalles dorados.",
     "Prueba visual esmeralda, mango y oro exclusivamente para el propietario. En Ajustes puede volver al diseño habitual; los demás usuarios conservan el suyo.",
     "Repartir palés: se pueden volver a escribir las cantidades, precios, bultos y kilos en Android. Los campos de los cuadros de diálogo usan el teclado numérico del dispositivo.",

@@ -26,5 +26,5 @@ test('fondo marfil, tarjetas claras y texto oscuro solo para la prueba',()=>{
     const [dark,light]=[luminance(fg),luminance(bg)].sort((a,b)=>a-b);
     assert.ok((light+.05)/(dark+.05)>=4.5,fg+' / '+bg);
   }
-  assert.match(js,/owner-theme\.css\?v=2/);
+  assert.match(js,/owner-theme\.css\?v=3/);
 });
