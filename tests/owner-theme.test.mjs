@@ -26,7 +26,7 @@ test('fondo marfil, tarjetas claras y texto oscuro solo para la prueba',()=>{
     const [dark,light]=[luminance(fg),luminance(bg)].sort((a,b)=>a-b);
     assert.ok((light+.05)/(dark+.05)>=4.5,fg+' / '+bg);
   }
-  assert.match(js,/owner-theme\.css\?v=4/);
+  assert.match(js,/owner-theme\.css\?v=5/);
 });
 const progressSource=js.slice(js.indexOf('  function purchaseProgress('),js.indexOf('  const splitLabel='));
 const progress=vm.runInNewContext(progressSource+';purchaseProgress');
@@ -44,4 +44,21 @@ test('filtros y tarjetas preservan los controles de compra y el ámbito de asign
  assert.match(js,/sg10PendingAssignmentState/);assert.match(js,/window\.sg10OpenMyPurchaseList\?\.\(\)/);
  assert.match(js,/purchaseMode!=='all'/);assert.match(css,/body\.sg-esmeralda-owner #purchaseSheet \.sg-esmeralda-buy-filters/);
  assert.match(js,/n\.textContent=n\.dataset\.sgEsmeraldaLabel/);
+});
+const resolverSource=js.slice(js.indexOf('    const normalize='),js.indexOf('    function photo('));
+const resolvePhoto=vm.runInNewContext(resolverSource+';actualImage');
+test('imágenes de mercancías habituales, variedades y escritura real',()=>{
+ const pairs=[
+ ['Kakis clasico','frutas',0],['uva Jumbo','frutas',1],['uva red globe','frutas',2],['uva negra','frutas',3],
+ ['Cebolla dulce','verduras',10],['Cebollas moradas','verduras',11],['pimiento naranja','verduras',8],
+ ['kiwi gold','varios',20],['tomate pera','verduras',31],['tomate cherry amarillo','varios',18],['tomate kumato','varios',17],
+ ['ñame','raros',0],['níscalos','raros',1],['rebozuelos','exoticos',26],['trompetas de la muerte','exoticos',28],
+ ['hinojo granel','exoticos',4],['parsenips','exoticos',2],['Fresón','single',null],['Kiwi Zespri','single',null]
+ ];
+ for(const [label,sheet,index] of pairs){const photo=resolvePhoto(label);assert.equal(photo.specific,true,label);assert.equal(photo.index,index,label);if(sheet!=='single') assert.equal(photo.file,'fotos/'+sheet+'.webp',label);}
+ assert.equal(resolvePhoto('Variado').specific,false);assert.equal(resolvePhoto('género por confirmar').index,34);
+});
+test('todas las mercancías tienen imagen, y los atlas están incluidos en el proyecto',()=>{
+ for(const word of ['','Género desconocido','mandarina','Aguacate','manzana golden marlene','Kanzi']){const result=resolvePhoto(word);assert.ok(fs.existsSync(new URL('../sg10/esmeralda/'+result.file,import.meta.url)))}
+ for(const atlas of ['frutas','verduras','exoticos','varios','raros']){const file=fs.readFileSync(new URL('../sg10/esmeralda/fotos/'+atlas+'.webp',import.meta.url));assert.equal(file.toString('ascii',8,12),'WEBP');assert.ok(file.length<150000)}
 });
