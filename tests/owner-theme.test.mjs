@@ -26,5 +26,22 @@ test('fondo marfil, tarjetas claras y texto oscuro solo para la prueba',()=>{
     const [dark,light]=[luminance(fg),luminance(bg)].sort((a,b)=>a-b);
     assert.ok((light+.05)/(dark+.05)>=4.5,fg+' / '+bg);
   }
-  assert.match(js,/owner-theme\.css\?v=3/);
+  assert.match(js,/owner-theme\.css\?v=4/);
+});
+const progressSource=js.slice(js.indexOf('  function purchaseProgress('),js.indexOf('  const splitLabel='));
+const progress=vm.runInNewContext(progressSource+';purchaseProgress');
+const row=(id,data={})=>({id,data:{date:'2026-12-30',clientId:'A',boxes:20,status:'Pendiente',...data}});
+test('progreso de compra usa líneas y excluye fecha, cliente, canceladas, no carga y ajenas',()=>{
+ const rows=[row('a'),row('b'),row('c'),row('d',{date:'2026-12-29'}),row('e',{clientId:'B'}),row('f',{status:'Cancelado'}),row('g',{sgNoCarga:true}),row('h'),row('i',{boxes:0})];
+ const v=progress(rows,'2026-12-30','A',id=>id!=='h',r=>({a:5,b:0,c:0}[r.id]??10));
+ assert.equal(v.total,3);assert.equal(v.percent,67);assert.equal(v.waiting.length,1);assert.equal(v.resolved.length,2);
+});
+test('progreso sin pedidos no inventa avances',()=>{
+ const v=progress([],'2026-12-30','',()=>true,()=>0);assert.equal(v.total,0);assert.equal(v.percent,0);
+});
+test('filtros y tarjetas preservan los controles de compra y el ámbito de asignaciones',()=>{
+ assert.match(js,/sg10CanSeePendingOrder/);assert.match(js,/sg10QuantityToSource/);
+ assert.match(js,/sg10PendingAssignmentState/);assert.match(js,/window\.sg10OpenMyPurchaseList\?\.\(\)/);
+ assert.match(js,/purchaseMode!=='all'/);assert.match(css,/body\.sg-esmeralda-owner #purchaseSheet \.sg-esmeralda-buy-filters/);
+ assert.match(js,/n\.textContent=n\.dataset\.sgEsmeraldaLabel/);
 });

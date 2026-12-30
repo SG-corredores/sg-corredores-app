@@ -329,6 +329,7 @@
     if (day) sgNavDate = day;
     go("micompra");
   }
+  window.sg10OpenMyPurchaseList=()=>show(sgClientDate(), "", true);
   function configureNames() {
     const dialog = document.createElement("dialog");
     dialog.className = "sg-work-team";
