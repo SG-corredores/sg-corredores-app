@@ -26,7 +26,7 @@ test('fondo marfil, tarjetas claras y texto oscuro solo para la prueba',()=>{
     const [dark,light]=[luminance(fg),luminance(bg)].sort((a,b)=>a-b);
     assert.ok((light+.05)/(dark+.05)>=4.5,fg+' / '+bg);
   }
-  assert.match(js,/owner-theme\.css\?v=6/);
+  assert.match(js,/owner-theme\.css\?v=7/);
 });
 const progressSource=js.slice(js.indexOf('  function purchaseProgress('),js.indexOf('  const splitLabel='));
 const progress=vm.runInNewContext(progressSource+';purchaseProgress');
@@ -69,4 +69,11 @@ test('fotos de pedidos y recepción no alteran los controles de compra ni impres
  const work=fs.readFileSync(new URL('../sg10/purchase-work.js',import.meta.url),'utf8');
  assert.match(work,/<summary data-sg-photo-product=/);assert.match(work,/<b data-sg-photo-product=/);
  assert.match(work,/data-receipt=/);assert.match(work,/data-confirm-buy=/);
+});
+test('pedidos móvil usa una fila de tabla y tres columnas sin modificar Compras',()=>{
+ const compact=css.slice(css.indexOf('/* Pedidos vuelve a la tabla'));
+ assert.match(compact,/tbody tr\[data-order-id\]\{display:table-row\}/);
+ assert.match(compact,/tbody tr\[data-order-id\] td\{display:table-cell/);
+ assert.doesNotMatch(compact,/display:grid|#purchaseSheet/);
+ assert.match(compact,/thead th:first-child\{width:48%\}/);
 });
