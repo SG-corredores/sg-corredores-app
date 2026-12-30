@@ -11,7 +11,7 @@ test('ambos accesos web usan los dos tamaños del logo vigente',()=>{
   const manifest=JSON.parse(read(file));
   for(const size of [192,512]){
    const icon=manifest.icons.find(x=>x.sizes===size+'x'+size);
-   assert.ok(icon);assert.match(icon.src,/\?v=184$/);
+   assert.ok(icon);assert.match(icon.src,/\?v=188$/);
    const png=read(icon.src.split('?')[0]);
    assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
   }
@@ -23,4 +23,14 @@ test('los diálogos, estados de factura y radar se mantienen en el ámbito priva
  for (const selector of ['.sgs-row small.ok','.sgs-row small.warn','.sgs-status.bad','dialog.sg-radar-refined','dialog::backdrop','.sg-mail-row.unread']) {
   assert.ok(css.split('\n').some(line=>line.includes(selector)&&line.includes('body.sg-esmeralda-owner')));
  }
+});
+test('arranque nativo solo muestra el escudo grande sobre verde oscuro',()=>{
+ const code=read('android/app/src/main/java/es/sgcorredores/mobile/MainActivity.java').toString();
+ const startup=code.slice(code.indexOf('private void showStartup()'),code.indexOf('private void dismissStartup()'));
+ assert.match(startup,/0xff041b14/);assert.match(startup,/widthPixels\*\.76f/);
+ assert.match(startup,/R\.drawable\.sglogo/);assert.doesNotMatch(startup,/TextView|ProgressBar/);
+ assert.match(startup,/dismissStartup,6000/);
+ const os=read('android/app/src/main/res/values-v31/styles.xml').toString();
+ assert.match(os,/windowSplashScreenBackground">#041b14/);assert.match(os,/windowSplashScreenAnimatedIcon">@drawable\/sglogo/);
+ assert.match(read('android/app/build.gradle').toString(),/versionCode 68/);
 });

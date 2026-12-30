@@ -419,7 +419,7 @@
     if(!active)return;
     body.classList.add('sg-esmeralda-owner');
     const logo=app.querySelector('.sg-brand-logo');
-    if(logo&&!logo.dataset.sgEsmeraldaLogo){logo.dataset.sgEsmeraldaLogo=logo.getAttribute('src');logo.src=asset('logo_sg_oro.webp')}
+    if(logo&&!logo.dataset.sgEsmeraldaLogo){logo.dataset.sgEsmeraldaLogo=logo.getAttribute('src');logo.src=asset('logo_sg_oro.webp?v=188')}
     if(typeof page!=='undefined'&&page==='inicio')homeVisual();
     else content.querySelector('[data-sg-esmeralda-home]')?.remove();
     if(typeof page!=='undefined'&&page==='compras'){purchaseVisual();decorateProducts()}else purchaseMode='pending';

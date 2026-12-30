@@ -1,6 +1,7 @@
 {
-  "version": "10.0.0-rc.187",
+  "version": "10.0.0-rc.188",
   "news": [
+    "Logotipo circular sin esquinas y fondo de arranque verde esmeralda oscuro. APK RC68: escudo más grande y centrado, sin texto ni barra de progreso.",
     "Diseño del propietario: imágenes de artículos también en Pedidos, ¿Quién pide hoy?, resumen, listas de compra, consulta de producto y recepción/cargas. En móvil se reorganizan las columnas de Pedidos para leer precio y puesto sin cortes.",
     "Diseño del propietario: catálogo visual ampliado de frutas, verduras, setas, hierbas y exóticos. Las mercancías desconocidas tienen una imagen general, sin inventar su variedad.",
     "Diseño del propietario: progreso real de compras, tarjetas de producto con cantidades destacadas, etiquetas de estado y filtros Pendientes, Todas y Mi lista. Conserva los controles de compra, las listas y el diseño de los empleados.",
