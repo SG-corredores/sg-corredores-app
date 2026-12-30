@@ -1,5 +1,5 @@
-import { esc } from "./common.js?v=10.0.0-rc.183";
-import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.183";
+import { esc } from "./common.js?v=10.0.0-rc.184";
+import { mergeManual, manualDesk, deskCss } from "./commission-manual.js?v=10.0.0-rc.184";
 
 const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
 const price = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
@@ -163,7 +163,7 @@ export function installCommissions({ connection, today, selected, changeSelectio
   const periods = { day: ["Hoy", "el día"], week: ["Esta semana", "la semana"], month: ["Este mes", "el mes"] };
   const fresh = () => ({ period: "month", start: "", end: "", day: "", full: false, missing: false, mail: null, status: "", bad: false });
   let S = fresh(), account = "", report = null, seq = 0;
-  const logo = new URL("./logotipo.png", import.meta.url).href;
+  const logo = new URL("./logotipo.png?v=184", import.meta.url).href;
   const range = () => S.period === "other" ? { start: S.start, end: S.end } : { start: periodStart(today(), S.period), end: today() };
   const keyOf = r => account + "|" + r.start + "|" + r.end;
   window.addEventListener("sg10-section", () => Object.assign(S, { day: "", full: false, missing: false, mail: null, status: "" }));

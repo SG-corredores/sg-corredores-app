@@ -24,7 +24,7 @@
   }
   function ensureStyles(){
     if(document.getElementById('sg-esmeralda-style'))return;
-    const link=document.createElement('link');link.rel='stylesheet';link.id='sg-esmeralda-style';link.href=asset('owner-theme.css?v=2');
+    const link=document.createElement('link');link.rel='stylesheet';link.id='sg-esmeralda-style';link.href=asset('owner-theme.css?v=3');
     link.addEventListener('load',()=>{styleReady=true;styleFailed=false;queue()},{once:true});
     link.addEventListener('error',()=>{styleFailed=true;queue()},{once:true});
     document.head.append(link);

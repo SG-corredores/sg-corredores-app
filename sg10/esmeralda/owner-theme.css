@@ -18,7 +18,7 @@ body.sg-esmeralda-owner #app>#content{color:var(--sg-text);padding-bottom:120px!
 body.sg-esmeralda-owner #app>#content>h2{font-family:"SG Playfair",Georgia,serif;color:var(--sg-text)!important;font-size:26px!important}
 body.sg-esmeralda-owner #app>#content :is(.card,#purchaseSheet,#dailySheet,#sgReception){background:var(--sg-ivory)!important;color:var(--sg-ink)!important;border:1px solid #d6c6a7!important;border-radius:18px!important;box-shadow:0 4px 12px #59482112!important}
 body.sg-esmeralda-owner #app>#content .card :is(h2,h3){color:#0b2e22!important}
-body.sg-esmeralda-owner #app>#content :is(.card,.sgs-list,.sgs-form) :is(.muted,small,.sgs-muted){color:var(--sg-muted)}
+body.sg-esmeralda-owner #app>#content :is(.card,.sgs-list,.sgs-form) :is(.muted,small:not(.ok):not(.warn):not(.bad):not(.danger),.sgs-muted){color:var(--sg-muted)}
 body.sg-esmeralda-owner #app>#content :is(.card,.sgs-list,.sgs-form) a{color:#0b6345}
 body.sg-esmeralda-owner #app>#content :is(.card,.sgs-form,.sg10-dialog) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:#fffbf2;color:#13261e;border-color:#8c9d91;border-radius:12px}
 body.sg-esmeralda-owner #app>#content :is(button,input,select,textarea):focus-visible{outline:3px solid #f2b84b!important;outline-offset:2px}
@@ -111,3 +111,30 @@ body.sg-esmeralda-owner #app #purchaseSheet tbody tr.pending .dailyCell[data-foc
  body.sg-esmeralda-owner #aguFloat:not(.aguExpanded):not([data-sg-agu-custom]){bottom:calc(69px + env(safe-area-inset-bottom,0px))!important}
 }
 body.sg-esmeralda-owner .sg-esmeralda-hero strong{text-transform:none}
+
+/* Capa de presentación común: módulos, diálogos y herramientas del propietario.
+   No altera medidas de tablas, estados de compra/carga, permisos ni impresión. */
+@media screen {
+ body.sg-esmeralda-owner #app :is(button,input,select,textarea),
+ body.sg-esmeralda-owner :is(dialog,#aguPanel,#sgVoiceOrderDialog .sgVoicePanel) :is(button,input,select,textarea){font-family:"SG Jakarta",system-ui,Arial,sans-serif}
+ body.sg-esmeralda-owner #app>#content :is(h2,h3):not(.sgs-top *):not(.sg-liquidation *){font-family:"SG Playfair",Georgia,serif}
+ body.sg-esmeralda-owner #app>#content .sgs-top h2{font-family:"SG Playfair",Georgia,serif;color:#fff}
+ body.sg-esmeralda-owner #app>#content .sgs-row small.ok{color:#2f6b48!important}
+ body.sg-esmeralda-owner #app>#content .sgs-row small.warn{color:#8a4b00!important}
+ body.sg-esmeralda-owner #app>#content .sgs-status.bad{color:#9e2525!important}
+ body.sg-esmeralda-owner #app>#content .sgs .sgs-more{border:1px solid #d6c6a7;border-radius:14px;background:var(--sg-ivory);padding:0 12px}
+ body.sg-esmeralda-owner #app>#content .sgs .sgs-tabs button[aria-pressed=true]{background:var(--sg-ivory)!important;color:var(--sg-dark)!important}
+ body.sg-esmeralda-owner #app>#content .sg-mail .sg-mail-row.unread{background:#e8f2e9!important}
+ body.sg-esmeralda-owner #app :is(.sg10-inbox,#sgClientNav,.sg10-page-tools details[open]>.sg10-tools){background:var(--sg-ivory)!important;color:var(--sg-ink)!important;border-color:#d6c6a7!important}
+ body.sg-esmeralda-owner #app .sg10-galleryrow article{background:#e7f2e8;border:1px solid #d6c6a7}
+ body.sg-esmeralda-owner :is(dialog,#aguPanel,#sgVoiceOrderDialog .sgVoicePanel){background:var(--sg-ivory)!important;color:var(--sg-ink)!important;border:1px solid #d6c6a7!important;border-radius:18px!important;box-shadow:0 9px 36px #071c1533}
+ body.sg-esmeralda-owner dialog::backdrop{background:#061a13a6}
+ body.sg-esmeralda-owner dialog :is(h2,h3){font-family:"SG Playfair",Georgia,serif;color:var(--sg-dark)}
+ body.sg-esmeralda-owner dialog .card{background:var(--sg-ivory);border-color:#d6c6a7;border-radius:14px}
+ body.sg-esmeralda-owner :is(dialog,#aguPanel,#sgVoiceOrderDialog .sgVoicePanel) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([type=color]),select,textarea){background:var(--sg-ivory);color:var(--sg-ink);border-color:#b9aa8c;border-radius:10px}
+ body.sg-esmeralda-owner :is(dialog,#aguPanel,#sgVoiceOrderDialog .sgVoicePanel) button.primary:not(:disabled){background:linear-gradient(135deg,#0f7a55,#0b6345)!important;color:white!important}
+ body.sg-esmeralda-owner :is(dialog,#aguPanel,#sgVoiceOrderDialog .sgVoicePanel) button.secondary{background:#e2eee7;color:#0b6345;border:1px solid #a6c1af}
+ body.sg-esmeralda-owner dialog .sg10-more-menu button.secondary{background:var(--sg-ivory)!important;color:var(--sg-dark)!important;border:1px solid #d6c6a7!important;border-radius:12px}
+ body.sg-esmeralda-owner dialog.sg-radar-refined :is(.sg-radar-filters,.sg-radar-grid button){background:var(--sg-ivory)!important;border-color:#d6c6a7!important}
+ body.sg-esmeralda-owner :is(dialog,#aguPanel,#sgVoiceOrderDialog .sgVoicePanel) :is(button,input,select,textarea):focus-visible{outline:3px solid #0f7a55;outline-offset:2px}
+}
